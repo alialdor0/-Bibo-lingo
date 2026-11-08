@@ -30,22 +30,37 @@ def clean(t):
     t = re.sub(r'[\u064B-\u0652\u0670\u0640]', '', t)
     return re.sub(r'\s+', ' ', t).strip()
 
+def auto_toc(headings):
+    """فهرس تلقائي من العناوين ذات الخط الكبير، بعد حذف رؤوس الصفحات المتكررة."""
+    norm = lambda t: re.sub(r'[0-9\u0660-\u0669\s]+', '', t)
+    freq = Counter(norm(t) for _, t, _ in headings)
+    out = []; seen = set()
+    for pg, t, r in headings:
+        if r < 1.15 or freq[norm(t)] >= 4 or not (4 <= len(t) <= 90): continue
+        if re.fullmatch(r'[\W\d_]+', t) or 'نص داخل الرسم' in t or (pg, t) in seen: continue
+        seen.add((pg, t)); out.append({'title': t, 'page': pg, 'level': 1 if r >= 1.5 else 2})
+    if len(out) > 120: out = [x for x in out if x['level'] == 1]
+    return out[:150]
+
 def extract_text(pdf, n):
     """نص كل صفحة. الأفضل: استخراج عربي صحيح (حروف لا/لأ سليمة، بلا مسافات داخل الكلمات). الاحتياط: pdftotext."""
     def fallback(i):
         r = subprocess.run(['pdftotext', '-f', str(i), '-l', str(i), pdf, '-'], capture_output=True, text=True)
         return clean(r.stdout)
-    text = {}; blocks = {}
+    text = {}; blocks = {}; headings = []
     try:
         from pdfminer.high_level import extract_pages
         from pdfminer.layout import LAParams
-        from arabic_text import page_blocks, text_to_blocks
+        from arabic_text import page_blocks_ex, text_to_blocks
         lp = LAParams(char_margin=2.0, line_margin=0.5, boxes_flow=None)
         for i, layout in enumerate(extract_pages(pdf, laparams=lp), 1):
-            try: b = page_blocks(layout)
-            except Exception: b = []
+            try: b3 = page_blocks_ex(layout)
+            except Exception: b3 = []
+            b = [(k, x) for k, x, _ in b3]
             t = '\n'.join(x for _, x in b)
-            if t.strip(): text[str(i)] = t; blocks[str(i)] = b
+            if t.strip():
+                text[str(i)] = t; blocks[str(i)] = b
+                headings.extend((i, x, r) for k, x, r in b3 if k == 'h')
             else: text[str(i)] = fallback(i); blocks[str(i)] = text_to_blocks(text[str(i)])
         for i in range(len(text) + 1, n + 1): text[str(i)] = fallback(i); blocks[str(i)] = text_to_blocks(text[str(i)])
     except Exception as e:
@@ -55,7 +70,7 @@ def extract_text(pdf, n):
             from arabic_text import text_to_blocks
             blocks = {k: text_to_blocks(v) for k, v in text.items()}
         except Exception: blocks = {}
-    return text, blocks
+    return text, blocks, headings
 
 def ocr_missing(pdf, text, ink):
     """الصفحات التي فيها صورة بلا نص (مثل الصفحات الممسوحة) تُقرأ بالتعرف الضوئي إن توفر tesseract. يرجع أرقامها."""
@@ -104,7 +119,7 @@ def convert(pdf, out, meta_base, side, text_only=False):
         g = Image.open(f).convert('L').resize((72, 100)); px = list(g.getdata())
         ink.append(sum(1 for v in px if v < 200) / len(px))
     shutil.rmtree(tmp)
-    text, blocks = extract_text(pdf, n)
+    text, blocks, headings = extract_text(pdf, n)
     ocr_pages = ocr_missing(pdf, text, ink)
     try:
         from arabic_text import text_to_blocks
@@ -112,7 +127,7 @@ def convert(pdf, out, meta_base, side, text_only=False):
     except Exception: pass
     # البيانات الصغيرة (العنوان والفهرس...) داخل التطبيق، أما النص الكامل فملف منفصل يُحمَّل عند فتح الكتاب فقط
     meta = dict(meta_base, count=n, offset=int(side.get('offset', 0)), size=[W, H], sheet={'cols': a.cols, 'rows': a.rows},
-                sample=False, textOnly=bool(text_only), toc=side.get('toc', []), ocr=ocr_pages)
+                sample=False, textOnly=bool(text_only), toc=(side.get('toc') or auto_toc(headings)), ocr=ocr_pages)
     json.dump(meta, open(os.path.join(out, 'book.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     json.dump({'text': text, 'blocks': blocks}, open(os.path.join(out, 'data.yml'), 'w', encoding='utf-8'), ensure_ascii=False)
     imgs = ', '.join(f"require('./s{s + 1}.jpg')" for s in range(sheets))
