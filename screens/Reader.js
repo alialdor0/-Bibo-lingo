@@ -3,11 +3,23 @@ import { AccessibilityInfo, BackHandler, Image, PanResponder, Pressable, ScrollV
 import { useApp } from '../context/AppContext';
 import { searchBook, toNumber } from '../utils/bookSearch';
 import { pageSlot } from '../utils/sheet';
+import { loadBookData } from '../utils/bookData';
 import { Btn, Card, Chip, Field, Row, Txt } from '../components/UI';
 
 const COLORS = { y: ['أصفر', 'rgba(255,214,0,0.42)'], g: ['أخضر', 'rgba(76,175,80,0.42)'], p: ['وردي', 'rgba(244,114,182,0.45)'] };
 
-export default function Reader({ book, onClose }) {
+export default function Reader({ book: bookMeta, onClose }) {
+  // الكتب بلا صور (نص فقط) تُفتح على نص الصفحة مباشرة، والنص الكامل يُحمَّل عند الفتح
+  const hasImages = !!(bookMeta.images && bookMeta.images.length);
+  const [data, setData] = useState(bookMeta.text ? { text: bookMeta.text, blocks: bookMeta.blocks } : null);
+  const [dataFailed, setDataFailed] = useState(false);
+  useEffect(() => {
+    if (data) return undefined;
+    let alive = true;
+    loadBookData(bookMeta).then((d) => { if (alive) setData(d); }).catch(() => { if (alive) setDataFailed(true); });
+    return () => { alive = false; };
+  }, []);
+  const book = useMemo(() => ({ ...bookMeta, text: data ? data.text : {}, blocks: data ? data.blocks : {} }), [bookMeta, data]);
   const { theme, gradeId, progress, updateProgress, scale } = useApp();
   const { width } = useWindowDimensions();
   const W = Math.round(width - 24);
@@ -23,7 +35,7 @@ export default function Reader({ book, onClose }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [drag, setDrag] = useState(null);
-  const [textMode, setTextMode] = useState(false); // عرض نص الصفحة لقارئ الشاشة
+  const [textMode, setTextMode] = useState(!hasImages); // عرض نص الصفحة لقارئ الشاشة
   useEffect(() => {
     // إن كان قارئ الشاشة يعمل، يُفتح نص الصفحة تلقائياً
     AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (on) setTextMode(true); }).catch(() => {});
@@ -80,7 +92,7 @@ export default function Reader({ book, onClose }) {
 
   const num = toNumber(query);
   const results = useMemo(() => (num === null && query.trim()
-    ? searchBook(book, query, scope === 'range' ? { from: toNumber(from) || undefined, to: toNumber(to) || undefined } : {}) : []), [query, scope, from, to]);
+    ? searchBook(book, query, scope === 'range' ? { from: toNumber(from) || undefined, to: toNumber(to) || undefined } : {}) : []), [query, scope, from, to, book]);
 
   // ----- اللوحات -----
   if (panel) {
@@ -137,7 +149,7 @@ export default function Reader({ book, onClose }) {
       </Row>
       <View style={{ paddingHorizontal: 12, paddingTop: 8 }}>
         <Row style={{ flexWrap: 'wrap' }}>
-          <Chip label={textMode ? 'عرض الصورة' : 'نص الصفحة'} active={textMode} onPress={() => setTextMode(!textMode)} />
+          {hasImages ? <Chip label={textMode ? 'عرض الصورة' : 'نص الصفحة'} active={textMode} onPress={() => setTextMode(!textMode)} /> : null}
           {textMode ? null : <Chip label="تصفح" active={mode === 'view'} onPress={() => setMode('view')} />}
           {textMode ? null : <Chip label="تظليل" active={mode === 'mark'} onPress={() => setMode('mark')} />}
           {textMode ? null : <Chip label="ممحاة" active={mode === 'erase'} onPress={() => setMode('erase')} />}
@@ -169,7 +181,7 @@ export default function Reader({ book, onClose }) {
             if (t === 'd') return <Txt key={k} accessibilityLanguage="ar" size={base - 1} style={{ marginBottom: 6, lineHeight: Math.round(scale(base - 1) * 1.7), paddingHorizontal: 10, borderRightWidth: 3, borderRightColor: theme.accent }}>{txt}</Txt>;
             return <Txt key={k} selectable accessibilityLanguage="ar" size={base} style={{ marginBottom: t === 'l' ? 6 : 12, paddingRight: t === 'l' ? 12 : 0, textAlign: 'justify', lineHeight: Math.round(scale(base) * 1.8) }}>{txt}</Txt>;
           }) : (
-            <Card><Txt accessibilityLanguage="ar">لا يتوفر نص لهذه الصفحة، فهي صورة أو رسم. اضغط عرض الصورة لرؤيتها.</Txt></Card>
+            <Card><Txt accessibilityLanguage="ar">{!data ? (dataFailed ? 'تعذر تحميل نص الكتاب. تحقق من الاتصال وأعد المحاولة.' : 'جارٍ تحميل نص الكتاب...') : `لا يتوفر نص لهذه الصفحة، فهي صورة أو رسم.${hasImages ? ' اضغط عرض الصورة لرؤيتها.' : ''}`}</Txt></Card>
           )}
         </ScrollView>
       ) : (
@@ -196,4 +208,3 @@ export default function Reader({ book, onClose }) {
     </View>
   );
 }
-
