@@ -208,3 +208,4 @@ export default function Reader({ book: bookMeta, onClose }) {
     </View>
   );
 }
+
