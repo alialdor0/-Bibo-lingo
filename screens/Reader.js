@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { searchBook, toNumber } from '../utils/bookSearch';
 import { pageSlot } from '../utils/sheet';
 import { loadBookData } from '../utils/bookData';
+import { splitLines } from '../utils/readLines';
 import { Btn, Card, Chip, Field, Row, Txt } from '../components/UI';
 
 const COLORS = { y: ['أصفر', 'rgba(255,214,0,0.42)'], g: ['أخضر', 'rgba(76,175,80,0.42)'], p: ['وردي', 'rgba(244,114,182,0.45)'] };
@@ -42,6 +43,7 @@ export default function Reader({ book: bookMeta, onClose }) {
   }, []);
   const pageTxt = (book.text && book.text[String(page)]) || '';
   const [fontStep, setFontStep] = useState(0); // حجم خط القراءة
+  const [lineMode, setLineMode] = useState(true); // كل جملة عنصر مستقل يتنقل بينه قارئ الشاشة
   // كتل الصفحة: عناوين وفقرات (إن لم تتوفر تُقسَّم النص بالأسطر)
   const pageBlocks = (book.blocks && book.blocks[String(page)]) || pageTxt.split('\n').filter((x) => x.trim()).map((x) => ['p', x]);
   // عنوان القسم الحالي من فهرس الكتاب
@@ -127,7 +129,7 @@ export default function Reader({ book: bookMeta, onClose }) {
         ) : null}
         {panel === 'toc' ? (book.toc && book.toc.length ? book.toc.map((t, i) => (
           <Pressable key={i} accessibilityRole="button" accessibilityLabel={`${t.title}، ${label(t.page)}`} onPress={() => go(t.page)}>
-            <Card><Txt weight="700">{t.title}</Txt><Txt color={theme.sub}>{label(t.page)}</Txt></Card>
+            <Card style={{ marginRight: ((t.level || 1) - 1) * 16 }}><Txt weight={(t.level || 1) === 1 ? '800' : '700'}>{t.title}</Txt><Txt color={theme.sub}>{label(t.page)}</Txt></Card>
           </Pressable>
         )) : <Card><Txt color={theme.sub}>لا يوجد فهرس لهذا الكتاب. استخدم البحث برقم الصفحة أو بالموضوع.</Txt></Card>) : null}
         {panel === 'marks' ? (Object.keys(allMarks).length ? Object.keys(allMarks).map(Number).sort((a, b) => a - b).map((p) => (
@@ -172,12 +174,20 @@ export default function Reader({ book: bookMeta, onClose }) {
           <Row style={{ marginBottom: 6 }}>
             <Chip label="خط أصغر" onPress={() => setFontStep(Math.max(-3, fontStep - 1))} />
             <Chip label="خط أكبر" onPress={() => setFontStep(Math.min(6, fontStep + 1))} />
+            <Chip label={lineMode ? 'عرض كفقرات' : 'عرض كأسطر'} onPress={() => setLineMode(!lineMode)} />
           </Row>
           {Array.isArray(book.ocr) && book.ocr.includes(page) ? <Txt size={14} color={theme.sub} accessibilityLanguage="ar" style={{ marginBottom: 10 }}>هذا النص استُخرج آلياً من صورة الصفحة، وقد يحتوي أخطاء.</Txt> : null}
           {pageBlocks.length ? pageBlocks.map(([t, txt], k) => {
             const base = 18 + fontStep * 2;
             if (t === 'h') return <Txt key={k} accessibilityRole="header" accessibilityLanguage="ar" weight="800" size={base + 3} style={{ marginTop: 16, marginBottom: 6, lineHeight: Math.round(scale(base + 3) * 1.6) }}>{txt}</Txt>;
             if (t === 'n') return <Txt key={k} accessibilityLanguage="ar" color={theme.sub} size={base - 3} style={{ marginTop: 8, marginBottom: 4 }}>{txt}</Txt>;
+            if (lineMode && (t === 'p' || t === 'l' || t === 'd')) {
+              const parts = splitLines(txt);
+              return parts.map((ln, j) => (
+                <Txt key={`${k}-${j}`} selectable accessibilityLanguage="ar" size={t === 'd' ? base - 1 : base}
+                  style={{ marginBottom: j === parts.length - 1 ? 12 : 3, paddingRight: t === 'l' ? 12 : 0, lineHeight: Math.round(scale(base) * 1.75), ...(t === 'd' ? { paddingHorizontal: 10, borderRightWidth: 3, borderRightColor: theme.accent } : {}) }}>{ln}</Txt>
+              ));
+            }
             if (t === 'd') return <Txt key={k} accessibilityLanguage="ar" size={base - 1} style={{ marginBottom: 6, lineHeight: Math.round(scale(base - 1) * 1.7), paddingHorizontal: 10, borderRightWidth: 3, borderRightColor: theme.accent }}>{txt}</Txt>;
             return <Txt key={k} selectable accessibilityLanguage="ar" size={base} style={{ marginBottom: t === 'l' ? 6 : 12, paddingRight: t === 'l' ? 12 : 0, textAlign: 'justify', lineHeight: Math.round(scale(base) * 1.8) }}>{txt}</Txt>;
           }) : (
@@ -208,4 +218,3 @@ export default function Reader({ book: bookMeta, onClose }) {
     </View>
   );
 }
-
