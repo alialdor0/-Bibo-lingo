@@ -17,19 +17,20 @@ def _glyphs(layout):
 def _is_mark(t): return all(unicodedata.category(ch) == 'Mn' for ch in t)
 
 def _dedupe(gl):
-    # بعض الكتب ترسم الحرف مرتين لتعطي أثر الخط العريض، فيُستخرج مكرراً
-    seen = {}; out = []
-    for g in gl:
-        k = (g.get_text(), round(g.x0 / max(g.size * 0.35, 1)), round(g.y0 / max(g.size * 0.35, 1)))
-        if k in seen: continue
-        seen[k] = 1; out.append(g)
+    # بعض الكتب ترسم الحرف مرتين بإزاحة صغيرة لتعطي أثر الخط العريض، فيُستخرج مكرراً
+    out = []; last = {}
+    for g in sorted(gl, key=lambda g: (g.get_text(), round(g.y0), g.x0)):
+        t = g.get_text(); prev = last.get(t)
+        tol = 0.15 * max(g.size, 1)
+        if prev is not None and abs(g.x0 - prev.x0) < tol and abs(g.y0 - prev.y0) < tol: continue
+        last[t] = g; out.append(g)
     return out
 
 def _rotated(g):
     m = g.matrix
     return abs(m[1]) > 0.15 * abs(m[0]) or abs(m[2]) > 0.15 * abs(m[3])
 
-def page_blocks(layout, gap_ratio=0.28):
+def page_blocks_ex(layout, gap_ratio=0.28):
     """كتل الصفحة بترتيب القراءة: [(نوع, نص)] حيث النوع h عنوان، p فقرة، l بند مرقّم، n ملاحظة، d نص داخل رسم."""
     gl = _dedupe([g for g in _glyphs(layout) if g.get_text() not in ('\n', '\r')])
     rot = {id(g) for g in gl if _rotated(g)}
@@ -47,16 +48,19 @@ def page_blocks(layout, gap_ratio=0.28):
                 if t.strip(): lines.append(t)
         if lines: drawing.append(' '.join(lines))
     if drawing:
-        blocks.append(('n', 'نص داخل الرسم:'))
-        blocks += [('d', t) for t in drawing]
+        blocks.append(('n', 'نص داخل الرسم:', 1.0))
+        blocks += [('d', t, 1.0) for t in drawing]
     out = []
-    for t, s in blocks:
+    for t, s, r in blocks:
         s = _post(s).strip()
         if not s: continue
         if s.startswith('[آي') and t in ('p', 'l'): t = 'n'
         if out and s == out[-1][1] and s.startswith('['): continue
-        out.append((t, s))
+        out.append((t, s, r))
     return out
+
+def page_blocks(layout, gap_ratio=0.28):
+    return [(t, s) for t, s, _ in page_blocks_ex(layout, gap_ratio)]
 
 def page_text(layout, gap_ratio=0.28):
     return '\n'.join(s for _, s in page_blocks(layout, gap_ratio))
@@ -72,8 +76,7 @@ PAGENUM = re.compile(r'^[0-9\u0660-\u0669]{1,4}$')
 def _median(v):
     v = sorted(v); return v[len(v) // 2] if v else 0
 
-def _flow_blocks(gl, gap_ratio=0.28):
-    if not gl: return []
+def _rows(gl):
     gl = sorted(gl, key=lambda g: -((g.y0 + g.y1) / 2))
     rows = []
     for g in gl:
@@ -83,6 +86,71 @@ def _flow_blocks(gl, gap_ratio=0.28):
                 r['g'].append(g); r['cy'] = sum((x.y0 + x.y1) / 2 for x in r['g']) / len(r['g']); break
         else: rows.append({'cy': cy, 'h': h, 'g': [g]})
     rows.sort(key=lambda r: -r['cy'])
+    return rows
+
+def _gutter(gl, body):
+    """فاصل عمودين: شريط رأسي فارغ في وسط الصفحة بعرض لا يقل عن 2.2 من حجم الخط."""
+    if len(gl) < 150: return None
+    lo = min(g.x0 for g in gl); hi = max(g.x1 for g in gl); W = hi - lo
+    if W < 200: return None
+    step = 2.0; nb = int(W / step) + 2; cnt = [0] * nb
+    for g in gl:
+        for b in range(int((g.x0 - lo) / step), int((g.x1 - lo) / step) + 1):
+            if 0 <= b < nb: cnt[b] += 1
+    thr = max(1, int(0.006 * len(gl)))
+    best = None; run = None
+    for b in range(int(nb * 0.25), int(nb * 0.75)):
+        if cnt[b] <= thr:
+            run = (run[0], b) if run else (b, b)
+            if best is None or run[1] - run[0] > best[1] - best[0]: best = run
+        else: run = None
+    if not best or (best[1] - best[0] + 1) * step < 2.2 * body: return None
+    gx0 = lo + best[0] * step; gx1 = lo + (best[1] + 1) * step; mid = (gx0 + gx1) / 2
+    right = sum(1 for g in gl if (g.x0 + g.x1) / 2 > mid)
+    if right < 0.2 * len(gl) or right > 0.8 * len(gl): return None
+    return gx0, gx1
+
+def _gutter_rows(gl, body):
+    """جداول بعمودين: كثير من الأسطر فيها فجوة داخلية كبيرة في الموضع نفسه تقريباً."""
+    rows = [r for r in _rows(gl) if len(r['g']) >= 8]
+    if len(rows) < 6: return None
+    gaps = []
+    for r in rows:
+        xs = sorted(r['g'], key=lambda g: g.x0); best = None
+        for a, b in zip(xs, xs[1:]):
+            gap = b.x0 - a.x1
+            if gap >= 2.5 * body and (best is None or gap > best[0]): best = (gap, a.x1, b.x0)
+        if best: gaps.append(best)
+    if len(gaps) < 0.3 * len(rows) or len(gaps) < 5: return None
+    cx = sorted((g[1] + g[2]) / 2 for g in gaps); med = cx[len(cx) // 2]
+    near = [g for g in gaps if abs((g[1] + g[2]) / 2 - med) <= 1.5 * body]
+    if len(near) < 0.8 * len(gaps): return None            # مواضع الفجوات غير متقاربة: ليست جدولاً
+    gx0 = sorted(g[1] for g in near)[len(near) // 2]; gx1 = sorted(g[2] for g in near)[len(near) // 2]
+    return (gx0, gx1) if gx1 > gx0 else None
+
+def _flow_blocks(gl, gap_ratio=0.28):
+    if not gl: return []
+    body = _median([round(g.size * 2) / 2 for g in gl]) or 10
+    gut = _gutter(gl, body) or _gutter_rows(gl, body)
+    if not gut: return _flow_blocks_single(gl, gap_ratio)
+    gx0, gx1 = gut; mid = (gx0 + gx1) / 2
+    out = []; right = []; left = []
+    def flush():
+        nonlocal right, left
+        if right: out.extend(_flow_blocks_single(right, gap_ratio))   # العمود الأيمن أولاً (عربي)
+        if left: out.extend(_flow_blocks_single(left, gap_ratio))
+        right, left = [], []
+    for r in _rows(gl):
+        if any(g.x0 < gx1 and g.x1 > gx0 for g in r['g']):          # سطر يعبر الفاصل (عنوان عريض مثلاً)
+            flush(); out.extend(_flow_blocks_single(r['g'], gap_ratio))
+        else:
+            for g in r['g']: (right if (g.x0 + g.x1) / 2 > mid else left).append(g)
+    flush()
+    return out
+
+def _flow_blocks_single(gl, gap_ratio=0.28):
+    if not gl: return []
+    rows = _rows(gl)
     lines = []
     for r in rows:
         base = [g for g in r['g'] if not _is_mark(g.get_text())] or r['g']
@@ -121,10 +189,10 @@ def _flow_blocks(gl, gap_ratio=0.28):
             elif k == 'h': new = gap > 1.25 * max(l['size'], prev['size']) * 1.4
             elif prev['x0'] > left + 0.18 * col: new = True                 # السطر السابق انتهى مبكراً: انتهت الفقرة
             elif l['x1'] < right - 1.6 * body and prev['x0'] <= left + 0.08 * col: new = True   # سطر أول مُزاح
-        if new: blocks.append([k, l['t']])
+        if new: blocks.append([k, l['t'], round(l['size'] / body, 2) if k == 'h' else 1.0])
         else: blocks[-1][1] += ' ' + l['t']
         prev = l
-    return [(k, t) for k, t in blocks]
+    return [(k, t, r) for k, t, r in blocks]
 
 def _flow(gl, gap_ratio=0.28):
     if not gl: return ''
