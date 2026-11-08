@@ -29,7 +29,7 @@ def _rotated(g):
     m = g.matrix
     return abs(m[1]) > 0.15 * abs(m[0]) or abs(m[2]) > 0.15 * abs(m[3])
 
-def page_blocks(layout, gap_ratio=0.18):
+def page_blocks(layout, gap_ratio=0.28):
     """كتل الصفحة بترتيب القراءة: [(نوع, نص)] حيث النوع h عنوان، p فقرة، l بند مرقّم، n ملاحظة، d نص داخل رسم."""
     gl = _dedupe([g for g in _glyphs(layout) if g.get_text() not in ('\n', '\r')])
     rot = {id(g) for g in gl if _rotated(g)}
@@ -58,7 +58,7 @@ def page_blocks(layout, gap_ratio=0.18):
         out.append((t, s))
     return out
 
-def page_text(layout, gap_ratio=0.18):
+def page_text(layout, gap_ratio=0.28):
     return '\n'.join(s for _, s in page_blocks(layout, gap_ratio))
 
 def text_to_blocks(text):
@@ -72,7 +72,7 @@ PAGENUM = re.compile(r'^[0-9\u0660-\u0669]{1,4}$')
 def _median(v):
     v = sorted(v); return v[len(v) // 2] if v else 0
 
-def _flow_blocks(gl, gap_ratio=0.18):
+def _flow_blocks(gl, gap_ratio=0.28):
     if not gl: return []
     gl = sorted(gl, key=lambda g: -((g.y0 + g.y1) / 2))
     rows = []
@@ -126,7 +126,7 @@ def _flow_blocks(gl, gap_ratio=0.18):
         prev = l
     return [(k, t) for k, t in blocks]
 
-def _flow(gl, gap_ratio=0.18):
+def _flow(gl, gap_ratio=0.28):
     if not gl: return ''
     # 1) سطور: عنقود بالارتفاع (المركز الرأسي)
     gl.sort(key=lambda g: -((g.y0 + g.y1) / 2))

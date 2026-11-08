@@ -14,7 +14,9 @@ ap.add_argument('--width', type=int, default=720); ap.add_argument('--quality', 
 ap.add_argument('--cols', type=int, default=2); ap.add_argument('--rows', type=int, default=3)
 a = ap.parse_args()
 OCR_LANG = os.environ.get('OCR_LANG', 'ara+eng')
-VERSION = 5  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
+GRADES_ONLY = [g.strip() for g in os.environ.get('BOOK_GRADES', '').split(',') if g.strip()]      # فارغ = كل الصفوف
+TEXT_ONLY = [g.strip() for g in os.environ.get('TEXT_ONLY_GRADES', '').split(',') if g.strip()]  # صفوف بلا صور صفحات
+VERSION = 6  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
 
 def sha1(path):
     h = hashlib.sha1()
@@ -77,14 +79,16 @@ def ocr_missing(pdf, text, ink):
             shutil.rmtree(tmp, ignore_errors=True)
     return pages
 
-def convert(pdf, out, meta_base, side):
+def convert(pdf, out, meta_base, side, text_only=False):
     os.makedirs(out, exist_ok=True)
     for f in glob.glob(os.path.join(out, 's*.jpg')): os.remove(f)
     tmp = tempfile.mkdtemp()
-    subprocess.run(['pdftoppm', '-png', '-scale-to-x', str(a.width), '-scale-to-y', '-1', pdf, os.path.join(tmp, 'pg')], check=True)
+    # في وضع النص فقط نرسم الصفحات بدقة صغيرة لقياس الحبر والمقاس فقط، ولا نحفظ صوراً
+    subprocess.run(['pdftoppm', '-png', '-scale-to-x', '144' if text_only else str(a.width), '-scale-to-y', '-1', pdf, os.path.join(tmp, 'pg')], check=True)
     files = sorted(glob.glob(os.path.join(tmp, 'pg-*.png')), key=lambda p: int(re.search(r'(\d+)\.png$', p).group(1)))
     n = len(files); W, H = Counter(Image.open(f).size for f in files).most_common(1)[0][0]
-    per = a.cols * a.rows; sheets = (n + per - 1) // per
+    if text_only: W, H = a.width, round(a.width * H / W)
+    per = a.cols * a.rows; sheets = 0 if text_only else (n + per - 1) // per
     for s in range(sheets):
         sheet = Image.new('RGB', (W * a.cols, H * a.rows), 'white')
         for k in range(per):
@@ -106,12 +110,14 @@ def convert(pdf, out, meta_base, side):
         from arabic_text import text_to_blocks
         for pg in ocr_pages: blocks[str(pg)] = text_to_blocks(text[str(pg)])
     except Exception: pass
+    # البيانات الصغيرة (العنوان والفهرس...) داخل التطبيق، أما النص الكامل فملف منفصل يُحمَّل عند فتح الكتاب فقط
     meta = dict(meta_base, count=n, offset=int(side.get('offset', 0)), size=[W, H], sheet={'cols': a.cols, 'rows': a.rows},
-                sample=False, toc=side.get('toc', []), ocr=ocr_pages, text=text, blocks=blocks)
+                sample=False, textOnly=bool(text_only), toc=side.get('toc', []), ocr=ocr_pages)
     json.dump(meta, open(os.path.join(out, 'book.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+    json.dump({'text': text, 'blocks': blocks}, open(os.path.join(out, 'data.yml'), 'w', encoding='utf-8'), ensure_ascii=False)
     imgs = ', '.join(f"require('./s{s + 1}.jpg')" for s in range(sheets))
     open(os.path.join(out, 'index.js'), 'w', encoding='utf-8').write(
-        "// مُولَّد تلقائياً. لا تعدّله يدوياً.\nimport meta from './book.json';\n\nexport default { ...meta, images: [" + imgs + "] };\n")
+        "// مُولَّد تلقائياً. لا تعدّله يدوياً.\nimport meta from './book.json';\n\nexport default { ...meta, images: [" + imgs + "], data: require('./data.yml') };\n")
     return n, sheets
 
 os.makedirs(a.out, exist_ok=True)
@@ -124,6 +130,7 @@ for pdf in sorted(glob.glob(os.path.join(a.books, '*', '*.pdf'))):
     if os.path.exists(sp):
         try: side = json.load(open(sp, encoding='utf-8'))
         except Exception as e: print('تجاهل ملف إعداد تالف:', sp, e)
+    if GRADES_ONLY and grade not in GRADES_ONLY: continue   # صف غير مفعّل: يبقى ملفه في المستودع ولا يُنشر
     wanted[bid] = (pdf, grade, stem, side)
 
 # احذف كتباً لم يعد لها مصدر
@@ -133,13 +140,13 @@ for d in glob.glob(os.path.join(a.out, '*', 'book.json')):
 
 failed = 0
 for bid, (pdf, grade, title, side) in wanted.items():
-    out = os.path.join(a.out, bid); stamp = f"{VERSION}:{a.width}:{a.quality}:{a.cols}x{a.rows}:{sha1(pdf)}:{json.dumps(side, sort_keys=True, ensure_ascii=False)}"
+    out = os.path.join(a.out, bid); stamp = f"{VERSION}:{'T' if grade in TEXT_ONLY else 'I'}:{a.width}:{a.quality}:{a.cols}x{a.rows}:{sha1(pdf)}:{json.dumps(side, sort_keys=True, ensure_ascii=False)}"
     sf = os.path.join(out, '.stamp')
     if os.path.exists(sf) and open(sf, encoding='utf-8').read() == stamp and os.path.exists(os.path.join(out, 'book.json')):
         print('بلا تغيير:', bid, title); continue
     try:
         meta_base = {'id': bid, 'title': side.get('title', title), 'subject': side.get('subject', title), 'grades': [grade]}
-        n, sheets = convert(pdf, out, meta_base, side)
+        n, sheets = convert(pdf, out, meta_base, side, text_only=(grade in TEXT_ONLY))
         open(sf, 'w', encoding='utf-8').write(stamp)
         print(f'تم: {bid} {title} -> {n} صفحة، {sheets} ورقة')
     except Exception as e:
