@@ -6,6 +6,12 @@ on:
       - main
   workflow_dispatch:
 
+env:
+  # الصفوف المنشورة في التطبيق (مفصولة بفواصل). غيّرها لإضافة صفوف. فارغ = كل الصفوف.
+  BOOK_GRADES: "m2,m1"
+  # صفوف تُنشر كتبها نصاً فقط بلا صور صفحات (أخف كثيراً). مثال: "m1,m3,p5"
+  TEXT_ONLY_GRADES: "m1"
+
 jobs:
   update:
     runs-on: ubuntu-latest
@@ -25,9 +31,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: data/pdfbooks
-          key: books-v7-${{ hashFiles('books/**', 'tools/**') }}
+          key: books-v8-${{ env.BOOK_GRADES }}-${{ env.TEXT_ONLY_GRADES }}-${{ hashFiles('books/**', 'tools/**') }}
           restore-keys: |
-            books-v7-
+            books-v8-
       - name: Convert books from PDF
         id: convert
         if: steps.books-cache.outputs.cache-hit != 'true'
@@ -35,8 +41,9 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: |
+          echo "== الصفوف المنشورة: $BOOK_GRADES | نص فقط: $TEXT_ONLY_GRADES"
           echo "== الملفات الموجودة في books:"
-          find books -type f 2>/dev/null | head -60
+          find books -type f 2>/dev/null | head -80
           echo "== الملفات الموجودة في tools:"
           ls tools 2>/dev/null
           if [ ! -d books ]; then echo "::error::المجلد books غير موجود"; exit 1; fi
@@ -55,7 +62,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: data/pdfbooks
-          key: books-v7-${{ hashFiles('books/**', 'tools/**') }}
+          key: books-v8-${{ env.BOOK_GRADES }}-${{ env.TEXT_ONLY_GRADES }}-${{ hashFiles('books/**', 'tools/**') }}
       - name: Ensure book registry is valid
         if: always()
         run: |
@@ -73,9 +80,11 @@ jobs:
       - name: Books summary
         if: always()
         run: |
-          echo "ملفات PDF: $(find books -name '*.pdf' 2>/dev/null | wc -l)"
+          echo "ملفات PDF في المستودع: $(find books -name '*.pdf' 2>/dev/null | wc -l)"
           echo "المجلدات المحوّلة:"
           ls data/pdfbooks 2>/dev/null
+          echo "الحجم الكلي للكتب المحوّلة:"
+          du -sh data/pdfbooks 2>/dev/null
       - run: npm install
       - run: npx expo install --fix
       - run: eas update --channel preview --message "Auto update from GitHub Actions" --non-interactive
