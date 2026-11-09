@@ -31,9 +31,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: data/pdfbooks
-          key: books-v8-${{ env.BOOK_GRADES }}-${{ env.TEXT_ONLY_GRADES }}-${{ hashFiles('books/**', 'tools/**') }}
+          key: books-v9-${{ hashFiles('books/**', 'tools/**', '.github/workflows/eas-update.yml') }}
           restore-keys: |
-            books-v8-
+            books-v9-
       - name: Convert books from PDF
         id: convert
         if: steps.books-cache.outputs.cache-hit != 'true'
@@ -62,7 +62,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: data/pdfbooks
-          key: books-v8-${{ env.BOOK_GRADES }}-${{ env.TEXT_ONLY_GRADES }}-${{ hashFiles('books/**', 'tools/**') }}
+          key: books-v9-${{ hashFiles('books/**', 'tools/**', '.github/workflows/eas-update.yml') }}
       - name: Ensure book registry is valid
         if: always()
         run: |
