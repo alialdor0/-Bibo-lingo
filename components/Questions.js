@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useApp } from '../context/AppContext';
-import { Field, Txt } from './UI';
-import { qTitle, shuffledIndices, TYPE_LABEL } from '../utils/exam';
+import { Card, Field, Txt } from './UI';
+import { qTitle, shuffledIndices, typeLabel } from '../utils/exam';
 
 function Opt({ label, selected, onPress, disabled }) {
   const { theme } = useApp();
@@ -71,14 +71,86 @@ function Match({ q, answer, onChange }) {
   );
 }
 
-const BODY = { fill: Fill, tf: TF, def: Choice, mcq: Choice, order: Order, match: Match };
+// قارن إجابتك بالإجابة النموذجية ثم قيّم نفسك بصدق.
+function Reveal({ model, answer, onChange }) {
+  const { theme } = useApp();
+  const a = answer || {};
+  if (!a.shown) {
+    return <Opt label="أظهر الإجابة النموذجية" onPress={() => onChange({ ...a, shown: true })} />;
+  }
+  return (
+    <View>
+      <Card>
+        <Txt weight="700" color={theme.primary} style={{ marginBottom: 4 }}>الإجابة النموذجية</Txt>
+        <Txt>{model}</Txt>
+      </Card>
+      <Txt weight="700" style={{ marginVertical: 8 }}>قيّم إجابتك بصدق</Txt>
+      <Opt label="إجابتي صحيحة" selected={a.rate === 1} onPress={() => onChange({ ...a, rate: 1 })} />
+      <Opt label="إجابتي ناقصة" selected={a.rate === 0.5} onPress={() => onChange({ ...a, rate: 0.5 })} />
+      <Opt label="إجابتي خاطئة" selected={a.rate === 0} onPress={() => onChange({ ...a, rate: 0 })} />
+    </View>
+  );
+}
+
+function Self({ q, answer, onChange }) {
+  const a = answer || {};
+  return (
+    <View>
+      <Field label="إجابتك" value={a.text || ''} multiline placeholder="اكتب إجابتك هنا"
+        onChangeText={(text) => onChange({ ...a, text })} />
+      <Reveal model={q.model} answer={a} onChange={onChange} />
+    </View>
+  );
+}
+
+function TFX({ q, answer, onChange }) {
+  const a = answer || {};
+  return (
+    <View>
+      <Opt label="صح" selected={a.v === true} onPress={() => onChange({ ...a, v: true })} />
+      <Opt label="خطأ" selected={a.v === false} onPress={() => onChange({ ...a, v: false })} />
+      {a.v === false ? (
+        <View>
+          <Field label="اكتب الصواب" value={a.text || ''} multiline placeholder="صحّح العبارة"
+            onChangeText={(text) => onChange({ ...a, text })} />
+          <Reveal model={q.fix} answer={a} onChange={onChange} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+// أجب عن (ن) فقط من عدة فقرات.
+function Pick({ q, answer, onChange }) {
+  const { theme } = useApp();
+  const a = answer || {};
+  const done = q.items.filter((it) => isAnsweredItem(a[it.id])).length;
+  return (
+    <View>
+      <Txt color={theme.sub} style={{ marginBottom: 10 }}>{`أجب عن ${q.need} فقط من ${q.items.length}. أجبت عن ${done}.`}</Txt>
+      {q.items.map((it, i) => {
+        const Body = BODY[it.type];
+        return (
+          <View key={it.id} style={{ marginBottom: 18 }}>
+            <Txt size={14} color={theme.sub} style={{ marginBottom: 4 }}>{typeLabel(it)}</Txt>
+            <Txt size={18} weight="700" style={{ marginBottom: 10 }}>{`${i + 1}) ${qTitle(it)}`}</Txt>
+            <Body q={it} answer={a[it.id]} onChange={(v) => onChange({ ...a, [it.id]: v })} />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+const isAnsweredItem = (x) => x !== undefined && x !== null && (typeof x !== 'object' || Object.keys(x).length > 0) && x !== '';
+
+const BODY = { fill: Fill, tf: TF, def: Choice, mcq: Choice, order: Order, match: Match, self: Self, tfx: TFX, pick: Pick };
 
 export default function Question({ q, answer, onChange }) {
   const { theme } = useApp();
   const Body = BODY[q.type];
   return (
     <View>
-      <Txt size={14} color={theme.sub} style={{ marginBottom: 6 }}>{TYPE_LABEL[q.type]}</Txt>
+      <Txt size={14} color={theme.sub} style={{ marginBottom: 6 }}>{typeLabel(q)}</Txt>
       <Txt size={20} weight="700" style={{ marginBottom: 16 }}>{qTitle(q)}</Txt>
       <Body q={q} answer={answer} onChange={onChange} />
     </View>
