@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { getExams } from '../data/exams';
 import { buildMinisterialExam, ministerialBooks, minutesFor } from '../data/ministerial';
 import { Card, Txt } from '../components/UI';
+import { isSampleContent } from '../data/books';
 
 export default function Exams({ onStart }) {
   const { theme, gradeId, progress } = useApp();
@@ -31,7 +32,7 @@ export default function Exams({ onStart }) {
           <Txt size={20} weight="800" style={{ marginVertical: 8 }}>اختبارات التدريب</Txt>
         </View>
       ) : null}
-      <Card><Txt color={theme.sub}>الأسئلة الحالية تجريبية لعرض الشكل. نضع أسئلة كتب صفك لاحقاً.</Txt></Card>
+      {isSampleContent(gradeId) ? <Card><Txt color={theme.sub}>الأسئلة الحالية تجريبية لعرض الشكل. نضع أسئلة كتب صفك لاحقاً.</Txt></Card> : null}
       {getExams(gradeId).map((ex) => {
         const last = [...results].reverse().find((r) => r.examId === ex.id);
         return (
