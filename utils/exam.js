@@ -1,12 +1,16 @@
 // تصحيح الأسئلة وحساب الدرجات.
+import { copyAccuracy, minWords, wordsOf } from './arabic';
 export const PASS_MARK = 50;
+export const PRACTICE_PASS = 0.8;
+// الأسئلة الكتابية: لا ينتقل الطالب إلى السؤال التالي قبل إكمال الإجابة.
+export const GATED = ['self', 'tfx', 'pick'];
 export const TYPE_LABEL = {
   fill: 'أكمل الفراغ', tf: 'صح أم خطأ', def: 'اختر التعريف الصحيح',
   mcq: 'اختر الإجابة الصحيحة', order: 'رتب كما يأتي', match: 'صِل بين العمودين',
   self: 'اكتب إجابتك ثم قارنها', tfx: 'صح أم خطأ، وصحّح الخطأ', pick: 'أجب عن المطلوب فقط',
 };
 // تسمية السؤال الكتابي بحسب نوعه (عرّف، علّل، أعرب...).
-export const SELF_LABEL = { define: 'عرّف', why: 'علّل', list: 'اذكر', diff: 'ما الفرق', irab: 'أعرب', other: 'أجب' };
+export const SELF_LABEL = { define: 'عرّف', why: 'علّل', list: 'اذكر', diff: 'ما الفرق', irab: 'أعرب', other: 'أجب', essay: 'اكتب موضوعاً (إنشاء)' };
 export const typeLabel = (q) => (q.type === 'self' ? SELF_LABEL[q.kind] || TYPE_LABEL.self : TYPE_LABEL[q.type]);
 export const qTitle = (q) => (q.type === 'def' ? `ما تعريف: ${q.term}؟` : q.text);
 
@@ -32,7 +36,10 @@ export function gradeQuestion(q, a) {
     case 'order': return a.length === q.items.length && a.every((v, i) => v === i) ? 1 : 0;
     case 'match': return q.pairs.filter((_, i) => a[i] === i).length / q.pairs.length;
     // سؤال كتابي: يقيّم الطالب إجابته بنفسه بعد رؤية الإجابة النموذجية.
-    case 'self': return a.shown && typeof a.rate === 'number' ? Math.max(0, Math.min(1, a.rate)) : 0;
+    case 'self':
+      // وضع التدريب: نصف الدرجة إذا نسخ الإجابة النموذجية بدقة 80٪ على الأقل.
+      if (a.practice) return copyAccuracy(a.copy, q.model) >= PRACTICE_PASS ? 0.5 : 0;
+      return a.shown && typeof a.rate === 'number' ? Math.max(0, Math.min(1, a.rate)) : 0;
     // صح وخطأ مع التصحيح: نصف الدرجة للحكم الصحيح على العبارة الخاطئة، والنصف الآخر للتصحيح.
     case 'tfx':
       if (a.v !== q.answer) return 0;
@@ -109,3 +116,19 @@ export function chapterReport(details) {
   return Object.values(m).map((c) => ({ ...c, percent: Math.round((c.earned / c.total) * 100) })).sort((a, b) => a.percent - b.percent);
 }
 export const WEAK_BELOW = 60;
+
+// هل أكمل الطالب إجابة السؤال الكتابي (كتب إجابته ثم رأى النموذج وقيّم نفسه، أو تمرن على النموذج)؟
+export function isComplete(q, a) {
+  if (!GATED.includes(q.type)) return isAnswered(a);
+  if (!a || typeof a !== 'object') return false;
+  if (q.type === 'self') {
+    if (a.practice) return copyAccuracy(a.copy, q.model) >= PRACTICE_PASS;
+    return wordsOf(a.text).length >= (q.min || minWords(q.model)) && !!a.shown && typeof a.rate === 'number';
+  }
+  if (q.type === 'tfx') {
+    if (a.v === undefined) return false;
+    if (a.v === true || q.answer === true) return true; // الحكم الخاطئ على عبارة صحيحة لا يحتاج تصحيحاً
+    return wordsOf(a.text).length >= minWords(q.fix) && !!a.shown && typeof a.rate === 'number';
+  }
+  return q.items.filter((it) => isComplete(it, a[it.id])).length >= q.need;
+}
