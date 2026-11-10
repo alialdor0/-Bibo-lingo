@@ -2,21 +2,9 @@
 // الأسئلة مكتوبة من نص الكتاب، ورقم الصفحة في pageRef هو رقم الصفحة في الكتاب.
 // نماذج الأسئلة: اختر، صح وخطأ، صح وخطأ مع التصحيح، أكمل، عرّف، علّل، اذكر، ما الفرق، أعرب، رتب الحروف، أجب عن (ن) فقط.
 
-const mc = (pg, text, options, answer = 0) => ({ type: 'mcq', pageRef: pg, text, options, answer });
-const tf = (pg, text, answer) => ({ type: 'tf', pageRef: pg, text, answer });
-const tfx = (pg, text, answer, fix) => ({ type: 'tfx', pageRef: pg, text, answer, fix: fix || '' });
-const fl = (pg, text, answer, accepted = []) => ({ type: 'fill', pageRef: pg, text, answer, accepted });
-const sf = (kind, pg, text, model) => ({ type: 'self', kind, pageRef: pg, text, model, points: kind === 'irab' ? 2 : 1 });
-const od = (pg, text, items) => ({ type: 'order', pageRef: pg, text, items });
-const pk = (pg, text, need, items) => ({ type: 'pick', pageRef: pg, text, need, items, points: need });
+import { mc, tf, tfx, fl, sf, od, pk, makeAssign } from './qhelp';
 
-// يعطي كل سؤال رقماً ثابتاً، ولكل فقرة داخل «أجب عن» رقماً فرعياً.
-const assign = (unit, list) => list.map((q, i) => {
-  const id = `ar1-u${unit}-${i + 1}`;
-  const r = { ...q, id };
-  if (q.type === 'pick') r.items = q.items.map((it, k) => ({ ...it, id: `${id}-${k + 1}`, pageRef: it.pageRef || q.pageRef }));
-  return r;
-});
+const assign = makeAssign('ar1');
 
 const U1 = [
   mc(10, 'ما علامة الرفع الأصلية؟', ['الضمة', 'الفتحة', 'الكسرة', 'السكون']),
