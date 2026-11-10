@@ -4,6 +4,7 @@
 
 import { mc, tf, tfx, fl, sf, od, pk, makeAssign } from './qhelp';
 import { LIT } from './m2-arabic-lit';
+import { PROSE } from './m2-arabic-prose';
 
 const assign = makeAssign('ar1');
 
@@ -209,7 +210,7 @@ const U9 = [
 ];
 
 export const AR1 = {
-  id: 'ar1', title: 'اللغة العربية: الجزء الأول',
+  id: 'ar1', subject: 'اللغة العربية', title: 'اللغة العربية: الجزء الأول',
   chapters: [
     {
       id: 'u1', semester: 1, title: 'الوحدة 1: رعاية الله ووعده', pages: [5, 21],
@@ -322,7 +323,7 @@ export const AR1 = {
     },
   ],
   questions: [
-    ...assign(1, [...U1, ...(LIT.ar1[1] || [])]), ...assign(2, [...U2, ...(LIT.ar1[2] || [])]), ...assign(3, [...U3, ...(LIT.ar1[3] || [])]), ...assign(4, [...U4, ...(LIT.ar1[4] || [])]), ...assign(5, [...U5, ...(LIT.ar1[5] || [])]),
-    ...assign(6, [...U6, ...(LIT.ar1[6] || [])]), ...assign(7, [...U7, ...(LIT.ar1[7] || [])]), ...assign(8, [...U8, ...(LIT.ar1[8] || [])]), ...assign(9, [...U9, ...(LIT.ar1[9] || [])]),
+    ...assign(1, [...U1, ...(LIT.ar1[1] || []), ...(PROSE.ar1[1] || [])]), ...assign(2, [...U2, ...(LIT.ar1[2] || []), ...(PROSE.ar1[2] || [])]), ...assign(3, [...U3, ...(LIT.ar1[3] || []), ...(PROSE.ar1[3] || [])]), ...assign(4, [...U4, ...(LIT.ar1[4] || []), ...(PROSE.ar1[4] || [])]), ...assign(5, [...U5, ...(LIT.ar1[5] || []), ...(PROSE.ar1[5] || [])]),
+    ...assign(6, [...U6, ...(LIT.ar1[6] || []), ...(PROSE.ar1[6] || [])]), ...assign(7, [...U7, ...(LIT.ar1[7] || []), ...(PROSE.ar1[7] || [])]), ...assign(8, [...U8, ...(LIT.ar1[8] || []), ...(PROSE.ar1[8] || [])]), ...assign(9, [...U9, ...(LIT.ar1[9] || []), ...(PROSE.ar1[9] || [])]),
   ],
 };

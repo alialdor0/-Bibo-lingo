@@ -4,6 +4,8 @@ export const tf = (pg, text, answer) => ({ type: 'tf', pageRef: pg, text, answer
 export const tfx = (pg, text, answer, fix) => ({ type: 'tfx', pageRef: pg, text, answer, fix: fix || '' });
 export const fl = (pg, text, answer, accepted = []) => ({ type: 'fill', pageRef: pg, text, answer, accepted });
 export const sf = (kind, pg, text, model) => ({ type: 'self', kind, pageRef: pg, text, model, points: kind === 'irab' ? 2 : 1 });
+// موضوع إنشاء: لا مؤشر كلمات له، ويكتب الطالب حداً أدنى من الكلمات ثم يقارن بالنموذج ويقيّم نفسه.
+export const essay = (pg, text, model, min = 40) => ({ type: 'self', kind: 'essay', pageRef: pg, text, model, min, free: true, points: 2 });
 export const od = (pg, text, items) => ({ type: 'order', pageRef: pg, text, items });
 export const pk = (pg, text, need, items) => ({ type: 'pick', pageRef: pg, text, need, items, points: need });
 
