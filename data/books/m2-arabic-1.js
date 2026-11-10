@@ -3,6 +3,7 @@
 // نماذج الأسئلة: اختر، صح وخطأ، صح وخطأ مع التصحيح، أكمل، عرّف، علّل، اذكر، ما الفرق، أعرب، رتب الحروف، أجب عن (ن) فقط.
 
 import { mc, tf, tfx, fl, sf, od, pk, makeAssign } from './qhelp';
+import { LIT } from './m2-arabic-lit';
 
 const assign = makeAssign('ar1');
 
@@ -321,7 +322,7 @@ export const AR1 = {
     },
   ],
   questions: [
-    ...assign(1, U1), ...assign(2, U2), ...assign(3, U3), ...assign(4, U4), ...assign(5, U5),
-    ...assign(6, U6), ...assign(7, U7), ...assign(8, U8), ...assign(9, U9),
+    ...assign(1, [...U1, ...(LIT.ar1[1] || [])]), ...assign(2, [...U2, ...(LIT.ar1[2] || [])]), ...assign(3, [...U3, ...(LIT.ar1[3] || [])]), ...assign(4, [...U4, ...(LIT.ar1[4] || [])]), ...assign(5, [...U5, ...(LIT.ar1[5] || [])]),
+    ...assign(6, [...U6, ...(LIT.ar1[6] || [])]), ...assign(7, [...U7, ...(LIT.ar1[7] || [])]), ...assign(8, [...U8, ...(LIT.ar1[8] || [])]), ...assign(9, [...U9, ...(LIT.ar1[9] || [])]),
   ],
 };

@@ -2,6 +2,7 @@
 // الأسئلة مكتوبة من نص الكتاب، ورقم الصفحة في pageRef هو رقم الصفحة في الكتاب.
 
 import { mc, tf, tfx, fl, sf, od, pk, makeAssign } from './qhelp';
+import { LIT } from './m2-arabic-lit';
 
 const assign = makeAssign('ar2');
 
@@ -349,7 +350,7 @@ export const AR2 = {
     },
   ],
   questions: [
-    ...assign(1, U1), ...assign(2, U2), ...assign(3, U3), ...assign(4, U4), ...assign(5, U5),
-    ...assign(6, U6), ...assign(7, U7), ...assign(8, U8), ...assign(9, U9),
+    ...assign(1, [...U1, ...(LIT.ar2[1] || [])]), ...assign(2, [...U2, ...(LIT.ar2[2] || [])]), ...assign(3, [...U3, ...(LIT.ar2[3] || [])]), ...assign(4, [...U4, ...(LIT.ar2[4] || [])]), ...assign(5, [...U5, ...(LIT.ar2[5] || [])]),
+    ...assign(6, [...U6, ...(LIT.ar2[6] || [])]), ...assign(7, [...U7, ...(LIT.ar2[7] || [])]), ...assign(8, [...U8, ...(LIT.ar2[8] || [])]), ...assign(9, [...U9, ...(LIT.ar2[9] || [])]),
   ],
 };
