@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
-import { PASS_MARK, correctText, fmtTime, gradeExam, gradeQuestion, isAnswered, qTitle } from '../utils/exam';
+import { GATED, PASS_MARK, correctText, fmtTime, gradeExam, gradeQuestion, isAnswered, isComplete, qTitle } from '../utils/exam';
 import { mergeNotes } from '../utils/notes';
 import { fail, success } from '../utils/feedback';
 import Question from '../components/Questions';
@@ -78,7 +78,7 @@ export default function ExamRun({ exam, onExit }) {
   }, [result]);
 
   const askFinish = () => {
-    const left = qs.filter((x) => !isAnswered(answers[x.id])).length;
+    const left = qs.filter((x) => !(GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]))).length;
     if (!left) return finish();
     Alert.alert('إنهاء الاختبار', `لم تجب عن ${left} من الأسئلة. هل تريد الإنهاء؟`, [
       { text: 'متابعة', style: 'cancel' }, { text: 'إنهاء', onPress: finish },
@@ -90,6 +90,8 @@ export default function ExamRun({ exam, onExit }) {
       onRetry={() => { saved.current = false; endAt.current = Date.now() + (exam.minutes || 0) * 60000; startedAt.current = Date.now(); setLeft(timed ? exam.minutes * 60 : null); setAnswers({}); setChecked({}); setIdx(0); setResult(null); }} />;
   }
   const last = idx === qs.length - 1;
+  // الأسئلة الكتابية: لا ينتقل الطالب قبل أن يكتب إجابته ويكملها.
+  const blocked = GATED.includes(q.type) && !isComplete(q, answers[q.id]);
   return (
     <View style={{ flex: 1 }}>
       <View style={{ padding: 20, paddingBottom: 8 }}>
@@ -114,8 +116,9 @@ export default function ExamRun({ exam, onExit }) {
           </View>
         ) : null}
       </ScrollView>
+      {blocked ? <Txt size={14} color={theme.sub} style={{ paddingHorizontal: 20 }}>أكمل إجابة هذا السؤال لتنتقل إلى السؤال التالي.</Txt> : null}
       <Row style={{ padding: 16 }}>
-        <View style={{ flex: 1, marginHorizontal: 4 }}><Btn title={last ? 'إنهاء الاختبار' : 'التالي'} onPress={last ? askFinish : () => setIdx(idx + 1)} /></View>
+        <View style={{ flex: 1, marginHorizontal: 4 }}><Btn title={last ? 'إنهاء الاختبار' : 'التالي'} disabled={blocked} onPress={last ? askFinish : () => setIdx(idx + 1)} /></View>
         <View style={{ flex: 1, marginHorizontal: 4 }}><Btn title="السابق" kind="outline" disabled={idx === 0} onPress={() => setIdx(idx - 1)} /></View>
       </Row>
     </View>
