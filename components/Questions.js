@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useApp } from '../context/AppContext';
-import { Card, Field, Txt } from './UI';
-import { qTitle, shuffledIndices, typeLabel } from '../utils/exam';
+import { Btn, Card, Field, Txt } from './UI';
+import { PRACTICE_PASS, isComplete, qTitle, shuffledIndices, typeLabel } from '../utils/exam';
+import { checkCopy, checkOwn, copyAccuracy, minWords, wordsOf } from '../utils/arabic';
 
 function Opt({ label, selected, onPress, disabled }) {
   const { theme } = useApp();
@@ -71,49 +72,113 @@ function Match({ q, answer, onChange }) {
   );
 }
 
-// قارن إجابتك بالإجابة النموذجية ثم قيّم نفسك بصدق.
-function Reveal({ model, answer, onChange }) {
+// مؤشر الكلمات: أخضر للكلمة الصحيحة وأحمر للخاطئة، مع رمز ✓ أو ✗ لمن لا يميز الألوان.
+function Marks({ items, own }) {
+  const { theme } = useApp();
+  if (!items.length) return null;
+  const ok = items.filter((x) => x.s === 'ok').length;
+  const bad = items.filter((x) => x.s === 'bad').length;
+  const label = `كلمات صحيحة ${ok}، وكلمات خاطئة ${bad}`;
+  return (
+    <View style={{ marginVertical: 8 }} accessible accessibilityLabel={label}>
+      <Txt>
+        {items.map((x, i) => (
+          <Text key={i} style={{ color: x.s === 'ok' ? theme.primary : x.s === 'bad' ? theme.danger : theme.sub, fontWeight: '700' }}>
+            {`${x.s === 'ok' ? '✓' : x.s === 'bad' ? '✗' : '…'} ${x.w}   `}
+          </Text>
+        ))}
+      </Txt>
+      <Txt size={14} color={theme.sub}>{own ? `${label}. الأخضر: كلمة وردت في الإجابة النموذجية، والأحمر: لم ترد فيها، وقد تكون صحيحة بصياغة أخرى.` : label}</Txt>
+    </View>
+  );
+}
+
+// بعد أن يكتب الطالب إجابته: تظهر الإجابة النموذجية ويقيّم نفسه، ويمكنه التمرن على كتابتها.
+function Reveal({ model, answer, onChange, free }) {
   const { theme } = useApp();
   const a = answer || {};
-  if (!a.shown) {
-    return <Opt label="أظهر الإجابة النموذجية" onPress={() => onChange({ ...a, shown: true })} />;
-  }
   return (
     <View>
       <Card>
         <Txt weight="700" color={theme.primary} style={{ marginBottom: 4 }}>الإجابة النموذجية</Txt>
         <Txt>{model}</Txt>
       </Card>
-      <Txt weight="700" style={{ marginVertical: 8 }}>قيّم إجابتك بصدق</Txt>
+      <Txt weight="700" style={{ marginVertical: 8 }}>قيّم إجابتك بصدق لتنتقل إلى السؤال التالي</Txt>
       <Opt label="إجابتي صحيحة" selected={a.rate === 1} onPress={() => onChange({ ...a, rate: 1 })} />
       <Opt label="إجابتي ناقصة" selected={a.rate === 0.5} onPress={() => onChange({ ...a, rate: 0.5 })} />
       <Opt label="إجابتي خاطئة" selected={a.rate === 0} onPress={() => onChange({ ...a, rate: 0 })} />
+      {free ? null : (
+        <View>
+          <Field label="تمرّن على كتابة الإجابة النموذجية (اختياري)" value={a.copy || ''} multiline placeholder="اكتب الإجابة النموذجية هنا"
+            onChangeText={(copy) => onChange({ ...a, copy })} />
+          <Marks items={checkCopy(a.copy, model)} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+// الأزرار قبل ظهور الإجابة النموذجية: لا تظهر إلا بعد أن يكتب الطالب إجابته.
+function Gate({ need, answer, onChange }) {
+  const { theme } = useApp();
+  const a = answer || {};
+  const ready = wordsOf(a.text).length >= need;
+  return (
+    <View>
+      <Btn title="أظهر الإجابة النموذجية" disabled={!ready} onPress={() => onChange({ ...a, shown: true })} />
+      {!ready ? <Txt size={14} color={theme.sub} style={{ marginTop: 6 }}>{`اكتب ${need} ${need > 10 ? 'كلمة' : need === 1 ? 'كلمة' : 'كلمات'} على الأقل لتظهر الإجابة النموذجية. كتبت ${wordsOf(a.text).length}.`}</Txt> : null}
     </View>
   );
 }
 
 function Self({ q, answer, onChange }) {
+  const { theme } = useApp();
   const a = answer || {};
+  if (a.practice) {
+    const acc = copyAccuracy(a.copy, q.model);
+    const pass = acc >= PRACTICE_PASS;
+    return (
+      <View>
+        <Card>
+          <Txt weight="700" color={theme.primary} style={{ marginBottom: 4 }}>الإجابة النموذجية: اكتبها في الحقل لتتمرن عليها</Txt>
+          <Txt>{q.model}</Txt>
+        </Card>
+        <Field label="اكتب الإجابة النموذجية" value={a.copy || ''} multiline placeholder="انسخ الإجابة هنا"
+          onChangeText={(copy) => onChange({ ...a, copy })} />
+        <Marks items={checkCopy(a.copy, q.model)} />
+        <Txt weight="700" color={pass ? theme.primary : theme.sub}>{`دقتك ${Math.round(acc * 100)}٪. ${pass ? 'أحسنت، يمكنك المتابعة، وتحسب لك نصف الدرجة في وضع التدريب.' : 'تحتاج إلى 80٪ لتنتقل إلى السؤال التالي.'}`}</Txt>
+        <Opt label="أفضّل أن أجيب بنفسي" onPress={() => onChange({ text: a.text || '' })} />
+      </View>
+    );
+  }
   return (
     <View>
       <Field label="إجابتك" value={a.text || ''} multiline placeholder="اكتب إجابتك هنا"
         onChangeText={(text) => onChange({ ...a, text })} />
-      <Reveal model={q.model} answer={a} onChange={onChange} />
+      {q.free ? <Txt size={14} color={theme.sub}>{`عدد كلماتك: ${wordsOf(a.text).length}`}</Txt> : <Marks items={checkOwn(a.text, q.model)} own />}
+      {a.shown ? <Reveal model={q.model} answer={a} onChange={onChange} free={q.free} /> : (
+        <View>
+          <Gate need={q.min || minWords(q.model)} answer={a} onChange={onChange} />
+          {q.free ? null : <Opt label="أرني الإجابة لأتمرن على كتابتها" onPress={() => onChange({ ...a, practice: true })} />}
+        </View>
+      )}
     </View>
   );
 }
 
 function TFX({ q, answer, onChange }) {
   const a = answer || {};
+  const needFix = a.v === false && !q.answer;
   return (
     <View>
       <Opt label="صح" selected={a.v === true} onPress={() => onChange({ ...a, v: true })} />
       <Opt label="خطأ" selected={a.v === false} onPress={() => onChange({ ...a, v: false })} />
-      {a.v === false ? (
+      {needFix ? (
         <View>
           <Field label="اكتب الصواب" value={a.text || ''} multiline placeholder="صحّح العبارة"
             onChangeText={(text) => onChange({ ...a, text })} />
-          <Reveal model={q.fix} answer={a} onChange={onChange} />
+          <Marks items={checkOwn(a.text, q.fix)} own />
+          {a.shown ? <Reveal model={q.fix} answer={a} onChange={onChange} /> : <Gate need={minWords(q.fix)} answer={a} onChange={onChange} />}
         </View>
       ) : null}
     </View>
@@ -124,7 +189,7 @@ function TFX({ q, answer, onChange }) {
 function Pick({ q, answer, onChange }) {
   const { theme } = useApp();
   const a = answer || {};
-  const done = q.items.filter((it) => isAnsweredItem(a[it.id])).length;
+  const done = q.items.filter((it) => isComplete(it, a[it.id])).length;
   return (
     <View>
       <Txt color={theme.sub} style={{ marginBottom: 10 }}>{`أجب عن ${q.need} فقط من ${q.items.length}. أجبت عن ${done}.`}</Txt>
@@ -141,7 +206,6 @@ function Pick({ q, answer, onChange }) {
     </View>
   );
 }
-const isAnsweredItem = (x) => x !== undefined && x !== null && (typeof x !== 'object' || Object.keys(x).length > 0) && x !== '';
 
 const BODY = { fill: Fill, tf: TF, def: Choice, mcq: Choice, order: Order, match: Match, self: Self, tfx: TFX, pick: Pick };
 
