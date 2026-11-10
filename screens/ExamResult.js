@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 import { answerText, chapterReport, correctText, fmtTime, PASS_MARK, qTitle, WEAK_BELOW } from '../utils/exam';
 import { Btn, Card, Row, Txt } from '../components/UI';
 
-export default function ExamResult({ result, answers, onRetry, onExit }) {
+export default function ExamResult({ exam, result, answers, onRetry, onExit }) {
   const { theme } = useApp();
   const pass = result.percent >= PASS_MARK;
   const wrong = result.details.filter((d) => d.fraction < 1);
