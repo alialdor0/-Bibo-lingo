@@ -3,7 +3,11 @@ export const PASS_MARK = 50;
 export const TYPE_LABEL = {
   fill: 'أكمل الفراغ', tf: 'صح أم خطأ', def: 'اختر التعريف الصحيح',
   mcq: 'اختر الإجابة الصحيحة', order: 'رتب كما يأتي', match: 'صِل بين العمودين',
+  self: 'اكتب إجابتك ثم قارنها', tfx: 'صح أم خطأ، وصحّح الخطأ', pick: 'أجب عن المطلوب فقط',
 };
+// تسمية السؤال الكتابي بحسب نوعه (عرّف، علّل، أعرب...).
+export const SELF_LABEL = { define: 'عرّف', why: 'علّل', list: 'اذكر', diff: 'ما الفرق', irab: 'أعرب', other: 'أجب' };
+export const typeLabel = (q) => (q.type === 'self' ? SELF_LABEL[q.kind] || TYPE_LABEL.self : TYPE_LABEL[q.type]);
 export const qTitle = (q) => (q.type === 'def' ? `ما تعريف: ${q.term}؟` : q.text);
 
 // توحيد الكتابة: حذف التشكيل والتطويل وتوحيد أشكال الألف.
@@ -27,6 +31,18 @@ export function gradeQuestion(q, a) {
     case 'mcq': return a === q.answer ? 1 : 0;
     case 'order': return a.length === q.items.length && a.every((v, i) => v === i) ? 1 : 0;
     case 'match': return q.pairs.filter((_, i) => a[i] === i).length / q.pairs.length;
+    // سؤال كتابي: يقيّم الطالب إجابته بنفسه بعد رؤية الإجابة النموذجية.
+    case 'self': return a.shown && typeof a.rate === 'number' ? Math.max(0, Math.min(1, a.rate)) : 0;
+    // صح وخطأ مع التصحيح: نصف الدرجة للحكم الصحيح على العبارة الخاطئة، والنصف الآخر للتصحيح.
+    case 'tfx':
+      if (a.v !== q.answer) return 0;
+      if (q.answer) return 1;
+      return 0.5 + 0.5 * (a.shown && typeof a.rate === 'number' ? a.rate : 0);
+    // أجب عن (ن) فقط: تحسب أفضل (ن) إجابات.
+    case 'pick': {
+      const fr = q.items.map((it) => gradeQuestion(it, a[it.id])).sort((x, y) => y - x);
+      return fr.slice(0, q.need).reduce((s, x) => s + x, 0) / q.need;
+    }
     default: return 0;
   }
 }
@@ -40,22 +56,31 @@ export function gradeExam(exam, answers) {
   return { score, total, percent: total ? Math.round((score / total) * 100) : 0, details };
 }
 
-export const correctText = (q) => {
+export function correctText(q) {
   if (q.type === 'fill') return q.answer;
   if (q.type === 'tf') return q.answer ? 'صح' : 'خطأ';
   if (q.type === 'def' || q.type === 'mcq') return q.options[q.answer];
   if (q.type === 'order') return q.items.join(' ← ');
+  if (q.type === 'self') return q.model;
+  if (q.type === 'tfx') return q.answer ? 'صح' : `خطأ، والصواب: ${q.fix}`;
+  if (q.type === 'pick') return q.items.map((it, i) => `${i + 1}) ${qTitle(it)} ${correctText(it)}`).join('\n');
   return q.pairs.map((p) => `${p[0]} = ${p[1]}`).join('، ');
-};
+}
 
-export const answerText = (q, a) => {
+export function answerText(q, a) {
   if (!isAnswered(a)) return 'لم تجب';
   if (q.type === 'fill') return a;
   if (q.type === 'tf') return a ? 'صح' : 'خطأ';
   if (q.type === 'def' || q.type === 'mcq') return q.options[a];
   if (q.type === 'order') return a.map((i) => q.items[i]).join(' ← ');
+  if (q.type === 'self') return a.text || 'لم تكتب إجابة';
+  if (q.type === 'tfx') return `${a.v === true ? 'صح' : a.v === false ? 'خطأ' : 'لم تحدد'}${a.text ? `، ${a.text}` : ''}`;
+  if (q.type === 'pick') {
+    const done = q.items.filter((it) => isAnswered(a[it.id]));
+    return done.length ? done.map((it) => `${qTitle(it)} ${answerText(it, a[it.id])}`).join('\n') : 'لم تجب';
+  }
   return Object.keys(a).map((i) => `${q.pairs[i][0]} = ${q.pairs[a[i]][1]}`).join('، ');
-};
+}
 
 // ترتيب عشوائي ثابت لكل سؤال (لا يتغير عند الرجوع إليه).
 function seeded(str) {
