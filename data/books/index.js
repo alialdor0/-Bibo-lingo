@@ -1,8 +1,13 @@
 import { SAMPLE_BOOKS } from './sample';
+import { AR1 } from './m2-arabic-1';
 
-// لاحقاً: كتب حقيقية لكل صف تُحمَّل عند الحاجة فقط.
-export const getBooks = (gradeId) => SAMPLE_BOOKS;
-export const isSampleContent = (gradeId) => true;
+// كتب حقيقية لكل صف تُضاف هنا. الصفوف التي ليس لها كتب حقيقية تعرض الكتب التجريبية.
+const REAL_BOOKS = {
+  m2: [AR1],
+};
+
+export const getBooks = (gradeId) => REAL_BOOKS[gradeId] || SAMPLE_BOOKS;
+export const isSampleContent = (gradeId) => !REAL_BOOKS[gradeId];
 
 const inPages = (q, [from, to]) => q.pageRef >= from && q.pageRef <= to;
 
