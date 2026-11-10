@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, Pressable, ScrollView, View } from 'react-native';
+import { AccessibilityInfo, Alert, BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
-import { PASS_MARK, correctText, fmtTime, gradeExam, isAnswered, qTitle } from '../utils/exam';
+import { PASS_MARK, correctText, fmtTime, gradeExam, gradeQuestion, isAnswered, qTitle } from '../utils/exam';
 import { mergeNotes } from '../utils/notes';
 import { fail, success } from '../utils/feedback';
 import Question from '../components/Questions';
-import { Btn, Row, Txt } from '../components/UI';
+import { Btn, Card, Row, Txt } from '../components/UI';
 import ExamResult from './ExamResult';
 
 export default function ExamRun({ exam, onExit }) {
@@ -13,6 +13,7 @@ export default function ExamRun({ exam, onExit }) {
   const [idx, setIdx] = useState(0);
   const [answers, setAnswers] = useState({});
   const [result, setResult] = useState(null);
+  const [checked, setChecked] = useState({});
   const saved = useRef(false);
   const timed = !!exam.minutes;
   const endAt = useRef(Date.now() + (exam.minutes || 0) * 60000);
@@ -21,6 +22,15 @@ export default function ExamRun({ exam, onExit }) {
   const latest = useRef({});
   const qs = exam.questions;
   const q = qs[idx];
+  // في اختبارات التدريب (غير الموقوتة): زر «تحقق» يعطي إشارة الصواب أو الخطأ فوراً للأسئلة التي يصححها التطبيق.
+  const canCheck = !timed && ['mcq', 'def', 'tf', 'fill', 'order', 'match'].includes(q.type);
+  const mark = checked[q.id];
+  const check = () => {
+    const ok = gradeQuestion(q, answers[q.id]) === 1;
+    setChecked((c) => ({ ...c, [q.id]: ok ? 'ok' : 'bad' }));
+    if (ok) success(); else fail();
+    try { AccessibilityInfo.announceForAccessibility(ok ? 'إجابة صحيحة' : `إجابة خاطئة. الإجابة الصحيحة: ${correctText(q)}`); } catch (e) {}
+  };
 
   const confirmExit = () => Alert.alert('الخروج من الاختبار', 'ستفقد إجاباتك إن خرجت الآن.', [
     { text: 'البقاء', style: 'cancel' }, { text: 'خروج', style: 'destructive', onPress: onExit },
@@ -77,7 +87,7 @@ export default function ExamRun({ exam, onExit }) {
 
   if (result) {
     return <ExamResult exam={exam} result={result} answers={answers} onExit={onExit}
-      onRetry={() => { saved.current = false; endAt.current = Date.now() + (exam.minutes || 0) * 60000; startedAt.current = Date.now(); setLeft(timed ? exam.minutes * 60 : null); setAnswers({}); setIdx(0); setResult(null); }} />;
+      onRetry={() => { saved.current = false; endAt.current = Date.now() + (exam.minutes || 0) * 60000; startedAt.current = Date.now(); setLeft(timed ? exam.minutes * 60 : null); setAnswers({}); setChecked({}); setIdx(0); setResult(null); }} />;
   }
   const last = idx === qs.length - 1;
   return (
@@ -93,7 +103,16 @@ export default function ExamRun({ exam, onExit }) {
         </View>
       </View>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 12 }} keyboardShouldPersistTaps="handled">
-        <Question key={q.id} q={q} answer={answers[q.id]} onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))} />
+        <Question key={q.id} q={q} answer={answers[q.id]} onChange={(v) => { if (!mark) setAnswers((a) => ({ ...a, [q.id]: v })); }} />
+        {canCheck && !mark ? <Btn title="تحقق من إجابتي" disabled={!isAnswered(answers[q.id])} onPress={check} /> : null}
+        {canCheck && mark ? (
+          <View accessible accessibilityLiveRegion="polite" style={{ marginTop: 12 }}>
+            <Card style={{ borderColor: mark === 'ok' ? theme.primary : theme.danger, borderWidth: 2 }}>
+              <Txt size={20} weight="800" color={mark === 'ok' ? theme.primary : theme.danger}>{mark === 'ok' ? '✓ إجابة صحيحة' : '✗ إجابة خاطئة'}</Txt>
+              {mark === 'bad' ? <Txt style={{ marginTop: 6 }}>{`الإجابة الصحيحة: ${correctText(q)}`}</Txt> : null}
+            </Card>
+          </View>
+        ) : null}
       </ScrollView>
       <Row style={{ padding: 16 }}>
         <View style={{ flex: 1, marginHorizontal: 4 }}><Btn title={last ? 'إنهاء الاختبار' : 'التالي'} onPress={last ? askFinish : () => setIdx(idx + 1)} /></View>
