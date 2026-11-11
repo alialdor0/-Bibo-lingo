@@ -1,10 +1,11 @@
 import { SAMPLE_BOOKS } from './sample';
 import { AR1 } from './m2-arabic-1';
 import { AR2 } from './m2-arabic-2';
+import { ISL } from './m2-islamic';
 
 // كتب حقيقية لكل صف تُضاف هنا. الصفوف التي ليس لها كتب حقيقية تعرض الكتب التجريبية.
 const REAL_BOOKS = {
-  m2: [AR1, AR2],
+  m2: [AR1, AR2, ISL],
 };
 
 export const getBooks = (gradeId) => REAL_BOOKS[gradeId] || SAMPLE_BOOKS;
