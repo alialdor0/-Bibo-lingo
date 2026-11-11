@@ -6,6 +6,8 @@ export const fl = (pg, text, answer, accepted = []) => ({ type: 'fill', pageRef:
 export const sf = (kind, pg, text, model) => ({ type: 'self', kind, pageRef: pg, text, model, points: kind === 'irab' ? 2 : 1 });
 // موضوع إنشاء: لا مؤشر كلمات له، ويكتب الطالب حداً أدنى من الكلمات ثم يقارن بالنموذج ويقيّم نفسه.
 export const essay = (pg, text, model, min = 40) => ({ type: 'self', kind: 'essay', pageRef: pg, text, model, min, free: true, points: 2 });
+// وصل بين عمودين: كل زوج [الأول، ما يقابله].
+export const mt = (pg, text, pairs) => ({ type: 'match', pageRef: pg, text, pairs });
 export const od = (pg, text, items) => ({ type: 'order', pageRef: pg, text, items });
 export const pk = (pg, text, need, items) => ({ type: 'pick', pageRef: pg, text, need, items, points: need });
 
