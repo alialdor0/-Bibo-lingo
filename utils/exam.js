@@ -10,7 +10,7 @@ export const TYPE_LABEL = {
   self: 'اكتب إجابتك ثم قارنها', tfx: 'صح أم خطأ، وصحّح الخطأ', pick: 'أجب عن المطلوب فقط',
 };
 // تسمية السؤال الكتابي بحسب نوعه (عرّف، علّل، أعرب...).
-export const SELF_LABEL = { define: 'عرّف', why: 'علّل', list: 'اذكر', diff: 'ما الفرق', irab: 'أعرب', other: 'أجب', essay: 'اكتب موضوعاً (إنشاء)' };
+export const SELF_LABEL = { define: 'عرّف', why: 'علّل', list: 'اذكر', diff: 'ما الفرق', irab: 'أعرب', other: 'أجب', essay: 'اكتب موضوعاً (إنشاء)', happen: 'ماذا يحدث؟' };
 export const typeLabel = (q) => (q.type === 'self' ? SELF_LABEL[q.kind] || TYPE_LABEL.self : TYPE_LABEL[q.type]);
 export const qTitle = (q) => (q.type === 'def' ? `ما تعريف: ${q.term}؟` : q.text);
 
