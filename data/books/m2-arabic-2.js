@@ -4,6 +4,7 @@
 import { mc, tf, tfx, fl, sf, od, pk, makeAssign } from './qhelp';
 import { LIT } from './m2-arabic-lit';
 import { PROSE } from './m2-arabic-prose';
+import { AR2_SUMMARIES } from './m2-arabic-summaries';
 
 const assign = makeAssign('ar2');
 
@@ -355,3 +356,6 @@ export const AR2 = {
     ...assign(6, [...U6, ...(LIT.ar2[6] || []), ...(PROSE.ar2[6] || [])]), ...assign(7, [...U7, ...(LIT.ar2[7] || []), ...(PROSE.ar2[7] || [])]), ...assign(8, [...U8, ...(LIT.ar2[8] || []), ...(PROSE.ar2[8] || [])]), ...assign(9, [...U9, ...(LIT.ar2[9] || []), ...(PROSE.ar2[9] || [])]),
   ],
 };
+
+// ملخصات كاملة لكل وحدة.
+AR2.chapters.forEach((c) => { if (AR2_SUMMARIES[c.id]) c.summary = AR2_SUMMARIES[c.id]; });
