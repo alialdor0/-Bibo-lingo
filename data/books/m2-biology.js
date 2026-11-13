@@ -2,6 +2,7 @@
 // الأسئلة مكتوبة من فصول الكتاب، ورقم الصفحة في pageRef هو رقم الصفحة في الكتاب.
 
 import { mc, tf, tfx, fl, sf, od, mt, pk, makeAssign } from './qhelp';
+import { BIO_SUMMARIES } from './m2-biology-summaries';
 
 const assign = makeAssign('bio');
 
@@ -299,3 +300,6 @@ export const BIO = {
     ...assign(5, C5), ...assign(6, C6), ...assign(7, C7),
   ],
 };
+
+// ملخصات كاملة لكل فصل.
+BIO.chapters.forEach((c) => { if (BIO_SUMMARIES[c.id]) c.summary = BIO_SUMMARIES[c.id]; });

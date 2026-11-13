@@ -3,6 +3,7 @@
 // نصوص آيات الحفظ بالرسم الإملائي المعتاد ليتمرن الطالب على كتابتها.
 
 import { mc, tf, tfx, fl, sf, pk, makeAssign } from './qhelp';
+import { ISL_SUMMARIES } from './m2-islamic-summaries';
 
 const assign = makeAssign('isl');
 
@@ -432,3 +433,6 @@ export const ISL = {
     ...assign(1, [...U1, ...X1]), ...assign(2, [...U2, ...X2]), ...assign(3, [...U3, ...X3]), ...assign(4, [...U4, ...X4]), ...assign(5, [...U5, ...X5]),
   ],
 };
+
+// ملخصات كاملة لكل وحدة.
+ISL.chapters.forEach((c) => { if (ISL_SUMMARIES[c.id]) c.summary = ISL_SUMMARIES[c.id]; });

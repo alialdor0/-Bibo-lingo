@@ -4,10 +4,11 @@ import { AR2 } from './m2-arabic-2';
 import { ISL } from './m2-islamic';
 import { BIO } from './m2-biology';
 import { SOC } from './m2-social';
+import { PHY } from './m2-physics';
 
 // كتب حقيقية لكل صف تُضاف هنا. الصفوف التي ليس لها كتب حقيقية تعرض الكتب التجريبية.
 const REAL_BOOKS = {
-  m2: [AR1, AR2, ISL, BIO, SOC],
+  m2: [AR1, AR2, ISL, BIO, SOC, PHY],
 };
 
 export const getBooks = (gradeId) => REAL_BOOKS[gradeId] || SAMPLE_BOOKS;
