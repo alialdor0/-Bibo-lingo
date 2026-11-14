@@ -15,7 +15,15 @@ export const typeLabel = (q) => (q.type === 'self' ? SELF_LABEL[q.kind] || TYPE_
 export const qTitle = (q) => (q.type === 'def' ? `ما تعريف: ${q.term}؟` : q.text);
 
 // توحيد الكتابة: حذف التشكيل والتطويل وتوحيد أشكال الألف.
-const norm = (s) => String(s || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[إأآٱ]/g, 'ا').replace(/\s+/g, ' ').trim();
+// توحيد صيغة الإجابة قبل المقارنة: إزالة التشكيل وتوحيد الهمزات، وتحويل الأرقام العربية إلى لاتينية،
+// وتوحيد علامة الناقص والفاصلة العشرية، وإهمال المسافات في الإجابات الرقمية (الرياضيات).
+const norm = (s) => {
+  let x = String(s || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[إأآٱ]/g, 'ا');
+  x = x.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+  x = x.replace(/[\u2212\u2013\u2014\u2011]/g, '-').replace(/\u066B/g, '.').replace(/\u00D7/g, 'x').replace(/\s+/g, ' ').trim();
+  if (!/[\u0600-\u06FF]/.test(x)) x = x.replace(/\s+/g, '').toLowerCase();
+  return x;
+};
 
 export function isAnswered(a) {
   if (a === undefined || a === null) return false;
