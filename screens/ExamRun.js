@@ -3,13 +3,17 @@ import { AccessibilityInfo, Alert, BackHandler, Pressable, ScrollView, View } fr
 import { useApp } from '../context/AppContext';
 import { GATED, PASS_MARK, correctText, fmtTime, gradeExam, gradeQuestion, isAnswered, isComplete, qTitle } from '../utils/exam';
 import { mergeNotes } from '../utils/notes';
+import { applyDetails } from '../utils/errors';
+import { isOfficial } from '../utils/build';
+import { addTo, todayKey } from '../utils/activity';
 import { fail, success } from '../utils/feedback';
 import Question from '../components/Questions';
+import Explain from '../components/Explain';
 import { Btn, Card, Row, Txt } from '../components/UI';
 import ExamResult from './ExamResult';
 
-export default function ExamRun({ exam, onExit }) {
-  const { theme, gradeId, progress, updateProgress, addGems } = useApp();
+export default function ExamRun({ exam, onExit, onOpenChapter, onOpenRescue }) {
+  const { theme, gradeId, progress, patchGrade } = useApp();
   const [idx, setIdx] = useState(0);
   const [answers, setAnswers] = useState({});
   const [result, setResult] = useState(null);
@@ -44,23 +48,46 @@ export default function ExamRun({ exam, onExit }) {
   const finish = () => {
     if (saved.current) return;
     saved.current = true;
-    const seconds = Math.min(Math.round((Date.now() - startedAt.current) / 1000), timed ? exam.minutes * 60 : Infinity);
+    const nQ = qs.length;
+    const rawSecs = Math.round((Date.now() - startedAt.current) / 1000);
+    // لا نحسب وقتاً أطول من المعقول إن ترك الطالب الاختبار مفتوحاً.
+    const seconds = Math.min(rawSecs, timed ? exam.minutes * 60 : Infinity);
+    const credited = Math.min(seconds, nQ * 150);
     const r = gradeExam(exam, answers);
     if (r.percent >= PASS_MARK) success(); else fail();
+    const nowIso = new Date().toISOString();
+    const official = isOfficial(exam.kind);
     const old = (progress[gradeId] && progress[gradeId].results) || [];
-    // الجواهر: أول محاولة 2 + درجتك÷10، وفي الإعادة تُكسب فقط عند تحسّن الدرجة.
+    // الجواهر لاختبارات المنهج فقط: أول محاولة 2 + درجتك÷10، وفي الإعادة تُكسب فقط عند تحسّن الدرجة.
     const prev = old.filter((x) => x.examId === exam.id).map((x) => x.percent);
-    const gems = prev.length ? Math.max(0, Math.floor((r.percent - Math.max(...prev)) / 10)) : 2 + Math.floor(r.percent / 10);
-    if (gems) addGems(gems);
-    // الأسئلة الخاطئة تُضاف تلقائياً إلى مفكرتي.
-    const oldNotes = (progress[gradeId] && progress[gradeId].notes) || [];
-    const wrongNotes = r.details.filter((d) => d.fraction < 1).map((d) => ({ kind: 'wrong', key: `wrong:${d.q.id}`, title: qTitle(d.q), body: correctText(d.q), subject: exam.subject }));
-    updateProgress(gradeId, { notes: mergeNotes(oldNotes, wrongNotes), results: [...old, {
-      examId: exam.id, subject: exam.subject, gems, seconds, title: exam.title, kind: exam.kind, semester: exam.semester, date: new Date().toISOString(),
-      score: Math.round(r.score * 10) / 10, total: r.total, percent: r.percent,
-      wrong: r.details.filter((d) => d.fraction < 1).map((d) => d.q.id),
-    }] });
-    setResult({ ...r, gems, seconds });
+    const gems = !official ? 0 : prev.length ? Math.max(0, Math.floor((r.percent - Math.max(...prev)) / 10)) : 2 + Math.floor(r.percent / 10);
+    const wrongList = r.details.filter((d) => d.fraction < 1);
+    const wrongNotes = wrongList.map((d) => ({ kind: 'wrong', key: `wrong:${d.q.id}`, title: qTitle(d.q), body: correctText(d.q), subject: exam.subject }));
+    const correct = r.details.filter((d) => d.fraction >= 1).length;
+    // جواهر إتقان الأخطاء تُعرض في النتيجة من لقطة التقدم الحالية، وتُحتسب فعلياً داخل التحديث الآمن.
+    const masteredGems = applyDetails((progress[gradeId] || {}).errors, r.details, nowIso).gems;
+    patchGrade(gradeId, (gp) => {
+      const er = applyDetails(gp.errors, r.details, nowIso);
+      const seen = { ...(gp.seen || {}) }; qs.forEach((x) => { seen[x.id] = 1; });
+      const out = {
+        notes: mergeNotes(gp.notes || [], wrongNotes), errors: er.errors, seen,
+        activity: addTo(gp.activity, todayKey(), { secs: credited, questions: nQ, correct }),
+        subjTime: { ...(gp.subjTime || {}), [exam.subject]: ((gp.subjTime || {})[exam.subject] || 0) + credited },
+        results: [...(gp.results || []), {
+          examId: exam.id, subject: exam.subject, gems, seconds, title: exam.title, kind: exam.kind, semester: exam.semester, date: nowIso,
+          score: Math.round(r.score * 10) / 10, total: r.total, percent: r.percent, wrong: wrongList.map((d) => d.q.id),
+        }],
+        $gems: gems + er.gems,
+      };
+      // خطوات مسار إنقاذ الدرجة: التدريب والاختبار القصير.
+      if (exam.rescueStep && gp.rescue) {
+        const steps = [...(gp.rescue.steps || [false, false, false])]; steps[exam.rescueStep - 1] = true;
+        out.rescue = { ...gp.rescue, steps, ...(exam.rescueStep === 3 ? { retestPercent: r.percent } : {}) };
+      }
+      return out;
+    });
+    setResult({ ...r, gems: gems + masteredGems, seconds });
+    try { AccessibilityInfo.announceForAccessibility(`انتهى الاختبار. نتيجتك ${r.percent} من 100`); } catch (e) {}
   };
   latest.current = { finish, result };
   // المؤقت: يعتمد على الساعة فلا يتوقف عند إخفاء التطبيق، ويسلّم الإجابات تلقائياً عند انتهاء الوقت.
@@ -78,15 +105,15 @@ export default function ExamRun({ exam, onExit }) {
   }, [result]);
 
   const askFinish = () => {
-    const left = qs.filter((x) => !(GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]))).length;
-    if (!left) return finish();
-    Alert.alert('إنهاء الاختبار', `لم تجب عن ${left} من الأسئلة. هل تريد الإنهاء؟`, [
+    const n = qs.filter((x) => !(GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]))).length;
+    if (!n) return finish();
+    Alert.alert('إنهاء الاختبار', `لم تجب عن ${n} من الأسئلة. هل تريد الإنهاء؟`, [
       { text: 'متابعة', style: 'cancel' }, { text: 'إنهاء', onPress: finish },
     ]);
   };
 
   if (result) {
-    return <ExamResult exam={exam} result={result} answers={answers} onExit={onExit}
+    return <ExamResult exam={exam} result={result} answers={answers} onExit={onExit} onOpenChapter={onOpenChapter} onOpenRescue={onOpenRescue}
       onRetry={() => { saved.current = false; endAt.current = Date.now() + (exam.minutes || 0) * 60000; startedAt.current = Date.now(); setLeft(timed ? exam.minutes * 60 : null); setAnswers({}); setChecked({}); setIdx(0); setResult(null); }} />;
   }
   const last = idx === qs.length - 1;
@@ -98,7 +125,7 @@ export default function ExamRun({ exam, onExit }) {
         <Row style={{ justifyContent: 'space-between' }}>
           <Txt weight="700">{`سؤال ${idx + 1} من ${qs.length}`}</Txt>
           {timed ? <Txt weight="800" color={left <= 60 ? theme.danger : theme.primary}>{`الوقت: ${fmtTime(left)}`}</Txt> : null}
-          <Pressable accessibilityRole="button" accessibilityLabel="خروج من الاختبار" onPress={confirmExit}><Txt color={theme.danger} weight="700">خروج</Txt></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="خروج من الاختبار" onPress={confirmExit} style={{ minHeight: 44, justifyContent: 'center' }}><Txt color={theme.danger} weight="700">خروج</Txt></Pressable>
         </Row>
         <View style={{ height: 6, backgroundColor: theme.border, borderRadius: 3, marginTop: 10 }}>
           <View style={{ height: 6, width: `${((idx + 1) / qs.length) * 100}%`, backgroundColor: theme.accent, borderRadius: 3 }} />
@@ -108,11 +135,14 @@ export default function ExamRun({ exam, onExit }) {
         <Question key={q.id} q={q} answer={answers[q.id]} onChange={(v) => { if (!mark) setAnswers((a) => ({ ...a, [q.id]: v })); }} />
         {canCheck && !mark ? <Btn title="تحقق من إجابتي" disabled={!isAnswered(answers[q.id])} onPress={check} /> : null}
         {canCheck && mark ? (
-          <View accessible accessibilityLiveRegion="polite" style={{ marginTop: 12 }}>
-            <Card style={{ borderColor: mark === 'ok' ? theme.primary : theme.danger, borderWidth: 2 }}>
-              <Txt size={20} weight="800" color={mark === 'ok' ? theme.primary : theme.danger}>{mark === 'ok' ? '✓ إجابة صحيحة' : '✗ إجابة خاطئة'}</Txt>
-              {mark === 'bad' ? <Txt style={{ marginTop: 6 }}>{`الإجابة الصحيحة: ${correctText(q)}`}</Txt> : null}
-            </Card>
+          <View style={{ marginTop: 12 }}>
+            <View accessible accessibilityLiveRegion="polite">
+              <Card style={{ borderColor: mark === 'ok' ? theme.primary : theme.danger, borderWidth: 2 }}>
+                <Txt size={20} weight="800" color={mark === 'ok' ? theme.primary : theme.danger}>{mark === 'ok' ? '✓ إجابة صحيحة' : '✗ إجابة خاطئة'}</Txt>
+                {mark === 'bad' ? <Txt style={{ marginTop: 6 }}>{`الإجابة الصحيحة: ${correctText(q)}`}</Txt> : null}
+              </Card>
+            </View>
+            <Explain q={q} answer={answers[q.id]} onOpenChapter={null} />
           </View>
         ) : null}
       </ScrollView>

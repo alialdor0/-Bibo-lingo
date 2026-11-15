@@ -1,11 +1,19 @@
-import React, { useEffect, useState } from 'react';
-import { BackHandler, Pressable, ScrollView, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { findGrade } from '../data/stages';
 import { dueLabel, daysUntil } from '../utils/dates';
 import { syncReminders } from '../utils/reminders';
-import { Card, Row, Txt } from '../components/UI';
+import { DEFAULT_GOAL, dayOf, goalOf, goalPercent, minutesOf, todayKey } from '../utils/activity';
+import { computeTask } from '../utils/tasks';
+import { examFromIds } from '../utils/build';
+import { identityOf, overview } from '../utils/stats';
+import { BADGES } from '../utils/badges';
+import { openErrorIds } from '../utils/errors';
+import { BASE, itemsFor, nowAndNext, weekKey } from '../utils/schedule';
+import { Bar, Btn, Card, Chip, H, Row, Tile, Txt } from '../components/UI';
+import SummaryView from '../components/SummaryView';
 import Exams from './Exams';
 import ExamRun from './ExamRun';
 import Homework from './Homework';
@@ -13,6 +21,13 @@ import Library from './Library';
 import Notebook from './Notebook';
 import Profile from './Profile';
 import Schedule from './Schedule';
+import Errors from './Errors';
+import Focus from './Focus';
+import CustomExam from './CustomExam';
+import Rescue from './Rescue';
+import Knowledge from './Knowledge';
+import Adaptive from './Adaptive';
+import Party from './Party';
 
 const TABS = [
   { id: 'home', label: 'الرئيسية' },
@@ -25,70 +40,184 @@ const TABS = [
 const DESC = {
   library: 'ملخصات كتب صفك مقسمة حسب الفصل الأول والفصل الثاني.',
   exams: 'اختبارات الصفحات واختبار الفصل الكامل، مع الدرجة ومراجعة الأخطاء.',
-  notebook: 'دفترك الخاص: الأسئلة التي أخطأت فيها وتعريفاتك وملاحظاتك.',
+  notebook: 'دفترك الخاص: الأسئلة التي أخطأت فيها وملاحظاتك وبطاقاتك ورسومك.',
 };
+const MIN_GOALS = [10, 20, 30, 45]; const Q_GOALS = [5, 10, 20];
 
 export default function Home({ onChangeGrade }) {
-  const { theme, user, gradeId, gems, progress, settings } = useApp();
+  const { theme, user, gradeId, gems, progress, settings, updateProgress, grantBadges } = useApp();
   const [tab, setTab] = useState('home');
-  const [sub, setSub] = useState(null); // null | homework | schedule
+  const [sub, setSub] = useState(null); // homework | schedule | errors | focus | custom | rescue | knowledge | adaptive | party
   const [run, setRun] = useState(null); // الاختبار الجاري
+  const [summary, setSummary] = useState(null); // { bookId, chapterId }
+  const [libTarget, setLibTarget] = useState(null);
   const [remStatus, setRemStatus] = useState(null);
+  const [editGoal, setEditGoal] = useState(false);
+  const [newBadges, setNewBadges] = useState([]);
   const info = findGrade(gradeId);
   const gp = progress[gradeId] || {};
   const homework = gp.homework || [];
-  const schedule = gp.schedule || [];
 
   // مزامنة التذكيرات عند تغيّر الواجبات أو إعدادات الإشعارات
-  const sig = JSON.stringify(homework.map((h) => [h.id, h.due, h.done, h.subject, h.title, h.kind]));
-  const enabled = settings.notifications && !settings.offline;
+  const sig = JSON.stringify([homework.map((h) => [h.id, h.due, h.done, h.subject, h.title, h.kind]), settings.notifications, settings.offline, settings.notifHomework, settings.notifExam, settings.notifFocus, settings.notifGoal, settings.notifHour, settings.notifFocusHour, settings.notifGoalHour]);
   useEffect(() => {
     let alive = true;
-    syncReminders(homework, enabled).then((r) => { if (alive) setRemStatus(r.ok ? 'ok' : r.reason); });
+    syncReminders(homework, settings).then((r) => { if (alive) setRemStatus(r.ok ? 'ok' : r.reason); });
     return () => { alive = false; };
-  }, [sig, enabled]);
+  }, [sig]);
 
   useEffect(() => {
-    const h = BackHandler.addEventListener('hardwareBackPress', () => { if (sub) { setSub(null); return true; } return false; });
+    const h = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (summary) { setSummary(null); return true; }
+      if (sub) { setSub(null); return true; }
+      return false;
+    });
     return () => h.remove();
-  }, [sub]);
+  }, [sub, summary]);
 
-  const todayClasses = schedule.filter((s) => s.day === new Date().getDay()).sort((a, b) => a.period - b.period);
+  const o = useMemo(() => overview(gradeId, gp), [gradeId, gp.results, gp.errors, gp.doneChapters, gp.activity, gp.sessions, gp.notes, gp.reads, gp.subjTime]);
+  const ident = identityOf(o);
+
+  // منح الشارات الجديدة تلقائياً.
+  useEffect(() => {
+    const got = gp.badges || {};
+    const fresh = BADGES.filter((b) => b.ok(o) && !got[b.id]);
+    if (fresh.length) { grantBadges(gradeId, fresh); setNewBadges(fresh); }
+  }, [o]);
+
+  const wk = weekKey();
+  const sched = itemsFor(gp, wk);
+  const live = nowAndNext(sched, new Date());
   const upcoming = homework.filter((h) => !h.done).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 3);
-  const go = (id) => { setSub(null); setTab(id); };
+  const lateN = homework.filter((h) => !h.done && daysUntil(h.due) < 0).length;
+  const day = dayOf(gp, todayKey()); const goal = goalOf(gp); const pct = goalPercent(day, goal);
+  const task = useMemo(() => computeTask(gradeId, gp), [gradeId, gp.homework, gp.rescue, gp.errors, gp.notes, gp.recent, gp.results, gp.seen]);
+  const recent = (gp.recent || []).slice(0, 3);
+  const openErrors = openErrorIds(gp.errors).length;
+
+  const go = (id) => { setSub(null); setSummary(null); setTab(id); };
+  const start = (ex) => { setSummary(null); setRun(ex); };
+  const openChapter = (bookId, chapterId) => { setRun(null); setSummary({ bookId, chapterId }); };
+  const openItem = (it) => {
+    if (it.kind === 'summary') openChapter(it.bookId, it.chapterId);
+    else { setLibTarget({ kind: 'reader', bookId: it.bookId, page: it.page }); go('library'); }
+  };
+  const doTask = (a) => {
+    if (a.type === 'homework') setSub('homework');
+    else if (a.type === 'rescue') setSub('rescue');
+    else if (a.type === 'review') start(examFromIds(gradeId, a.ids, 'مراجعة أخطائي'));
+    else if (a.type === 'notes') go('notebook');
+    else if (a.type === 'continue') openItem(a.item);
+    else if (a.type === 'chapter') openChapter(a.bookId, a.chapterId);
+    else if (a.type === 'quiz') start(examFromIds(gradeId, a.ids, 'مجموعة أسئلة قصيرة'));
+    else go('library');
+  };
+  const back = () => setSub(null);
+  const setGoal = (p) => updateProgress(gradeId, { goal: { ...goal, ...p } });
 
   let body;
-  if (run) body = <ExamRun key={run.id} exam={run} onExit={() => setRun(null)} />;
-  else if (tab === 'home' && sub === 'homework') body = <Homework onBack={() => setSub(null)} remStatus={remStatus} />;
-  else if (tab === 'home' && sub === 'schedule') body = <Schedule onBack={() => setSub(null)} />;
-  else if (tab === 'exams') body = <Exams onStart={setRun} />;
-  else if (tab === 'library') body = <Library onStart={setRun} />;
-  else if (tab === 'notebook') body = <Notebook />;
+  if (run) body = <ExamRun key={run.id} exam={run} onExit={() => setRun(null)} onOpenChapter={openChapter} onOpenRescue={() => { setRun(null); setTab('home'); setSub('rescue'); }} />;
+  else if (summary) body = <SummaryView key={`${summary.bookId}:${summary.chapterId}`} bookId={summary.bookId} chapterId={summary.chapterId} onBack={() => setSummary(null)} onStart={start} />;
+  else if (tab === 'home' && sub === 'homework') body = <Homework onBack={back} remStatus={remStatus} />;
+  else if (tab === 'home' && sub === 'schedule') body = <Schedule onBack={back} onGoHomework={() => setSub('homework')} />;
+  else if (tab === 'home' && sub === 'errors') body = <Errors onBack={back} onStart={start} onOpenChapter={openChapter} />;
+  else if (tab === 'home' && sub === 'focus') body = <Focus onBack={back} />;
+  else if (tab === 'home' && sub === 'custom') body = <CustomExam onBack={back} onStart={start} />;
+  else if (tab === 'home' && sub === 'rescue') body = <Rescue onBack={back} onStart={start} onOpenChapter={openChapter} />;
+  else if (tab === 'home' && sub === 'knowledge') body = <Knowledge onBack={back} onOpenChapter={openChapter} onStart={start} />;
+  else if (tab === 'home' && sub === 'adaptive') body = <Adaptive onBack={back} onOpenChapter={openChapter} />;
+  else if (tab === 'home' && sub === 'party') body = <Party onBack={back} />;
+  else if (tab === 'exams') body = <Exams onStart={start} />;
+  else if (tab === 'library') body = <Library onStart={start} target={libTarget} onTargetDone={() => setLibTarget(null)} />;
+  else if (tab === 'notebook') body = <Notebook onOpenChapter={openChapter} />;
   else if (tab === 'profile') body = <Profile onChangeGrade={onChangeGrade} />;
   else {
     body = (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <Txt size={28} weight="800" style={{ marginTop: 12 }}>أهلاً {user.name}</Txt>
+        <Txt size={28} weight="800" accessibilityRole="header" style={{ marginTop: 12 }}>أهلاً {user.name}</Txt>
         <Txt color={theme.sub}>{user.school}</Txt>
         <Txt color={theme.sub}>{`الشعبة ${user.section}، ${info ? info.grade.name : ''}`}</Txt>
-        <Txt color={theme.primary} weight="700" style={{ marginBottom: 14 }}>{`الجواهر: ${gems}`}</Txt>
+        <Txt color={theme.primary} weight="700">{`الجواهر: ${gems}`}</Txt>
+        <Txt color={theme.sub} style={{ marginBottom: 12 }}>{`هويتك التعليمية: ${ident.name}`}</Txt>
+
+        {newBadges.length ? (
+          <Card style={{ borderColor: theme.accent, borderWidth: 2 }}>
+            <View accessible accessibilityLiveRegion="polite">
+              <Txt weight="800" size={18}>{newBadges.length === 1 ? 'نلت شارة جديدة!' : `نلت ${newBadges.length} شارات جديدة!`}</Txt>
+              <Txt>{newBadges.map((b) => `${b.icon} ${b.name} (+${b.reward} جواهر)`).join('\n')}</Txt>
+            </View>
+            <Row><Chip label="حسناً" onPress={() => setNewBadges([])} /><Chip label="افتح الشارات" onPress={() => { setNewBadges([]); go('profile'); }} /></Row>
+          </Card>
+        ) : null}
+
+        <Card style={{ borderColor: theme.primary, borderWidth: 2 }}>
+          <Txt size={13} color={theme.sub}>مهمتي الآن</Txt>
+          <Txt size={20} weight="800" style={{ marginTop: 2 }}>{`${task.icon} ${task.title}`}</Txt>
+          <Txt color={theme.sub} style={{ marginTop: 4 }}>{task.body}</Txt>
+          <Btn title={task.cta} onPress={() => doTask(task.action)} />
+        </Card>
+
+        <Card>
+          <Txt size={19} weight="800">إنجازي اليوم</Txt>
+          <Txt weight="700" style={{ marginTop: 4 }}>{`${pct}٪ من هدفك اليومي`}</Txt>
+          <Bar percent={pct} label="الهدف اليومي" />
+          <Txt color={theme.sub}>{`وقت التعلم ${minutesOf(day)} من ${goal.minutes} دقيقة`}</Txt>
+          <Txt color={theme.sub}>{`الأسئلة ${day.questions} من ${goal.questions}`}</Txt>
+          <Txt color={theme.sub}>{`الصفحات ${day.pages}، الدروس ${day.lessons}${o.streak ? `، أيام متتالية ${o.streak}` : ''}`}</Txt>
+          {editGoal ? (
+            <View>
+              <Txt weight="700" style={{ marginTop: 8 }}>دقائق التعلم اليومية</Txt>
+              <Row style={{ flexWrap: 'wrap' }}>{MIN_GOALS.map((m) => <Chip key={m} label={`${m} دقيقة`} active={goal.minutes === m} onPress={() => setGoal({ minutes: m })} />)}</Row>
+              <Txt weight="700">عدد الأسئلة اليومية</Txt>
+              <Row style={{ flexWrap: 'wrap' }}>{Q_GOALS.map((m) => <Chip key={m} label={`${m} أسئلة`} active={goal.questions === m} onPress={() => setGoal({ questions: m })} />)}</Row>
+              <Btn title="تم" onPress={() => setEditGoal(false)} />
+            </View>
+          ) : <Row><Chip label="تعديل الهدف" onPress={() => setEditGoal(true)} /></Row>}
+        </Card>
+
+        {recent.length ? (
+          <View>
+            <H>متابعة من حيث توقفت</H>
+            {recent.map((it) => (
+              <Pressable key={it.key} accessibilityRole="button" accessibilityLabel={`متابعة ${it.title}${it.sub ? `، ${it.sub}` : ''}${it.pct ? `، أنجزت ${it.pct} بالمئة` : ''}`} onPress={() => openItem(it)}>
+                <Card>
+                  <Txt weight="700">{`${it.kind === 'book' ? '📖' : '📝'} ${it.title}`}</Txt>
+                  <Txt color={theme.sub}>{`${it.sub || ''}${it.done ? '، أنجزته' : ''}`}</Txt>
+                  {it.kind === 'book' && it.pct ? <Bar percent={it.pct} label="تقدمك في الكتاب" height={6} /> : null}
+                </Card>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
 
         <Pressable accessibilityRole="button" accessibilityLabel="جدول حصص اليوم" onPress={() => setSub('schedule')}>
           <Card>
             <Txt size={20} weight="700">حصص اليوم</Txt>
-            {todayClasses.length === 0
-              ? <Txt color={theme.sub} style={{ marginTop: 4 }}>{schedule.length ? 'لا توجد حصص اليوم.' : 'أضف جدول حصصك لتظهر هنا حصص كل يوم.'}</Txt>
-              : todayClasses.map((s) => <Txt key={s.id} style={{ marginTop: 4 }}>{`الحصة ${s.period}: ${s.subject}`}</Txt>)}
+            {live.current ? <Txt weight="700" color={theme.primary} style={{ marginTop: 4 }}>{`الآن: ${live.current.subject} حتى ${live.current.end}`}</Txt> : null}
+            {live.next ? <Txt color={theme.sub} style={{ marginTop: 2 }}>{`القادمة: ${live.next.subject} الساعة ${live.next.start}`}</Txt> : null}
+            {live.today.length === 0
+              ? <Txt color={theme.sub} style={{ marginTop: 4 }}>{sched.length ? 'لا توجد حصص اليوم.' : 'أضف جدول حصصك لتظهر هنا حصص كل يوم.'}</Txt>
+              : live.today.map((s) => <Txt key={s.id} style={{ marginTop: 4 }}>{`الحصة ${s.period}: ${s.subject}${s.start ? ` (${s.start})` : ''}`}</Txt>)}
           </Card>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="الواجبات والاختبارات" onPress={() => setSub('homework')}>
           <Card>
             <Txt size={20} weight="700">الواجبات والاختبارات</Txt>
+            {lateN ? <Txt color={theme.danger} weight="700" style={{ marginTop: 4 }}>{`${lateN} متأخرة`}</Txt> : null}
             {upcoming.length === 0
               ? <Txt color={theme.sub} style={{ marginTop: 4 }}>لا توجد واجبات قادمة. اضغط للإضافة.</Txt>
               : upcoming.map((h) => <Txt key={h.id} color={daysUntil(h.due) < 0 ? theme.danger : theme.text} style={{ marginTop: 4 }}>{`${h.subject}: ${h.title} (${dueLabel(h.due)})`}</Txt>)}
           </Card>
         </Pressable>
+
+        <H>أدوات التعلم</H>
+        <Tile icon="🔁" title="مركز مراجعة الأخطاء" sub={openErrors ? `${openErrors} أسئلة تنتظر مراجعتك` : 'لا أخطاء مفتوحة الآن'} onPress={() => setSub('errors')} />
+        <Tile icon="⏱️" title="جلسة التركيز" sub="مؤقت مذاكرة بهدف وملخص" onPress={() => setSub('focus')} />
+        <Tile icon="🧩" title="اختبار مخصص" sub="اختر المادة والأبواب والعدد والصعوبة" onPress={() => setSub('custom')} />
+        <Tile icon="📈" title="الاختبار المتكيف" sub="تتغير صعوبته بحسب أدائك" onPress={() => setSub('adaptive')} />
+        <Tile icon="🗺️" title="خريطة المعرفة" sub="كيف ترتبط دروسك ببعضها" onPress={() => setSub('knowledge')} />
+        <Tile icon="👥" title="الاختبار الجماعي" sub="أكثر من طالب على جهاز واحد" onPress={() => setSub('party')} />
+        {gp.rescue ? <Tile icon="🛟" title="مسار تحسين الدرجة" sub={`${gp.rescue.subject}: ${(gp.rescue.steps || []).filter(Boolean).length} من 3 خطوات`} onPress={() => setSub('rescue')} /> : null}
 
         {Object.keys(DESC).map((id) => (
           <Pressable key={id} accessibilityRole="button" accessibilityLabel={TABS.find((t) => t.id === id).label} onPress={() => go(id)}>
@@ -106,9 +235,9 @@ export default function Home({ onChangeGrade }) {
         <Row style={{ borderTopWidth: 1, borderTopColor: theme.border, backgroundColor: theme.card }}>
           {TABS.map((t) => (
             <Pressable
-              key={t.id} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: tab === t.id }}
-              onPress={() => go(t.id)} style={{ flex: 1, paddingVertical: 14, alignItems: 'center', borderTopWidth: 3, borderTopColor: tab === t.id ? theme.accent : 'transparent' }}>
-              <Txt size={13} weight={tab === t.id ? '800' : '500'} color={tab === t.id ? theme.primary : theme.sub} style={{ textAlign: 'center' }}>{t.label}</Txt>
+              key={t.id} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: tab === t.id && !summary }}
+              onPress={() => go(t.id)} style={{ flex: 1, minHeight: 48, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', borderTopWidth: 3, borderTopColor: tab === t.id ? theme.accent : 'transparent' }}>
+              <Txt size={13} weight={tab === t.id ? '800' : '500'} color={tab === t.id ? theme.primary : theme.sub} numberOfLines={1} adjustsFontSizeToFit style={{ textAlign: 'center' }}>{t.label}</Txt>
             </Pressable>
           ))}
         </Row>
