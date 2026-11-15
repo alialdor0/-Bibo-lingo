@@ -1,0 +1,42 @@
+// هوية كل مادة: لون ثابت (للحدود والأيقونات لا للنص حفاظاً على التباين)، أيقونة، ولقب يناله الطالب بالتقدم فيها.
+const STYLE = {
+  'اللغة العربية': { color: '#B45309', icon: '📖', title: 'قارئ العربية' },
+  'القرآن الكريم والتربية الإسلامية': { color: '#15803D', icon: '🕌', title: 'متأمل في الهدي' },
+  'علم الأحياء': { color: '#4D7C0F', icon: '🧬', title: 'مستكشف الأحياء' },
+  'الاجتماعيات': { color: '#1D4ED8', icon: '🌍', title: 'مستكشف الأرض والتاريخ' },
+  'الفيزياء': { color: '#6D28D9', icon: '⚛️', title: 'مستكشف الفيزياء' },
+  'الرياضيات': { color: '#BE123C', icon: '➗', title: 'صديق الأرقام' },
+};
+const PALETTE = ['#0E7490', '#9A3412', '#7E22CE', '#166534', '#1E40AF'];
+export function styleOf(name) {
+  if (STYLE[name]) return STYLE[name];
+  let h = 0; for (let i = 0; i < String(name).length; i++) h = (h * 31 + String(name).charCodeAt(i)) >>> 0;
+  return { color: PALETTE[h % PALETTE.length], icon: '📘', title: 'متعلم' };
+}
+// حالة المادة: لم تبدأ، قيد الدراسة، مكتملة.
+export function statusOf(s) {
+  if (s.chapters > 0 && s.doneChapters === s.chapters) return 'مكتملة';
+  if (s.doneChapters > 0 || s.secs > 0 || s.avg !== null) return 'قيد الدراسة';
+  return 'لم تبدأ';
+}
+export function remainingText(s) {
+  const left = s.chapters - s.doneChapters;
+  if (left <= 0) return 'أكملت كل دروس هذه المادة.';
+  if (left === 1) return 'تبقى لك درس واحد في هذه المادة.';
+  if (left === 2) return 'تبقى لك درسان في هذه المادة.';
+  return `تبقى لك ${left} ${left <= 10 ? 'دروس' : 'درساً'} في هذه المادة.`;
+}
+// اللقب يُنال بعد إنجاز درس واحد على الأقل، وقبل ذلك يظهر كهدف.
+export const titleText = (s) => (s.doneChapters > 0 ? `لقبك: ${styleOf(s.name).title}` : `ابدأ لتنال لقب ${styleOf(s.name).title}`);
+
+// المراحل في شاشة البداية.
+export const STAGE_STYLE = {
+  primary: { icon: '🧭', color: '#B45309', tag: 'مستكشف صغير', line: 'ألوان مبهجة وخطوات قصيرة، وكل درس مغامرة جديدة.' },
+  middle: { icon: '🔬', color: '#0E7490', tag: 'باحث ومخترع', line: 'اكتشف، جرّب، واربط ما تتعلمه ببعضه.' },
+  prep: { icon: '🎓', color: '#1E3A8A', tag: 'قائد وعالم', line: 'تنظيم وتركيز واستعداد للامتحانات الوزارية.' },
+};
+export const STAGE_ENCOURAGE = {
+  primary: 'بداية رائعة، كل درس جديد يقربك من هدفك.',
+  middle: 'اختيار موفق، اكتشف وجرّب وتعلّم خطوة بعد خطوة.',
+  prep: 'استعداد مبكر يصنع الفارق، ابدأ بخطة هادئة ومنتظمة.',
+};
