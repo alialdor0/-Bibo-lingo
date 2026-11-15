@@ -61,3 +61,9 @@ export const isOfficial = (kind) => kind === 'pages' || kind === 'semester' || k
 export const LOW_SCORE = 60;
 export const isLow = (percent) => percent < LOW_SCORE;
 export const passed = (percent) => percent >= PASS_MARK;
+
+// نسخة من الاختبار بلا أسئلة كتابية: معرّف جديد حتى لا تختلط نتيجته بنتيجة الاختبار الكامل، ولا تدخل المعدل الرسمي.
+export function withoutWriting(exam, gated) {
+  const qs = exam.questions.filter((q) => !gated.includes(q.type));
+  return { ...exam, id: `${exam.id}-nw-${Date.now().toString(36)}`, title: `${exam.title} (بدون كتابة)`, kind: isOfficial(exam.kind) ? 'custom' : exam.kind, questions: qs };
+}

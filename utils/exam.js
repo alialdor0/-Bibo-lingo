@@ -86,8 +86,8 @@ export function answerText(q, a) {
   if (q.type === 'tf') return a ? 'صح' : 'خطأ';
   if (q.type === 'def' || q.type === 'mcq') return q.options[a];
   if (q.type === 'order') return a.map((i) => q.items[i]).join(' ← ');
-  if (q.type === 'self') return a.text || 'لم تكتب إجابة';
-  if (q.type === 'tfx') return `${a.v === true ? 'صح' : a.v === false ? 'خطأ' : 'لم تحدد'}${a.text ? `، ${a.text}` : ''}`;
+  if (q.type === 'self') return (a.oral ? 'أجاب شفهياً' : (a.orig !== undefined ? a.orig : a.text)) || 'لم تكتب إجابة';
+  if (q.type === 'tfx') return `${a.v === true ? 'صح' : a.v === false ? 'خطأ' : 'لم تحدد'}${(a.orig !== undefined ? a.orig : a.text) ? `، ${a.orig !== undefined ? a.orig : a.text}` : ''}`;
   if (q.type === 'pick') {
     const done = q.items.filter((it) => isAnswered(a[it.id]));
     return done.length ? done.map((it) => `${qTitle(it)} ${answerText(it, a[it.id])}`).join('\n') : 'لم تجب';
@@ -123,18 +123,23 @@ export function chapterReport(details) {
 }
 export const WEAK_BELOW = 60;
 
+// إجابة الطالب الأولى: تُحفظ في orig عند ظهور النموذج، ثم يُستعمل حقل النص نفسه لنقل الإجابة النموذجية.
+const own = (a) => (a.orig !== undefined ? a.orig : a.text);
+
 // هل أكمل الطالب إجابة السؤال الكتابي (كتب إجابته ثم رأى النموذج وقيّم نفسه، أو تمرن على النموذج)؟
 export function isComplete(q, a) {
   if (!GATED.includes(q.type)) return isAnswered(a);
   if (!a || typeof a !== 'object') return false;
   if (q.type === 'self') {
     // كتب إجابته، ثم ظهر النموذج، ثم كتب النموذج بدقة كافية (إلا الأسئلة الحرة)، ثم قيّم إجابته.
-    return wordsOf(a.text).length >= (q.min || minWords(q.model)) && !!a.shown && (q.free || copyAccuracy(a.copy, q.model) >= PRACTICE_PASS) && typeof a.rate === 'number';
+    if (a.oral) return typeof a.rate === 'number';
+    return wordsOf(own(a)).length >= (q.min || minWords(q.model)) && !!a.shown && (q.free || copyAccuracy(a.text, q.model) >= PRACTICE_PASS) && typeof a.rate === 'number';
   }
   if (q.type === 'tfx') {
     if (a.v === undefined) return false;
     if (a.v === true || q.answer === true) return true; // الحكم الخاطئ على عبارة صحيحة لا يحتاج تصحيحاً
-    return wordsOf(a.text).length >= minWords(q.fix) && !!a.shown && copyAccuracy(a.copy, q.fix) >= PRACTICE_PASS && typeof a.rate === 'number';
+    if (a.oral) return typeof a.rate === 'number';
+    return wordsOf(own(a)).length >= minWords(q.fix) && !!a.shown && copyAccuracy(a.text, q.fix) >= PRACTICE_PASS && typeof a.rate === 'number';
   }
   return q.items.filter((it) => isComplete(it, a[it.id])).length >= q.need;
 }

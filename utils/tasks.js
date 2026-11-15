@@ -4,6 +4,7 @@ import { chapterProgress } from './stats';
 import { openErrorIds } from './errors';
 import { unseenIds } from './build';
 import { qIndex } from './qindex';
+import { dueCards } from './srs';
 
 export function computeTask(gradeId, gp) {
   const homework = (gp.homework || []).filter((h) => !h.done).sort((a, b) => a.due.localeCompare(b.due));
@@ -22,6 +23,8 @@ export function computeTask(gradeId, gp) {
     const ids = open.sort((a, b) => (gp.errors[b].w - gp.errors[a].w) || String(gp.errors[a].last).localeCompare(String(gp.errors[b].last))).slice(0, 5);
     return { id: 'review', icon: '🔁', title: `راجع ${ids.length === 1 ? 'سؤالاً واحداً' : `${ids.length} أسئلة`} أخطأت فيها`, body: 'مراجعة قصيرة تحوّل الخطأ إلى إتقان.', cta: 'ابدأ المراجعة', action: { type: 'review', ids } };
   }
+  const due = dueCards(gp.notes || []);
+  if (due.length) return { id: 'cards', icon: '🃏', title: `راجع ${due.length === 1 ? 'بطاقة واحدة' : `${Math.min(due.length, 10)} بطاقات`} اليوم`, body: 'بلا كتابة: قل الجواب بصوتك ثم قارن.', cta: 'ابدأ مراجعة البطاقات', action: { type: 'cards' } };
   const noteTask = (gp.notes || []).find((n) => n.task && !n.task.done);
   if (noteTask) return { id: 'notes', icon: '📝', title: 'مهمة مراجعة من مفكرتك', body: noteTask.title, cta: 'افتح مفكرتي', action: { type: 'notes' } };
   const cont = (gp.recent || []).find((x) => !x.done);

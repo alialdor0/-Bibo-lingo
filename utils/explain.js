@@ -1,6 +1,6 @@
 // الشرح بعد الإجابة: سبب الصحة والخطأ، والفكرة المرتبطة من ملخص الباب نفسه، ورابط المراجعة.
 // لا يحتاج اتصالاً ولا ذكاءً اصطناعياً: الفكرة تُستخرج بمطابقة كلمات السؤال مع أقسام وتعريفات ملخص الباب.
-import { answerText, correctText, isAnswered, qTitle } from './exam';
+import { answerText, correctText, gradeQuestion, isAnswered, qTitle } from './exam';
 import { lookupQ, qIndex } from './qindex';
 
 const STOP = new Set(['هذا', 'هذه', 'ذلك', 'التي', 'الذي', 'الذين', 'على', 'إلى', 'الى', 'عن', 'من', 'في', 'هي', 'هو', 'ما', 'ماذا', 'كيف', 'لماذا', 'علل', 'عرف', 'اذكر', 'اكتب', 'أكمل', 'اكمل', 'أي', 'اي', 'كل', 'بين', 'عند', 'التالية', 'الآتية', 'الاتية', 'صح', 'خطأ', 'خطا', 'ثم', 'أو', 'او', 'لا', 'أن', 'ان', 'إن', 'كان', 'يكون', 'تكون', 'ذات', 'ذو', 'قد', 'مع', 'بعد', 'قبل', 'حتى', 'لكن', 'غير']);
@@ -51,10 +51,15 @@ export function explain(gradeId, q, answer) {
   else if (q.type === 'tfx') out.right = q.answer ? 'العبارة صحيحة.' : `العبارة خاطئة، والصواب: ${q.fix}`;
   else if (q.type === 'mcq' || q.type === 'def' || q.type === 'fill') out.right = `الإجابة الصحيحة: ${correctText(q)}`;
   else out.right = `الإجابة الصحيحة: ${correctText(q)}`;
+  // التعليق على إجابة الطالب يعتمد على صحتها فعلاً: لا نقول «أخطأت» لمن أجاب صحيحاً.
   if (answer !== undefined) {
+    const f = isAnswered(answer) ? gradeQuestion(q, answer) : 0;
+    out.fraction = f;
     if (!isAnswered(answer)) out.wrong = 'لم تجب عن هذا السؤال.';
-    else if (['mcq', 'def', 'fill', 'tf', 'order', 'match'].includes(q.type)) out.wrong = `أجبت: ${answerText(q, answer)}. والصحيح يختلف عنها، فانتبه للفرق بين الإجابتين.`;
-    else if (q.type === 'tfx') out.wrong = `حكمك على العبارة لم يطابق الصواب${answer && answer.v === false && !q.answer ? '، أو تصحيحك لم يكتمل' : ''}.`;
+    else if (f >= 1) out.ok = 'إجابتك صحيحة. أحسنت.';
+    else if (f > 0) out.wrong = 'إجابتك صحيحة جزئياً. راجع الإجابة الصحيحة أعلاه وأكمل ما نقص.';
+    else if (['mcq', 'def', 'fill', 'tf', 'order', 'match'].includes(q.type)) out.wrong = `إجابتك: ${answerText(q, answer)}. قارنها بالإجابة الصحيحة أعلاه.`;
+    else out.wrong = 'إجابتك لم تطابق الصواب. قارنها بالإجابة الصحيحة أعلاه.';
   }
   return out;
 }
