@@ -9,11 +9,13 @@ import { addTo, todayKey } from '../utils/activity';
 import { fail, success } from '../utils/feedback';
 import Question from '../components/Questions';
 import Explain from '../components/Explain';
-import { Btn, Card, Row, Txt } from '../components/UI';
+import { Btn, Card, Chip, Row, Txt } from '../components/UI';
 import ExamResult from './ExamResult';
 
 export default function ExamRun({ exam, onExit, onOpenChapter, onOpenRescue }) {
-  const { theme, gradeId, progress, patchGrade } = useApp();
+  const { theme, gradeId, progress, patchGrade, settings, updateSettings } = useApp();
+  const [flags, setFlags] = useState({});
+  const [navOpen, setNavOpen] = useState(false);
   const [idx, setIdx] = useState(0);
   const [answers, setAnswers] = useState({});
   const [result, setResult] = useState(null);
@@ -106,8 +108,9 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenRescue }) {
 
   const askFinish = () => {
     const n = qs.filter((x) => !(GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]))).length;
-    if (!n) return finish();
-    Alert.alert('إنهاء الاختبار', `لم تجب عن ${n} من الأسئلة. هل تريد الإنهاء؟`, [
+    const fl = Object.keys(flags).filter((k) => flags[k]).length;
+    if (!n && !fl) return finish();
+    Alert.alert('إنهاء الاختبار', `${n ? `لم تجب عن ${n} من الأسئلة. ` : ''}${fl ? `لديك ${fl} أسئلة معلّمة للمراجعة. ` : ''}هل تريد الإنهاء؟`, [
       { text: 'متابعة', style: 'cancel' }, { text: 'إنهاء', onPress: finish },
     ]);
   };
@@ -117,6 +120,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenRescue }) {
       onRetry={() => { saved.current = false; endAt.current = Date.now() + (exam.minutes || 0) * 60000; startedAt.current = Date.now(); setLeft(timed ? exam.minutes * 60 : null); setAnswers({}); setChecked({}); setIdx(0); setResult(null); }} />;
   }
   const last = idx === qs.length - 1;
+  const answeredN = qs.filter((x) => (GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]))).length;
   // الأسئلة الكتابية: لا ينتقل الطالب قبل أن يكتب إجابته ويكملها.
   const blocked = GATED.includes(q.type) && !isComplete(q, answers[q.id]);
   return (
@@ -124,15 +128,35 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenRescue }) {
       <View style={{ padding: 20, paddingBottom: 8 }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <Txt weight="700">{`سؤال ${idx + 1} من ${qs.length}`}</Txt>
-          {timed ? <Txt weight="800" color={left <= 60 ? theme.danger : theme.primary}>{`الوقت: ${fmtTime(left)}`}</Txt> : null}
+          {timed ? (settings.hideTimer ? <Txt color={theme.sub}>المؤقت مخفي</Txt> : <Txt weight="800" color={left <= 60 ? theme.danger : theme.primary}>{`الوقت: ${fmtTime(left)}`}</Txt>) : null}
           <Pressable accessibilityRole="button" accessibilityLabel="خروج من الاختبار" onPress={confirmExit} style={{ minHeight: 44, justifyContent: 'center' }}><Txt color={theme.danger} weight="700">خروج</Txt></Pressable>
         </Row>
-        <View style={{ height: 6, backgroundColor: theme.border, borderRadius: 3, marginTop: 10 }}>
-          <View style={{ height: 6, width: `${((idx + 1) / qs.length) * 100}%`, backgroundColor: theme.accent, borderRadius: 3 }} />
+        <Txt size={13} color={theme.sub} style={{ marginTop: 4 }}>{timed ? 'وضع الاختبار: النتيجة بعد النهاية' : 'وضع التدريب: تحقق وشرح بعد كل سؤال'}</Txt>
+        <View style={{ height: 6, backgroundColor: theme.border, borderRadius: 3, marginTop: 6 }}>
+          <View style={{ height: 6, width: `${((idx + 1) / qs.length) * 100}%`, backgroundColor: timed ? theme.accent : theme.primary, borderRadius: 3 }} />
         </View>
+        <Row style={{ flexWrap: 'wrap', marginTop: 6 }}>
+          <Chip label={navOpen ? 'إخفاء قائمة الأسئلة' : `قائمة الأسئلة (${answeredN} من ${qs.length} مجابة)`} onPress={() => setNavOpen(!navOpen)} />
+          {timed ? <Chip label={settings.hideTimer ? 'أظهر المؤقت' : 'أخفِ المؤقت'} onPress={() => updateSettings({ hideTimer: !settings.hideTimer })} /> : null}
+        </Row>
+        {navOpen ? (
+          <Row style={{ flexWrap: 'wrap', marginTop: 4 }}>
+            {qs.map((x, k) => {
+              const a = GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]);
+              return (
+                <Pressable key={x.id} accessibilityRole="button" accessibilityState={{ selected: k === idx }} accessibilityLabel={`سؤال ${k + 1}: ${a ? 'مجاب' : 'غير مجاب'}${flags[x.id] ? '، معلّم للمراجعة' : ''}`} onPress={() => { setIdx(k); setNavOpen(false); }}
+                  style={{ minWidth: 48, minHeight: 48, margin: 3, borderRadius: 10, borderWidth: k === idx ? 3 : 1, borderColor: k === idx ? theme.accent : theme.border, backgroundColor: a ? theme.primary : theme.card, alignItems: 'center', justifyContent: 'center' }}>
+                  <Txt size={15} weight="800" color={a ? theme.onPrimary : theme.text} style={{ textAlign: 'center' }}>{`${k + 1}${flags[x.id] ? '⚑' : ''}`}</Txt>
+                </Pressable>
+              );
+            })}
+          </Row>
+        ) : null}
+        {navOpen ? <Txt size={13} color={theme.sub}>ممتلئ: مجاب. ⚑: معلّم للمراجعة.</Txt> : null}
       </View>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 12 }} keyboardShouldPersistTaps="handled">
         <Question key={q.id} q={q} answer={answers[q.id]} onChange={(v) => { if (!mark) setAnswers((a) => ({ ...a, [q.id]: v })); }} />
+        <Row style={{ marginTop: 8 }}><Chip label={flags[q.id] ? '⚑ معلّم للمراجعة (اضغط لإلغاء التعليم)' : 'علّم للمراجعة'} active={!!flags[q.id]} onPress={() => setFlags({ ...flags, [q.id]: !flags[q.id] })} /></Row>
         {canCheck && !mark ? <Btn title="تحقق من إجابتي" disabled={!isAnswered(answers[q.id])} onPress={check} /> : null}
         {canCheck && mark ? (
           <View style={{ marginTop: 12 }}>

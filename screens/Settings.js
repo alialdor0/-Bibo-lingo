@@ -94,7 +94,7 @@ export default function Settings({ onChangeGrade }) {
       <Card>
         <Txt weight="700" size={18} style={{ marginBottom: 6 }}>المرحلة والصف</Txt>
         <Txt color={theme.sub}>{info ? `${info.grade.name} (${info.stage.name})` : ''}</Txt>
-        <Btn title="تغيير المرحلة الدراسية أو الصف" kind="outline" onPress={onChangeGrade} />
+        <Btn title="تغيير المرحلة الدراسية أو الصف" kind="outline" onPress={() => Alert.alert('تغيير الصف', 'تقدمك الحالي يبقى محفوظاً في ملفك، ويمكنك العودة إلى هذا الصف لاحقاً وستجد درجاتك وملاحظاتك كما هي.', [{ text: 'إلغاء', style: 'cancel' }, { text: 'متابعة', onPress: onChangeGrade }])} />
       </Card>
 
       <Card>

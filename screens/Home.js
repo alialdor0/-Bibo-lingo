@@ -28,6 +28,7 @@ import Rescue from './Rescue';
 import Knowledge from './Knowledge';
 import Adaptive from './Adaptive';
 import Party from './Party';
+import Subject from './Subject';
 
 const TABS = [
   { id: 'home', label: 'الرئيسية' },
@@ -51,6 +52,7 @@ export default function Home({ onChangeGrade }) {
   const [run, setRun] = useState(null); // الاختبار الجاري
   const [summary, setSummary] = useState(null); // { bookId, chapterId }
   const [libTarget, setLibTarget] = useState(null);
+  const [subjectName, setSubjectName] = useState(null);
   const [remStatus, setRemStatus] = useState(null);
   const [editGoal, setEditGoal] = useState(false);
   const [newBadges, setNewBadges] = useState([]);
@@ -127,6 +129,7 @@ export default function Home({ onChangeGrade }) {
   else if (tab === 'home' && sub === 'knowledge') body = <Knowledge onBack={back} onOpenChapter={openChapter} onStart={start} />;
   else if (tab === 'home' && sub === 'adaptive') body = <Adaptive onBack={back} onOpenChapter={openChapter} />;
   else if (tab === 'home' && sub === 'party') body = <Party onBack={back} />;
+  else if (tab === 'home' && sub === 'subject' && subjectName) body = <Subject name={subjectName} onBack={back} onOpenChapter={openChapter} onStart={start} />;
   else if (tab === 'exams') body = <Exams onStart={start} />;
   else if (tab === 'library') body = <Library onStart={start} target={libTarget} onTargetDone={() => setLibTarget(null)} />;
   else if (tab === 'notebook') body = <Notebook onOpenChapter={openChapter} />;
@@ -189,6 +192,17 @@ export default function Home({ onChangeGrade }) {
             ))}
           </View>
         ) : null}
+
+        <H>موادي الدراسية</H>
+        {o.subs.map((s) => (
+          <Pressable key={s.name} accessibilityRole="button" accessibilityLabel={`${s.name}، أنجزت ${s.doneChapters} من ${s.chapters} وحدات، ${s.coverage} بالمئة`} onPress={() => { setSubjectName(s.name); setSub('subject'); }}>
+            <Card>
+              <Txt weight="800" size={18}>{s.name}</Txt>
+              <Txt color={theme.sub}>{`${s.doneChapters} من ${s.chapters} وحدات${s.avg !== null ? `، المعدل ${s.avg}` : ''}`}</Txt>
+              <Bar percent={s.coverage} label={`إنجاز ${s.name}`} height={8} />
+            </Card>
+          </Pressable>
+        ))}
 
         <Pressable accessibilityRole="button" accessibilityLabel="جدول حصص اليوم" onPress={() => setSub('schedule')}>
           <Card>
