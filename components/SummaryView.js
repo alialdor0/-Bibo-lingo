@@ -1,5 +1,5 @@
 // شاشة ملخص الباب: تُستعمل من المكتبة ومن مركز الأخطاء والنتائج ومسار الإنقاذ وغيرها.
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { chapterExam } from '../data/books';
@@ -8,7 +8,7 @@ import { mergeNotes } from '../utils/notes';
 import { pushRecent } from '../utils/recent';
 import { useStudyTimer } from '../utils/study';
 import { success } from '../utils/feedback';
-import { Btn, Card, Chip, Row, Txt } from './UI';
+import { Btn, Card, Chip, Field, Row, Txt } from './UI';
 
 export default function SummaryView({ bookId, chapterId, onBack, onStart, backLabel = 'رجوع' }) {
   const { theme, gradeId, progress, patchGrade, logActivity, updateProgress } = useApp();
@@ -17,6 +17,10 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
   const key = chapterKey(bookId, chapterId);
   const done = !!(gp.doneChapters || {})[key];
   useStudyTimer(hit ? hit.subject : null);
+  const noteKey = `learned:${chapterKey(bookId, chapterId)}`;
+  const prior = (gp.notes || []).find((n) => n.key === noteKey);
+  const [learn, setLearn] = useState(prior ? prior.body : '');
+  const [savedLearn, setSavedLearn] = useState(!!prior);
 
   // عند الفتح: يُحسب كمرة قراءة، ويُحفظ في «آخر ما فتحته».
   useEffect(() => {
@@ -38,6 +42,12 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
     }));
     logActivity(gradeId, { lessons: 1 });
     success();
+  };
+  const saveLearn = () => {
+    const old = gp.notes || []; const body = learn.trim(); if (!body) return;
+    if (prior) updateProgress(gradeId, { notes: old.map((n) => (n.key === noteKey ? { ...n, body } : n)) });
+    else updateProgress(gradeId, { notes: mergeNotes(old, [{ kind: 'note', key: noteKey, title: `ماذا تعلمت: ${ch.title}`, body, subject: hit.subject, link: { bookId: book.id, chapterId: ch.id, label: ch.title } }]) });
+    setSavedLearn(true); success();
   };
   const addDef = (d) => {
     const old = gp.notes || []; const k = `def:${book.id}:${ch.id}:${d.term}`;
@@ -64,6 +74,14 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
         </Card>
       ) : null}
       <Btn title={done ? '✓ أنهيت قراءة هذا الباب' : 'أنهيت قراءة هذا الباب'} kind={done ? 'outline' : 'primary'} disabled={done} onPress={markDone} />
+      {done ? (
+        <Card>
+          <Txt weight="800" size={17} accessibilityRole="header">ماذا تعلمت؟</Txt>
+          <Txt color={theme.sub} style={{ marginBottom: 6 }}>اكتب بكلماتك أهم ما فهمته، وأكثر فكرة أعجبتك. تُحفظ في مفكرتي. أنت لا تحفظ فقط، بل تبني فهمك بنفسك.</Txt>
+          <Field label="ما تعلمته" value={learn} onChangeText={(v) => { setLearn(v); setSavedLearn(false); }} multiline />
+          <Btn title={savedLearn ? '✓ محفوظة في مفكرتي' : 'احفظ في مفكرتي'} disabled={!learn.trim() || savedLearn} onPress={saveLearn} />
+        </Card>
+      ) : null}
       {exam.questions.length ? <Btn title={`اختبر نفسك (الصفحات ${ch.pages[0]} إلى ${ch.pages[1]})`} kind="outline" onPress={() => onStart(exam)} /> : null}
       <Btn title={backLabel} kind="outline" onPress={onBack} />
     </ScrollView>
