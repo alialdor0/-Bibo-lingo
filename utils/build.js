@@ -67,3 +67,14 @@ export function withoutWriting(exam, gated) {
   const qs = exam.questions.filter((q) => !gated.includes(q.type));
   return { ...exam, id: `${exam.id}-nw-${Date.now().toString(36)}`, title: `${exam.title} (بدون كتابة)`, kind: isOfficial(exam.kind) ? 'custom' : exam.kind, questions: qs };
 }
+
+// اختبار تحدي: 10 أسئلة موقوتة تجمع أخطاءً لم تُتقن بعد وأسئلة أصعب من مواد مختلفة.
+export function buildChallenge(gradeId, gp, n = 10) {
+  const open = new Set(openErrorIds(gp.errors));
+  const pool = allQuestions(gradeId).filter((h) => h.q.type !== 'pick');
+  const fromErr = shuffle(pool.filter((h) => open.has(h.q.id))).slice(0, Math.floor(n / 2));
+  const taken = new Set(fromErr.map((h) => h.q.id));
+  const hard = shuffle(pool.filter((h) => !taken.has(h.q.id) && difficultyOf(h.q) !== 'easy')).slice(0, n - fromErr.length);
+  const qs = shuffle([...fromErr, ...hard]).map((h) => h.q);
+  return makeExam({ title: 'اختبار تحدي', kind: 'custom', subject: 'تحدي متنوع', questions: qs, minutes: Math.max(5, Math.round(qs.length * 1.2)) });
+}

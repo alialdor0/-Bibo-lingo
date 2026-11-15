@@ -1,5 +1,5 @@
 // ملاحظات مفكرتي: ملاحظات الطالب والتعريفات والأسئلة التي أخطأ فيها وبطاقات السؤال والجواب وأفكار المختبر والرسوم.
-export const KIND = { note: 'ملاحظة', definition: 'تعريف', wrong: 'سؤال أخطأت فيه', card: 'بطاقة سؤال وجواب', need: 'أحتاج أن أفهم', idea: 'فكرة', draw: 'رسم' };
+export const KIND = { note: 'ملاحظة', definition: 'تعريف', wrong: 'سؤال أخطأت فيه', card: 'بطاقة سؤال وجواب', need: 'أحتاج أن أفهم', idea: 'فكرة', draw: 'رسم', diary: 'يوميات' };
 export const LEVEL = ['جديدة', 'قيد التعلم', 'متقنة'];
 export const IDEA_CATS = [['lesson', 'درس'], ['question', 'سؤال'], ['project', 'مشروع'], ['review', 'مراجعة'], ['creative', 'فكرة إبداعية']];
 export const ideaCatName = (k) => (IDEA_CATS.find((x) => x[0] === k) || [0, 'غير مصنفة'])[1];

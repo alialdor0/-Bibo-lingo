@@ -1,5 +1,10 @@
 // الشارات: كلها مرتبطة بسلوك تعليمي حقيقي. تُحسب من البيانات، وتُمنح مرة واحدة مع جواهر مكافأة.
 export const BADGES = [
+  { id: 'journey', icon: '🧭', name: 'بداية الرحلة', desc: 'بدأت رحلتك التعليمية.', reward: 2, ok: () => true },
+  { id: 'first-note', icon: '🖊️', name: 'صاحب الملاحظة الأولى', desc: 'اكتب أول ملاحظة في مفكرتك.', reward: 2, ok: (o) => o.notes >= 1 },
+  { id: 'first-unit', icon: '🎯', name: 'أول وحدة', desc: 'انجح في اختبار باب واحد (50 فأكثر).', reward: 4, ok: (o) => o.unitsPassed >= 1 },
+  { id: 'first-book', icon: '📚', name: 'أول كتاب', desc: 'أكمل كل أبواب كتاب واحد.', reward: 10, ok: (o) => o.bookDone },
+  { id: 'cards-10', icon: '🃏', name: 'عشر بطاقات مراجعة', desc: 'أنشئ عشر بطاقات سؤال وجواب.', reward: 4, ok: (o) => o.cards >= 10 },
   { id: 'first-lesson', icon: '📖', name: 'أول درس مكتمل', desc: 'أنهِ قراءة ملخص باب واحد.', reward: 3, ok: (o) => o.lessons >= 1 },
   { id: 'first-quiz', icon: '✏️', name: 'أول مجموعة أسئلة', desc: 'أنهِ اختباراً واحداً.', reward: 3, ok: (o) => o.exams >= 1 },
   { id: 'streak-3', icon: '🔥', name: 'ثلاثة أيام متتالية', desc: 'تعلّم ثلاثة أيام متتالية.', reward: 3, ok: (o) => o.bestStreak >= 3 },

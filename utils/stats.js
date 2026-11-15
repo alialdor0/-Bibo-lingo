@@ -60,9 +60,15 @@ export function overview(gradeId, gp) {
   const gains = subs.map((s) => s.improvement).filter((x) => x !== null);
   let hardWon = 0;
   Object.keys(cp).forEach((k) => { const c = cp[k]; if (c.first !== null && c.first < 60 && c.best >= 85) hardWon += 1; });
-  const notes = ((gp && gp.notes) || []).length;
+  const noteList = (gp && gp.notes) || [];
+  const notes = noteList.length;
+  const cards = noteList.filter((n) => n.kind === 'card').length;
+  const cardReviews = noteList.reduce((s, n) => s + ((n.srs && n.srs.n) || 0), 0);
+  const unitsPassed = Object.keys(cp).filter((k) => cp[k].best !== null && cp[k].best >= 50).length;
+  const byBook = {}; qIndex(gradeId).chapters.forEach((c) => { (byBook[c.book.id] = byBook[c.book.id] || []).push(c.key); });
+  const bookDone = Object.keys(byBook).some((b) => byBook[b].length > 0 && byBook[b].every((k) => cp[k] && cp[k].done));
   return {
-    subs, er, cp, lessons, pages, sessions, touched, reviews, hardWon, notes, week,
+    subs, er, cp, lessons, pages, sessions, touched, reviews, hardWon, notes, week, cards, cardReviews, unitsPassed, bookDone,
     streak: streakOf(act), bestStreak: bestStreak(act), secs: totalSecs(act),
     maxGain: gains.length ? Math.max(...gains) : 0, exams: results.length,
     perfect: results.some((r) => r.percent === 100),
