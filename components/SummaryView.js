@@ -9,6 +9,9 @@ import { pushRecent } from '../utils/recent';
 import { useStudyTimer } from '../utils/study';
 import { success } from '../utils/feedback';
 import { Btn, Card, Chip, Field, Row, Txt } from './UI';
+import Question from './Questions';
+import { allQuestions } from '../utils/build';
+import { gradeQuestion, isAnswered, correctText } from '../utils/exam';
 
 export default function SummaryView({ bookId, chapterId, onBack, onStart, backLabel = 'رجوع' }) {
   const { theme, gradeId, progress, patchGrade, logActivity, updateProgress } = useApp();
@@ -21,6 +24,18 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
   const prior = (gp.notes || []).find((n) => n.key === noteKey);
   const [learn, setLearn] = useState(prior ? prior.body : '');
   const [savedLearn, setSavedLearn] = useState(!!prior);
+  // قارئ الفهم: سؤال سريع واحد من الباب نفسه (صح وخطأ أو اختيار)، دون تحويل القراءة إلى اختبار طويل.
+  const [cq] = useState(() => {
+    const pool = allQuestions(gradeId).filter((h) => h.book.id === bookId && h.ch && h.ch.id === chapterId && ['tf', 'mcq', 'def'].includes(h.q.type));
+    return pool.length ? pool[Math.floor(Math.random() * pool.length)].q : null;
+  });
+  const [cAns, setCAns] = useState(undefined);
+  const [cRes, setCRes] = useState(null);
+  // اقتراح استراحة بعد 15 دقيقة من القراءة المتواصلة في هذه الشاشة.
+  useEffect(() => {
+    const t = setTimeout(() => Alert.alert('وقت استراحة', 'قرأت 15 دقيقة. خذ استراحة قصيرة، اشرب ماءً وتحرك قليلاً، ثم عد.'), 15 * 60 * 1000);
+    return () => clearTimeout(t);
+  }, []);
 
   // عند الفتح: يُحسب كمرة قراءة، ويُحفظ في «آخر ما فتحته».
   useEffect(() => {
@@ -71,6 +86,14 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
               <Row style={{ marginTop: 6 }}><Chip label="أضف إلى مفكرتي" onPress={() => addDef(d)} /></Row>
             </View>
           ))}
+        </Card>
+      ) : null}
+      {cq ? (
+        <Card>
+          <Txt weight="800" size={17} accessibilityRole="header">سؤال فهم سريع</Txt>
+          <Question key={cq.id} q={cq} answer={cAns} onChange={(v) => { if (!cRes) setCAns(v); }} />
+          {!cRes ? <Btn title="تحقق" kind="outline" disabled={!isAnswered(cAns)} onPress={() => { const ok = gradeQuestion(cq, cAns) === 1; setCRes(ok ? 'ok' : 'bad'); logActivity(gradeId, { questions: 1, correct: ok ? 1 : 0 }); }} />
+            : <Txt weight="700" color={cRes === 'ok' ? theme.primary : theme.danger} accessibilityLiveRegion="polite">{cRes === 'ok' ? '✓ فهمت. أحسنت.' : `✗ راجع الفقرة المناسبة. الإجابة الصحيحة: ${correctText(cq)}`}</Txt>}
         </Card>
       ) : null}
       <Btn title={done ? '✓ أنهيت قراءة هذا الباب' : 'أنهيت قراءة هذا الباب'} kind={done ? 'outline' : 'primary'} disabled={done} onPress={markDone} />
