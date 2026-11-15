@@ -40,15 +40,17 @@ export function buildPeriods(results) {
   return out;
 }
 
+// الاختبارات الرسمية فقط (الصفحات والفصل)، فلا تدخل المراجعات والاختبارات المخصصة والمتكيفة في المعدل.
+export const OFFICIAL = ['pages', 'semester'];
 export function summarize(results) {
-  const best = bestByExam(results.filter((r) => r.kind !== 'ministerial'));
+  const best = bestByExam(results.filter((r) => OFFICIAL.includes(r.kind)));
   return { exams: best.length, avg: avg(best), passed: best.filter((r) => r.percent >= 50).length };
 }
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export function reportHtml({ user, gradeName, results }) {
-  const best = bestByExam(results.filter((r) => r.kind !== 'ministerial'));
+  const best = bestByExam(results.filter((r) => OFFICIAL.includes(r.kind)));
   const periods = buildPeriods(results);
   const subjects = [...new Set(best.map(subjectOf))];
   const cell = (sub, p) => { const it = p.items.filter((r) => subjectOf(r) === sub); return it.length ? avg(it) : '—'; };

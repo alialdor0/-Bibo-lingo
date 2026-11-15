@@ -19,10 +19,13 @@ export function dueLabel(due, today = new Date()) {
   return -n <= 10 ? `متأخر منذ ${-n} أيام` : `متأخر منذ ${-n} يوماً`;
 }
 
-// خيارات موعد التسليم: اليوم وسبعة أيام قادمة.
-export function dueOptions(today = new Date()) {
-  return [...Array(8).keys()].map((i) => {
+// خيارات موعد التسليم: اليوم وسبعة أيام قادمة، ثم بعد 10 و14 و21 و30 يوماً، ويُضاف الموعد الحالي عند التعديل.
+export function dueOptions(today = new Date(), current = null) {
+  const offs = [...Array(8).keys(), 10, 14, 21, 30];
+  const list = offs.map((i) => {
     const d = addDays(today, i);
     return { value: ymd(d), label: i === 0 ? 'اليوم' : i === 1 ? `غداً ${shortDate(d)}` : `${DAY_NAMES[d.getDay()]} ${shortDate(d)}` };
   });
+  if (current && !list.some((o) => o.value === current)) { const d = parseYmd(current); list.unshift({ value: current, label: `${DAY_NAMES[d.getDay()]} ${shortDate(d)} (الحالي)` }); }
+  return list;
 }

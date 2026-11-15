@@ -118,7 +118,7 @@ export function chapterReport(details) {
   details.forEach(({ q, fraction }) => {
     if (!q.chapterTitle) return;
     const pts = q.points || 1;
-    m[q.chapterTitle] = m[q.chapterTitle] || { title: q.chapterTitle, earned: 0, total: 0 };
+    m[q.chapterTitle] = m[q.chapterTitle] || { title: q.chapterTitle, earned: 0, total: 0, qid: q.id };
     m[q.chapterTitle].earned += pts * fraction; m[q.chapterTitle].total += pts;
   });
   return Object.values(m).map((c) => ({ ...c, percent: Math.round((c.earned / c.total) * 100) })).sort((a, b) => a.percent - b.percent);

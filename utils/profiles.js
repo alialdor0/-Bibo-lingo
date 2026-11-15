@@ -1,6 +1,11 @@
 // بيانات كل طالب محفوظة باسمه، فلا تضيع عند تسجيل الخروج، ويستطيع أكثر من طالب استخدام الجهاز.
-export const DEFAULT_SETTINGS = { darkMode: false, fontSize: 'M', sfx: true, haptics: true, notifications: true, offline: false };
-export const blankProfile = () => ({ user: null, gradeId: null, gems: 0, inv: { owned: [], equipped: {} }, progress: {} });
+export const DEFAULT_SETTINGS = {
+  darkMode: false, highContrast: false, fontSize: 'M', sfx: true, haptics: true, notifications: true, offline: false,
+  // الإشعارات: كل نوع يعمل ويتوقف على حدة، وأوقات التذكير بالساعة (من 0 إلى 23).
+  notifHomework: true, notifExam: true, notifFocus: false, notifGoal: false, notifHour: 17, notifFocusHour: 16, notifGoalHour: 19,
+  autoBackup: false, lastBackup: null, parentPin: '',
+};
+export const blankProfile = () => ({ user: null, gradeId: null, gems: 0, inv: { owned: [], equipped: {}, log: [] }, progress: {} });
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 export const userKey = (u) => [u.name, u.school, u.section].map((x) => String(x).trim().replace(/\s+/g, ' ').toLowerCase()).join('|');
 
