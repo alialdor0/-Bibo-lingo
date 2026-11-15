@@ -45,8 +45,6 @@ export function gradeQuestion(q, a) {
     case 'match': return q.pairs.filter((_, i) => a[i] === i).length / q.pairs.length;
     // سؤال كتابي: يقيّم الطالب إجابته بنفسه بعد رؤية الإجابة النموذجية.
     case 'self':
-      // وضع التدريب: نصف الدرجة إذا نسخ الإجابة النموذجية بدقة 80٪ على الأقل.
-      if (a.practice) return copyAccuracy(a.copy, q.model) >= PRACTICE_PASS ? 0.5 : 0;
       return a.shown && typeof a.rate === 'number' ? Math.max(0, Math.min(1, a.rate)) : 0;
     // صح وخطأ مع التصحيح: نصف الدرجة للحكم الصحيح على العبارة الخاطئة، والنصف الآخر للتصحيح.
     case 'tfx':
@@ -130,13 +128,13 @@ export function isComplete(q, a) {
   if (!GATED.includes(q.type)) return isAnswered(a);
   if (!a || typeof a !== 'object') return false;
   if (q.type === 'self') {
-    if (a.practice) return copyAccuracy(a.copy, q.model) >= PRACTICE_PASS;
-    return wordsOf(a.text).length >= (q.min || minWords(q.model)) && !!a.shown && typeof a.rate === 'number';
+    // كتب إجابته، ثم ظهر النموذج، ثم كتب النموذج بدقة كافية (إلا الأسئلة الحرة)، ثم قيّم إجابته.
+    return wordsOf(a.text).length >= (q.min || minWords(q.model)) && !!a.shown && (q.free || copyAccuracy(a.copy, q.model) >= PRACTICE_PASS) && typeof a.rate === 'number';
   }
   if (q.type === 'tfx') {
     if (a.v === undefined) return false;
     if (a.v === true || q.answer === true) return true; // الحكم الخاطئ على عبارة صحيحة لا يحتاج تصحيحاً
-    return wordsOf(a.text).length >= minWords(q.fix) && !!a.shown && typeof a.rate === 'number';
+    return wordsOf(a.text).length >= minWords(q.fix) && !!a.shown && copyAccuracy(a.copy, q.fix) >= PRACTICE_PASS && typeof a.rate === 'number';
   }
   return q.items.filter((it) => isComplete(it, a[it.id])).length >= q.need;
 }
