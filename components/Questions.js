@@ -108,23 +108,36 @@ function SaveCard({ q, model }) {
   return <Opt label={has ? '✓ محفوظة في مفكرتي كبطاقة' : 'احفظها في مفكرتي كبطاقة للمراجعة'} selected={has} onPress={has ? undefined : save} />;
 }
 
-// بعد أن يكتب الطالب إجابته ويظهر النموذج: لا ينتقل حتى يكتب الإجابة النموذجية بنفسه (تمرين)، ثم يقيّم إجابته.
-function Reveal({ q, model, answer, onChange, free }) {
+// كتلة الكتابة بحقل واحد: يكتب الطالب إجابته، وعند 3 كلمات يطلب النموذج، فيظهر النموذج ويُفرَّغ الحقل نفسه
+// لينقل الطالب الإجابة النموذجية إليه (تمرين غير مباشر)، ثم يقيّم إجابته الأولى. الأسئلة الحرة لا تُنقل.
+function Writing({ q, model, answer, onChange, free, label, need }) {
   const { theme } = useApp();
   const a = answer || {};
-  const acc = copyAccuracy(a.copy, model);
-  const passed = free || acc >= PRACTICE_PASS;
+  const shown = !!a.shown;
+  const typedWords = wordsOf(shown ? a.orig : a.text).length;
+  const ready = typedWords >= need;
+  const acc = copyAccuracy(a.text, model);
+  const passed = shown && (free || acc >= PRACTICE_PASS);
+  const reveal = () => onChange({ ...a, shown: true, orig: a.text || '', text: free ? a.text : '' });
   return (
     <View>
-      <Card>
-        <Txt weight="700" color={theme.primary} style={{ marginBottom: 4 }}>{free ? 'الإجابة النموذجية' : 'الإجابة النموذجية: اكتبها في الحقل لتتمرن عليها'}</Txt>
-        <Txt>{model}</Txt>
-      </Card>
-      {free ? null : (
+      {shown ? (
+        <Card>
+          <Txt weight="700" color={theme.primary} style={{ marginBottom: 4 }}>{free ? 'الإجابة النموذجية' : 'الإجابة النموذجية: انقلها إلى الحقل أدناه'}</Txt>
+          <Txt>{model}</Txt>
+        </Card>
+      ) : null}
+      <Field label={shown && !free ? 'انقل الإجابة النموذجية إلى هنا' : label} value={a.text || ''} multiline
+        placeholder={shown && !free ? 'اكتب الإجابة النموذجية هنا' : 'اكتب إجابتك هنا'} onChangeText={(text) => onChange({ ...a, text })} />
+      {!shown ? (
         <View>
-          <Field label="اكتب الإجابة النموذجية (مطلوب لتنتقل)" value={a.copy || ''} multiline placeholder="اكتب الإجابة النموذجية هنا"
-            onChangeText={(copy) => onChange({ ...a, copy })} />
-          <Marks items={checkCopy(a.copy, model)} />
+          {free ? <Txt size={14} color={theme.sub}>{`عدد كلماتك: ${wordsOf(a.text).length}`}</Txt> : <Marks items={checkOwn(a.text, model)} own />}
+          <Btn title="أظهر الإجابة النموذجية" disabled={!ready} onPress={reveal} />
+          {!ready ? <Txt size={14} color={theme.sub} style={{ marginTop: 6 }}>{`اكتب ${need} ${need > 2 && need <= 10 ? 'كلمات' : 'كلمة'} على الأقل لتظهر الإجابة النموذجية. كتبت ${typedWords}.`}</Txt> : null}
+        </View>
+      ) : free ? null : (
+        <View>
+          <Marks items={checkCopy(a.text, model)} />
           <View accessible accessibilityLiveRegion="polite">
             <Txt weight="700" color={passed ? theme.primary : theme.sub}>{`دقتك ${Math.round(acc * 100)}٪. ${passed ? 'أحسنت، تمرّنت على الإجابة.' : `تحتاج إلى ${Math.round(PRACTICE_PASS * 100)}٪ لتنتقل.`}`}</Txt>
           </View>
@@ -143,30 +156,8 @@ function Reveal({ q, model, answer, onChange, free }) {
   );
 }
 
-// الأزرار قبل ظهور الإجابة النموذجية: لا تظهر إلا بعد أن يكتب الطالب إجابته.
-function Gate({ need, answer, onChange }) {
-  const { theme } = useApp();
-  const a = answer || {};
-  const ready = wordsOf(a.text).length >= need;
-  return (
-    <View>
-      <Btn title="أظهر الإجابة النموذجية" disabled={!ready} onPress={() => onChange({ ...a, shown: true })} />
-      {!ready ? <Txt size={14} color={theme.sub} style={{ marginTop: 6 }}>{`اكتب ${need} ${need > 10 ? 'كلمة' : need === 1 ? 'كلمة' : 'كلمات'} على الأقل لتظهر الإجابة النموذجية. كتبت ${wordsOf(a.text).length}.`}</Txt> : null}
-    </View>
-  );
-}
-
 function Self({ q, answer, onChange }) {
-  const { theme } = useApp();
-  const a = answer || {};
-  return (
-    <View>
-      <Field label="إجابتك" value={a.text || ''} multiline placeholder="اكتب إجابتك هنا"
-        onChangeText={(text) => onChange({ ...a, text })} />
-      {q.free ? <Txt size={14} color={theme.sub}>{`عدد كلماتك: ${wordsOf(a.text).length}`}</Txt> : <Marks items={checkOwn(a.text, q.model)} own />}
-      {a.shown ? <Reveal q={q} model={q.model} answer={a} onChange={onChange} free={q.free} /> : <Gate need={q.min || minWords(q.model)} answer={a} onChange={onChange} />}
-    </View>
-  );
+  return <Writing q={q} model={q.model} answer={answer} onChange={onChange} free={q.free} label="إجابتك" need={q.min || minWords(q.model)} />;
 }
 
 function TFX({ q, answer, onChange }) {
@@ -176,14 +167,7 @@ function TFX({ q, answer, onChange }) {
     <View>
       <Opt label="صح" selected={a.v === true} onPress={() => onChange({ ...a, v: true })} />
       <Opt label="خطأ" selected={a.v === false} onPress={() => onChange({ ...a, v: false })} />
-      {needFix ? (
-        <View>
-          <Field label="اكتب الصواب" value={a.text || ''} multiline placeholder="صحّح العبارة"
-            onChangeText={(text) => onChange({ ...a, text })} />
-          <Marks items={checkOwn(a.text, q.fix)} own />
-          {a.shown ? <Reveal q={q} model={q.fix} answer={a} onChange={onChange} /> : <Gate need={minWords(q.fix)} answer={a} onChange={onChange} />}
-        </View>
-      ) : null}
+      {needFix ? <Writing q={q} model={q.fix} answer={a} onChange={onChange} free={false} label="اكتب الصواب" need={minWords(q.fix)} /> : null}
     </View>
   );
 }

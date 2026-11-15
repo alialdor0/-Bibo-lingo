@@ -15,7 +15,8 @@ export default function Explain({ q, answer, onOpenChapter, startOpen = false })
       <Txt weight="800" color={theme.primary} accessibilityRole="header" style={{ marginBottom: 6 }}>الشرح</Txt>
       {e.right ? <View style={{ marginBottom: 6 }}><Txt weight="700">لماذا هذه الإجابة؟</Txt><Txt>{e.right}</Txt></View> : null}
       {e.idea ? <View style={{ marginBottom: 6 }}><Txt weight="700">الفكرة المرتبطة: {e.idea.title}</Txt><Txt color={theme.sub}>{e.idea.text}</Txt></View> : null}
-      {e.wrong ? <View style={{ marginBottom: 6 }}><Txt weight="700" color={theme.danger}>سبب الخطأ</Txt><Txt>{e.wrong}</Txt></View> : null}
+      {e.ok ? <View style={{ marginBottom: 6 }}><Txt weight="700" color={theme.primary}>{e.ok}</Txt></View> : null}
+      {e.wrong ? <View style={{ marginBottom: 6 }}><Txt weight="700" color={theme.danger}>{e.fraction > 0 ? 'ما نقص في إجابتك' : 'سبب الخطأ'}</Txt><Txt>{e.wrong}</Txt></View> : null}
       {e.chapter && onOpenChapter ? <Btn title={`راجع: ${e.chapter.title}`} kind="outline" onPress={() => onOpenChapter(e.chapter.bookId, e.chapter.chapterId)} /> : null}
       <Row><Chip label="إخفاء الشرح" onPress={() => setOpen(false)} /></Row>
     </Card>
