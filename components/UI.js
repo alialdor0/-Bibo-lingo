@@ -37,7 +37,7 @@ export function Chip({ label, active, onPress }) {
   return (
     <Pressable
       accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!active }} onPress={() => { tap(); if (onPress) onPress(); }}
-      style={{ minWidth: 52, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1.5, borderColor: active ? theme.primary : theme.border, backgroundColor: active ? theme.primary : theme.card, marginLeft: 8, marginBottom: 8, alignItems: 'center' }}>
+      style={{ minWidth: 52, minHeight: 44, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1.5, borderColor: active ? theme.primary : theme.border, backgroundColor: active ? theme.primary : theme.card, marginLeft: 8, marginBottom: 8, alignItems: 'center' }}>
       <Txt weight="700" color={active ? theme.onPrimary : theme.text} style={{ textAlign: 'center' }}>{label}</Txt>
     </Pressable>
   );
@@ -53,5 +53,48 @@ export function Field({ label, ...p }) {
         style={{ borderWidth: 1.5, borderColor: theme.border, backgroundColor: theme.card, color: theme.text, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: scale(16), textAlign: 'right', writingDirection: 'rtl' }}
       />
     </View>
+  );
+}
+
+// عنوان قسم يُعلن لقارئ الشاشة كعنوان.
+export const H = ({ children, size = 20, style }) => <Txt size={size} weight="800" accessibilityRole="header" style={[{ marginTop: 10, marginBottom: 8 }, style]}>{children}</Txt>;
+
+// شريط تقدم: النسبة تُعلن نصاً أيضاً، فلا يعتمد الفهم على اللون وحده.
+export function Bar({ percent, label, color, height = 10 }) {
+  const { theme } = useApp();
+  const p = Math.max(0, Math.min(100, Math.round(percent || 0)));
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={`${label ? `${label}: ` : ''}${p} بالمئة`} accessibilityValue={{ min: 0, max: 100, now: p }}
+      style={{ height, borderRadius: height / 2, backgroundColor: theme.border, overflow: 'hidden', marginVertical: 6 }}>
+      <View style={{ height, width: `${p}%`, backgroundColor: color || theme.primary, borderRadius: height / 2 }} />
+    </View>
+  );
+}
+
+// بطاقة قابلة للضغط بتسمية واضحة لقارئ الشاشة.
+export function Tile({ title, sub, icon, onPress, label, color }) {
+  const { theme } = useApp();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label || `${title}. ${sub || ''}`} onPress={() => { tap(); if (onPress) onPress(); }}>
+      <Card style={color ? { borderColor: color, borderWidth: 2 } : null}>
+        <Row>
+          {icon ? <Txt size={30} style={{ marginLeft: 12 }}>{icon}</Txt> : null}
+          <View style={{ flex: 1 }}>
+            <Txt size={19} weight="800">{title}</Txt>
+            {sub ? <Txt color={theme.sub} style={{ marginTop: 2 }}>{sub}</Txt> : null}
+          </View>
+        </Row>
+      </Card>
+    </Pressable>
+  );
+}
+
+// زر رجوع نصي موحّد.
+export function Back({ onPress, label = 'رجوع' }) {
+  const { theme } = useApp();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { tap(); if (onPress) onPress(); }} style={{ paddingVertical: 8, minHeight: 44, justifyContent: 'center' }}>
+      <Txt color={theme.primary} weight="700">{label}</Txt>
+    </Pressable>
   );
 }
