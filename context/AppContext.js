@@ -1,9 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { loadJSON, saveJSON } from '../utils/storage';
-import { THEMES, FONT_SCALES } from '../theme';
+import { pickTheme, FONT_SCALES } from '../theme';
 import { setFeedbackSettings } from '../utils/feedback';
-import { buildBackup } from '../utils/backup';
+import { addSnapshot, backupDue } from '../utils/backup';
 import { DEFAULT_SETTINGS, blankProfile, deleteState, hydrate, importState, loginState, logoutState, mapActive } from '../utils/profiles';
+import { addTo, todayKey } from '../utils/activity';
+import { STORE_ITEMS } from '../data/store';
 
 const KEY = 'school:state:v2';
 const OLD_KEY = 'school:state:v1';
@@ -26,6 +28,16 @@ export function AppProvider({ children }) {
   useEffect(() => { if (hydrated) saveJSON(KEY, state); }, [state, hydrated]);
   useEffect(() => { setFeedbackSettings(state.settings); }, [state.settings]);
 
+  // نسخة احتياطية محلية تلقائية (اختيارية): مرة كل يوم تقريباً عند فتح التطبيق.
+  const autoDone = useRef(false);
+  useEffect(() => {
+    if (!hydrated || autoDone.current) return;
+    const s = state; const p = s.profiles[s.activeId];
+    if (!p || !p.user || !s.settings.autoBackup || !backupDue(s.settings.lastBackup)) return;
+    autoDone.current = true;
+    addSnapshot(p, true).then(() => setState((x) => ({ ...x, settings: { ...x.settings, lastBackup: new Date().toISOString() } }))).catch(() => {});
+  }, [hydrated, state.activeId]);
+
   const act = useCallback((fn) => setState((s) => mapActive(s, fn)), []);
   const login = useCallback((user) => setState((s) => loginState(s, user)), []);
   const logout = useCallback(() => setState(logoutState), []);
@@ -35,10 +47,38 @@ export function AppProvider({ children }) {
   const setGrade = useCallback((gradeId) => act((p) => ({ ...p, gradeId })), [act]);
   const addGems = useCallback((n) => act((p) => ({ ...p, gems: (p.gems || 0) + n })), [act]);
   const updateProgress = useCallback((gradeId, patch) => act((p) => ({ ...p, progress: { ...p.progress, [gradeId]: { ...(p.progress[gradeId] || {}), ...patch } } })), [act]);
-  const buy = useCallback((item) => act((p) => ((p.gems || 0) < item.price || p.inv.owned.includes(item.id) ? p : { ...p, gems: p.gems - item.price, inv: { ...p.inv, owned: [...p.inv.owned, item.id] } })), [act]);
+  // تحديث تدريجي آمن: fn(تقدم الصف) يرجع تعديلات، والمفتاح الخاص $gems يضيف جواهر في الخطوة نفسها.
+  const patchGrade = useCallback((gradeId, fn) => act((p) => {
+    const cur = p.progress[gradeId] || {}; const out = fn(cur) || {};
+    const { $gems, ...patch } = out;
+    return { ...p, gems: (p.gems || 0) + ($gems || 0), progress: { ...p.progress, [gradeId]: { ...cur, ...patch } } };
+  }), [act]);
+  // يسجل نشاطاً في يوم اليوم (وقت، صفحات، أسئلة...) وينسب الوقت إلى مادة إن وُجدت.
+  const logActivity = useCallback((gradeId, patch, subject) => patchGrade(gradeId, (gp) => {
+    const out = { activity: addTo(gp.activity, todayKey(), patch) };
+    if (subject && patch.secs) out.subjTime = { ...(gp.subjTime || {}), [subject]: ((gp.subjTime || {})[subject] || 0) + patch.secs };
+    return out;
+  }), [patchGrade]);
+  // منح شارات جديدة مرة واحدة، مع جواهر المكافأة والعناصر المرتبطة بالشارة.
+  const grantBadges = useCallback((gradeId, list) => act((p) => {
+    const gp = p.progress[gradeId] || {}; const have = gp.badges || {};
+    const fresh = list.filter((b) => !have[b.id]);
+    if (!fresh.length) return p;
+    const now = new Date().toISOString(); const badges = { ...have };
+    let gems = p.gems || 0; const owned = [...p.inv.owned]; const log = [...(p.inv.log || [])];
+    fresh.forEach((b) => {
+      badges[b.id] = now; gems += b.reward || 0;
+      STORE_ITEMS.filter((it) => it.requires && it.requires.badge === b.id && !owned.includes(it.id)).forEach((it) => { owned.push(it.id); log.push({ id: it.id, at: now, how: 'badge' }); });
+    });
+    return { ...p, gems, inv: { ...p.inv, owned, log }, progress: { ...p.progress, [gradeId]: { ...gp, badges } } };
+  }), [act]);
+  const buy = useCallback((item) => act((p) => ((p.gems || 0) < item.price || p.inv.owned.includes(item.id) ? p
+    : { ...p, gems: p.gems - item.price, inv: { ...p.inv, owned: [...p.inv.owned, item.id], log: [...(p.inv.log || []), { id: item.id, at: new Date().toISOString(), how: 'buy' }] } })), [act]);
+  const claim = useCallback((item) => act((p) => (p.inv.owned.includes(item.id) ? p
+    : { ...p, inv: { ...p.inv, owned: [...p.inv.owned, item.id], log: [...(p.inv.log || []), { id: item.id, at: new Date().toISOString(), how: 'badge' }] } })), [act]);
   const equip = useCallback((cat, id) => act((p) => ({ ...p, inv: { ...p.inv, equipped: { ...p.inv.equipped, [cat]: id } } })), [act]);
   const updateSettings = useCallback((patch) => setState((s) => ({ ...s, settings: { ...s.settings, ...patch } })), []);
-  const exportStudent = useCallback(() => { const s = live.current; return s.profiles[s.activeId] ? buildBackup(s.profiles[s.activeId]) : null; }, []);
+  const exportStudent = useCallback(() => { const s = live.current; return s.profiles[s.activeId] || null; }, []);
 
   const value = useMemo(() => {
     const p = state.profiles[state.activeId] || blankProfile();
@@ -47,11 +87,11 @@ export function AppProvider({ children }) {
     return {
       hydrated, activeId: state.activeId, user: state.profiles[state.activeId] ? p.user : null, gradeId: p.gradeId, gems: p.gems, inv: p.inv, progress: p.progress,
       settings: state.settings, students,
-      login, logout, deleteStudent, importStudent, updateUser, setGrade, addGems, updateProgress, buy, equip, updateSettings, exportStudent,
-      theme: state.settings.darkMode ? THEMES.dark : THEMES.light,
+      login, logout, deleteStudent, importStudent, updateUser, setGrade, addGems, updateProgress, patchGrade, logActivity, grantBadges, buy, claim, equip, updateSettings, exportStudent,
+      theme: pickTheme(state.settings),
       scale: (n) => Math.round(n * k),
     };
-  }, [state, hydrated, login, logout, deleteStudent, importStudent, updateUser, setGrade, addGems, updateProgress, buy, equip, updateSettings, exportStudent]);
+  }, [state, hydrated, login, logout, deleteStudent, importStudent, updateUser, setGrade, addGems, updateProgress, patchGrade, logActivity, grantBadges, buy, claim, equip, updateSettings, exportStudent]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
