@@ -36,6 +36,8 @@ export function isAnswered(a) {
 // يرجع نسبة الصحة من 0 إلى 1.
 export function gradeQuestion(q, a) {
   if (!isAnswered(a)) return 0;
+  // الاختبار الشفهي: ولي الأمر يقيّم الإجابة مباشرة (0 أو 0.5 أو 1) لأي نوع سؤال.
+  if (a && typeof a === 'object' && !Array.isArray(a) && a.oral) return Math.max(0, Math.min(1, a.rate || 0));
   switch (q.type) {
     case 'fill': return [q.answer, ...(q.accepted || [])].some((x) => norm(x) === norm(a)) ? 1 : 0;
     case 'tf': return a === q.answer ? 1 : 0;
@@ -82,6 +84,7 @@ export function correctText(q) {
 
 export function answerText(q, a) {
   if (!isAnswered(a)) return 'لم تجب';
+  if (a && typeof a === 'object' && !Array.isArray(a) && a.oral) return 'أجاب شفهياً';
   if (q.type === 'fill') return a;
   if (q.type === 'tf') return a ? 'صح' : 'خطأ';
   if (q.type === 'def' || q.type === 'mcq') return q.options[a];
@@ -130,6 +133,7 @@ const own = (a) => (a.orig !== undefined ? a.orig : a.text);
 export function isComplete(q, a) {
   if (!GATED.includes(q.type)) return isAnswered(a);
   if (!a || typeof a !== 'object') return false;
+  if (a.oral) return typeof a.rate === 'number';
   if (q.type === 'self') {
     // كتب إجابته، ثم ظهر النموذج، ثم كتب النموذج بدقة كافية (إلا الأسئلة الحرة)، ثم قيّم إجابته.
     if (a.oral) return typeof a.rate === 'number';
