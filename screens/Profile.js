@@ -8,6 +8,10 @@ import { identityOf, overview } from '../utils/stats';
 import { BADGES } from '../utils/badges';
 import { Btn, Card, H, Row, Tile, Txt } from '../components/UI';
 import ProgressDashboard from '../components/ProgressDashboard';
+import TrendChart from '../components/TrendChart';
+import { levelOf } from '../utils/level';
+import { OFFICIAL } from '../utils/results';
+import { Bar } from '../components/UI';
 import { PASS_MARK, fmtTime } from '../utils/exam';
 import Store from './Store';
 import Settings from './Settings';
@@ -28,6 +32,8 @@ export default function Profile({ onChangeGrade }) {
   const ministerial = bestByExam(results.filter((r) => r.kind === 'ministerial'));
   const sticker = equippedValue(inv, 'sticker', '');
   const o = overview(gradeId, gp); const ident = identityOf(o);
+  const lv = levelOf(o);
+  const trend = results.filter((r) => OFFICIAL.includes(r.kind)).sort((a, b) => a.date.localeCompare(b.date));
   const badgeN = BADGES.filter((b) => (gp.badges || {})[b.id]).length;
 
   useEffect(() => {
@@ -73,6 +79,9 @@ export default function Profile({ onChangeGrade }) {
         <Txt color={theme.primary} weight="700" style={{ marginTop: 8 }}>{`الجواهر: ${gems}`}</Txt>
         <Txt weight="700" style={{ marginTop: 6 }}>{`هويتي التعليمية: ${ident.name}`}</Txt>
         <Txt color={theme.sub}>{ident.desc}</Txt>
+        <Txt weight="700" style={{ marginTop: 6 }}>{`مستواي: ${lv.name}`}</Txt>
+        <Bar percent={lv.percent} label="التقدم إلى المستوى التالي" />
+        <Txt color={theme.sub} size={13}>{lv.next ? `تبقى ${lv.toNext} نقطة جهد للوصول إلى «${lv.next.name}». النقاط تأتي من القراءة والحل والمراجعة والاستمرار.` : 'وصلت إلى أعلى مستوى.'}</Txt>
       </Card>
       <Tile icon="🏅" title="الشارات والإنجازات" sub={`${badgeN} من ${BADGES.length} شارة`} onPress={() => setSub('badges')} />
       <Tile icon="🗓️" title="تقويم الالتزام" sub={`أيام متتالية الآن: ${o.streak}`} onPress={() => setSub('calendar')} />
@@ -88,6 +97,7 @@ export default function Profile({ onChangeGrade }) {
           ))}
         </Row>
       </Card>
+      <TrendChart results={trend} />
       <ProgressDashboard o={o} />
       <H>نتائجي</H>
       {periods.length === 0 ? <Card><Txt color={theme.sub}>لا توجد نتائج بعد. أجرِ اختباراً من تبويب الاختبارات أو المكتبة.</Txt></Card> : periods.map((p) => (

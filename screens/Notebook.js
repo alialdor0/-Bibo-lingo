@@ -9,6 +9,9 @@ import { Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
 import Draw from './Draw';
 import Ideas from './Ideas';
 import CardsReview from './CardsReview';
+import Plan from './Plan';
+import Diary from './Diary';
+import { styleOf } from '../data/subjectStyle';
 import { dueCards } from '../utils/srs';
 
 const FILTERS = [['all', 'الكل'], ['l0', 'جديدة'], ['l1', 'قيد التعلم'], ['l2', 'متقنة'], ['fav', 'المفضلة'], ['pin', 'المثبتة'], ['need', 'أحتاج أن أفهم'], ['card', 'بطاقات'], ['draw', 'رسوم'], ['task', 'مهام مراجعة']];
@@ -26,13 +29,16 @@ export default function Notebook({ onOpenChapter, intent, onIntentDone }) {
   const [search, setSearch] = useState('');
   const [form, setForm] = useState(null); // { id?, kind, title, body, subject, link }
   const [quiz, setQuiz] = useState(null); // { queue, i, shown }
-  useEffect(() => { if (intent === 'review') { setView('review'); if (onIntentDone) onIntentDone(); } }, [intent]);
+  const [msg, setMsg] = useState(false);
+  useEffect(() => { if (intent === 'review' || intent === 'plan') { setView(intent); if (onIntentDone) onIntentDone(); } }, [intent]);
   const save = (next) => updateProgress(gradeId, { notes: next });
   const patch = (id, p) => save(notes.map((n) => (n.id === id ? { ...n, ...p } : n)));
   const cover = equippedValue(inv, 'cover', theme.primary);
   const ink = equippedValue(inv, 'pen', theme.text);
 
   if (view === 'review') return <CardsReview onBack={() => setView('list')} />;
+  if (view === 'plan') return <Plan onBack={() => setView('list')} />;
+  if (view === 'diary') return <Diary onBack={() => setView('list')} />;
   if (view === 'ideas') return <Ideas onBack={() => setView('list')} />;
   if (view === 'draw') return <Draw existing={editDraw} onBack={() => { setView('list'); setEditDraw(null); }} />;
 
@@ -82,7 +88,7 @@ export default function Notebook({ onOpenChapter, intent, onIntentDone }) {
     const base = { title: form.title.trim(), body: form.body.trim(), subject: form.subject || undefined, link: form.link || undefined };
     if (form.id) patch(form.id, base);
     else save(mergeNotes(notes, [{ kind: form.kind, ...base }]));
-    setForm(null);
+    setForm(null); setMsg(true); setTimeout(() => setMsg(false), 6000);
   };
   const doShare = async () => {
     try { await Share.share({ message: notesText(shown), title: 'مفكرتي' }); } catch (e) { Alert.alert('تعذرت المشاركة', 'حاول مرة أخرى.'); }
@@ -97,14 +103,16 @@ export default function Notebook({ onOpenChapter, intent, onIntentDone }) {
   };
   const lessonChoices = idx.chapters.filter((c) => !form || !form.subject || c.subject === form.subject);
   const dueNow = dueCards(notes).length;
+  const cardList = notes.filter((n) => n.kind === 'card'); const cardTotal = cardList.length; const cardMastered = cardList.filter((n) => (n.srs && n.srs.box >= 3) || n.level === 2).length;
   const thumbW = Math.round(width - 72);
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
       <View style={{ backgroundColor: cover, borderRadius: 14, padding: 18, marginBottom: 14 }}>
         <Txt size={26} weight="800" color="#FFFFFF" accessibilityRole="header">مفكرتي</Txt>
-        <Txt color="#FFFFFF">{`${notes.length} ملاحظة`}</Txt>
+        <Txt color="#FFFFFF">{`${notes.length} ملاحظة${cardTotal ? `، أتقنت ${cardMastered} من ${cardTotal} بطاقة` : ''}`}</Txt>
       </View>
+      {msg ? <Card style={{ borderColor: theme.primary }}><View accessible accessibilityLiveRegion="polite"><Txt weight="700" color={theme.primary}>حُفظت. أنت لا تحفظ فقط، بل تبني فهمك بنفسك.</Txt></View></Card> : null}
       <Field label="ابحث في ملاحظاتك" value={search} onChangeText={setSearch} placeholder="كلمة من العنوان أو النص" />
       <Row style={{ flexWrap: 'wrap' }}>{FILTERS.map(([id, l]) => <Chip key={id} label={l} active={filter === id} onPress={() => setFilter(id)} />)}</Row>
       {subjects.length ? (
@@ -120,6 +128,12 @@ export default function Notebook({ onOpenChapter, intent, onIntentDone }) {
       {form ? (
         <Card>
           {!form.id ? <Row style={{ flexWrap: 'wrap' }}>{NEW_KINDS.map(([k, l]) => <Chip key={k} label={l} active={form.kind === k} onPress={() => setF({ kind: k })} />)}</Row> : <Txt color={theme.sub}>{KIND[form.kind]}</Txt>}
+          {!form.id && form.kind === 'note' ? (
+            <Row style={{ flexWrap: 'wrap' }}>
+              <Chip label="قالب: ملخص" onPress={() => setF({ body: 'الفكرة الرئيسية:\n\nأهم النقاط:\n١) \n٢) \n٣) \n\nمثال:\n\nسؤال لدي:' })} />
+              <Chip label="قالب: خريطة ذهنية" onPress={() => setF({ body: 'الموضوع في الوسط:\n\nالفرع الأول:\n  - \nالفرع الثاني:\n  - \nالفرع الثالث:\n  - \n\nالعلاقات بين الفروع:' })} />
+            </Row>
+          ) : null}
           <Field label={form.kind === 'card' ? 'السؤال' : form.kind === 'need' ? 'ما الذي تحتاج أن تفهمه؟' : 'العنوان'} value={form.title} onChangeText={(v) => setF({ title: v })} />
           <Field label={form.kind === 'card' ? 'الجواب' : 'الملاحظة'} value={form.body} onChangeText={(v) => setF({ body: v })} multiline />
           <Txt weight="700" style={{ marginBottom: 8 }}>المادة (اختياري)</Txt>
@@ -145,6 +159,8 @@ export default function Notebook({ onOpenChapter, intent, onIntentDone }) {
           <Btn title={dueNow ? `راجع بطاقات اليوم (${dueNow})` : 'لا بطاقات مستحقة اليوم'} disabled={!dueNow} onPress={() => setView('review')} />
           <Btn title="اختبر نفسي" kind="outline" disabled={!notes.some((n) => n.level < 2 && n.kind !== 'draw')}
             onPress={() => setQuiz({ queue: notes.filter((n) => n.level < 2 && n.kind !== 'draw').slice(0, 5).map((n) => n.id), i: 0, shown: false })} />
+          <Btn title="خطة المذاكرة" kind="outline" onPress={() => setView('plan')} />
+          <Btn title="يوميات التعلم" kind="outline" onPress={() => setView('diary')} />
           <Btn title="إضافة رسم أو كتابة بخط اليد" kind="outline" onPress={() => { setEditDraw(null); setView('draw'); }} />
           <Btn title="مختبر الأفكار" kind="outline" onPress={() => setView('ideas')} />
           <Row>
@@ -156,7 +172,7 @@ export default function Notebook({ onOpenChapter, intent, onIntentDone }) {
 
       <View style={{ height: 12 }} />
       {shown.length === 0 ? <Card><Txt color={theme.sub}>{notes.length ? 'لا توجد ملاحظات بهذه التصفية.' : 'مفكرتي فارغة. تُضاف إليها الأسئلة التي تخطئ فيها وتعريفات تختارها من المكتبة، ويمكنك كتابة ملاحظاتك.'}</Txt></Card> : shown.map((n) => (
-        <Card key={n.id} style={n.pin ? { borderColor: theme.accent, borderWidth: 2 } : null}>
+        <Card key={n.id} style={n.pin ? { borderColor: theme.accent, borderWidth: 2 } : n.subject ? { borderColor: styleOf(n.subject).color, borderWidth: 2 } : null}>
           <Txt color={theme.sub} size={13}>{`${n.pin ? 'مثبتة، ' : ''}${KIND[n.kind] || 'ملاحظة'}${n.subject ? `، ${n.subject}` : ''}${n.kind === 'idea' ? `، ${ideaCatName(n.cat)}` : ''}`}</Txt>
           <Txt weight="700" size={18} color={ink} style={{ marginTop: 2 }}>{n.kind === 'card' ? `س: ${n.title}` : n.title}</Txt>
           {n.kind === 'draw' ? (

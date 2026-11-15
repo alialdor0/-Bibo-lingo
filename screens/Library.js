@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BackHandler, Pressable, ScrollView } from 'react-native';
+import { BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { chapterExam, getBooks, isSampleContent, semesterExam } from '../data/books';
 import { PDF_BOOKS, getPdfBooks } from '../data/pdfbooks';
@@ -9,11 +9,13 @@ import { chapterProgress } from '../utils/stats';
 import Reader from './Reader';
 import SummaryView from '../components/SummaryView';
 import { Bar, Btn, Card, Chip, Row, Txt } from '../components/UI';
+import { styleOf } from '../data/subjectStyle';
 
 // target: { kind: 'summary', bookId, chapterId } أو { kind: 'reader', bookId, page } يفتحها الرئيسية من «متابعة» أو من روابط الدروس.
 export default function Library({ onStart, target, onTargetDone }) {
-  const { theme, gradeId, progress } = useApp();
+  const { theme, gradeId, progress, updateProgress } = useApp();
   const books = getBooks(gradeId);
+  const [filter, setFilter] = useState('all'); // all | reading | done | fav
   const [bookId, setBookId] = useState(null);
   const [chapterId, setChapterId] = useState(null);
   const [sem, setSem] = useState(1);
@@ -54,12 +56,21 @@ export default function Library({ onStart, target, onTargetDone }) {
   const hl = gp.highlights || {};
   const cp = chapterProgress(gradeId, gp);
   const recent = gp.recent || [];
+  const fav = gp.favBooks || {};
+  const toggleFav = (id) => updateProgress(gradeId, { favBooks: { ...fav, [id]: !fav[id] } });
+  const FILTERS = [['all', 'الكل'], ['reading', 'قيد القراءة'], ['done', 'مكتملة'], ['fav', 'المفضلة']];
+  const passFilter = (st, id) => filter === 'all' || (filter === 'fav' ? !!fav[id] : st === filter);
+  const Filters = () => <Row style={{ flexWrap: 'wrap' }}>{FILTERS.map(([k, l]) => <Chip key={k} label={l} active={filter === k} onPress={() => setFilter(k)} />)}</Row>;
+  // حالة كتاب الملخصات: قيد القراءة أو مكتمل أو لم يبدأ.
+  const sumState = (b) => { const d = b.chapters.filter((c) => cp[chapterKey(b.id, c.id)] && cp[chapterKey(b.id, c.id)].done).length; return { d, st: d === 0 ? 'new' : d === b.chapters.length ? 'done' : 'reading' }; };
+  const doneBooks = books.filter((b) => b.chapters.length && sumState(b).st === 'done');
 
   // الشاشة الأولى: الكتب أو الملخصات
   if (!section) {
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
         <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 12 }}>المكتبة</Txt>
+        {doneBooks.length ? <Card style={{ borderColor: theme.primary, borderWidth: 2 }}><Txt weight="800" size={17}>🏆 كتب أنجزتها</Txt><Txt>{doneBooks.map((b) => b.title).join('، ')}</Txt></Card> : null}
         <Pressable accessibilityRole="button" accessibilityLabel="الكتب" onPress={() => setSection('books')}>
           <Card><Txt size={34}>📖</Txt><Txt size={22} weight="800">الكتب</Txt><Txt color={theme.sub} style={{ marginTop: 4 }}>{`كتب صفك بصفحاتها، مع التظليل والبحث. (${pdfBooks.length})`}</Txt></Card>
         </Pressable>
@@ -82,8 +93,8 @@ export default function Library({ onStart, target, onTargetDone }) {
           <Txt color={theme.sub} style={{ marginTop: 4 }}>{`الكتب الموجودة في التطبيق حسب الصف: ${summary || 'لا توجد كتب بعد'}`}</Txt>
         </Card>
         {pdfBooks.some((b) => b.sample) ? <Card><Txt color={theme.sub}>هذا كتاب تجريبي لعرض الشكل. نضع كتب صفك الحقيقية لاحقاً.</Txt></Card> : null}
-        {pdfBooks.length === 0 ? <Card><Txt color={theme.sub}>لا توجد كتب لهذا الصف بعد.</Txt></Card> : null}
-        {pdfBooks.map((b) => {
+        {pdfBooks.length === 0 ? <Card><Txt color={theme.sub}>لا توجد كتب لهذا الصف بعد.</Txt></Card> : <Filters />}
+        {pdfBooks.filter((b) => { const l = recent.find((x) => x.key === `b:${b.id}`); return passFilter(!l ? 'new' : l.done ? 'done' : 'reading', b.id); }).map((b) => {
           const n = Object.keys(hl[b.id] || {}).length;
           const last = recent.find((x) => x.key === `b:${b.id}`);
           const total = Math.max(1, b.count - b.offset);
@@ -94,6 +105,7 @@ export default function Library({ onStart, target, onTargetDone }) {
                 <Txt color={theme.sub} style={{ marginTop: 4 }}>{`${b.subject ? `${b.subject}، ` : ''}${total} صفحة`}</Txt>
                 {last ? <View2 pct={last.pct || 0} text={`متابعة من ${last.sub}`} /> : null}
                 {n ? <Txt color={theme.primary} style={{ marginTop: 4 }}>{`تظليلات في ${n} صفحات`}</Txt> : null}
+                <Row><Chip label={fav[b.id] ? '★ في المفضلة' : '☆ أضف إلى المفضلة'} active={!!fav[b.id]} onPress={() => toggleFav(b.id)} /></Row>
               </Card>
             </Pressable>
           );
@@ -134,17 +146,34 @@ export default function Library({ onStart, target, onTargetDone }) {
     );
   }
 
-  // قائمة الكتب
+  // قائمة الكتب: اقتراح كتاب مرتبط بآخر مادة درسها الطالب.
+  const lastSum = recent.find((x) => x.kind === 'summary');
+  const lastSubject = lastSum ? lastSum.sub : null;
+  const unfinished = books.filter((b) => b.chapters.length && sumState(b).st !== 'done');
+  const suggestion = (lastSubject && unfinished.find((b) => (b.subject || b.title) === lastSubject)) || unfinished[0] || null;
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }}>
       <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 12 }}>الملخصات</Txt>
       {isSampleContent(gradeId) ? <Card><Txt color={theme.sub}>الكتب الحالية نماذج تجريبية لعرض الشكل. نضع ملخصات كتب صفك لاحقاً.</Txt></Card> : null}
-      {books.map((b) => {
-        const d = b.chapters.filter((c) => cp[chapterKey(b.id, c.id)] && cp[chapterKey(b.id, c.id)].done).length;
+      {suggestion ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`مقترح لك: ${suggestion.title}`} onPress={() => { setBookId(suggestion.id); setSem(suggestion.chapters[0] ? suggestion.chapters[0].semester : 1); }}>
+          <Card style={{ borderColor: theme.accent, borderWidth: 2 }}><Txt size={13} color={theme.sub}>مقترح لك</Txt><Txt size={18} weight="800">{suggestion.title}</Txt><Txt color={theme.sub}>{lastSubject ? `لأنك درست في ${lastSubject} مؤخراً.` : 'ابدأ به الآن.'}</Txt></Card>
+        </Pressable>
+      ) : null}
+      <Filters />
+      {books.filter((b) => passFilter(sumState(b).st, b.id)).map((b) => {
+        const { d, st } = sumState(b); const col = styleOf(b.subject || b.title).color;
         return (
-          <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`كتاب ${b.title}، أنجزت ${d} من ${b.chapters.length} أبواب`} onPress={() => { setBookId(b.id); setSem(b.chapters[0] ? b.chapters[0].semester : 1); }}>
-            <Card><Txt size={20} weight="700">{b.title}</Txt><Txt color={theme.sub} style={{ marginTop: 4 }}>{`${b.chapters.length} أبواب، أنجزت ${d}`}</Txt><Bar percent={b.chapters.length ? (d / b.chapters.length) * 100 : 0} label={`تقدمك في ${b.title}`} height={6} /></Card>
-          </Pressable>
+          <View key={b.id}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`كتاب ${b.title}، ${st === 'done' ? 'مكتمل' : st === 'reading' ? 'قيد القراءة' : 'لم يبدأ'}، أنجزت ${d} من ${b.chapters.length} أبواب`} onPress={() => { setBookId(b.id); setSem(b.chapters[0] ? b.chapters[0].semester : 1); }}>
+              <Card style={{ borderColor: col, borderWidth: 2 }}>
+                <Txt size={20} weight="700">{`${styleOf(b.subject || b.title).icon} ${b.title}`}</Txt>
+                <Txt color={theme.sub} style={{ marginTop: 4 }}>{`${b.chapters.length} أبواب، أنجزت ${d}، ${st === 'done' ? 'مكتمل' : st === 'reading' ? 'قيد القراءة' : 'لم يبدأ'}`}</Txt>
+                <Bar percent={b.chapters.length ? (d / b.chapters.length) * 100 : 0} label={`تقدمك في ${b.title}`} height={6} color={col} />
+              </Card>
+            </Pressable>
+            <Row style={{ marginBottom: 10 }}><Chip label={fav[b.id] ? '★ في المفضلة' : '☆ أضف إلى المفضلة'} active={!!fav[b.id]} onPress={() => toggleFav(b.id)} /></Row>
+          </View>
         );
       })}
       <Btn title="رجوع" kind="outline" onPress={() => setSection(null)} />

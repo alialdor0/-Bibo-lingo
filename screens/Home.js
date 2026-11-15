@@ -12,6 +12,10 @@ import { identityOf, overview } from '../utils/stats';
 import { BADGES } from '../utils/badges';
 import { openErrorIds } from '../utils/errors';
 import { BASE, itemsFor, nowAndNext, weekKey } from '../utils/schedule';
+import { visibleOrder } from '../utils/homeLayout';
+import { levelOf } from '../utils/level';
+import { tipOfDay } from '../utils/tips';
+import { remainingText, statusOf, styleOf, titleText } from '../data/subjectStyle';
 import { Bar, Btn, Card, Chip, H, Row, Tile, Txt } from '../components/UI';
 import SummaryView from '../components/SummaryView';
 import Exams from './Exams';
@@ -83,6 +87,11 @@ export default function Home({ onChangeGrade }) {
 
   const o = useMemo(() => overview(gradeId, gp), [gradeId, gp.results, gp.errors, gp.doneChapters, gp.activity, gp.sessions, gp.notes, gp.reads, gp.subjTime]);
   const ident = identityOf(o);
+  const lv = levelOf(o);
+  const todayPlan = (gp.plan || []).filter((p) => p.day === new Date().getDay());
+  const planDone = todayPlan.filter((p) => p.done).length;
+  // ملاحظة عمرها أسبوع فأكثر ولم تُراجَع قريباً، لتذكير لطيف.
+  const oldNote = (gp.notes || []).filter((n) => n.kind === 'note' && !n.level && (Date.now() - new Date(n.created).getTime()) > 7 * 86400000 && (!n.seenAt || Date.now() - new Date(n.seenAt).getTime() > 14 * 86400000)).sort((a, b) => String(a.created).localeCompare(String(b.created)))[0];
 
   // منح الشارات الجديدة تلقائياً.
   useEffect(() => {
@@ -148,18 +157,137 @@ export default function Home({ onChangeGrade }) {
   else if (tab === 'home' && sub === 'adaptive') body = <Adaptive onBack={back} onOpenChapter={openChapter} />;
   else if (tab === 'home' && sub === 'party') body = <Party onBack={back} />;
   else if (tab === 'home' && sub === 'subject' && subjectName) body = <Subject name={subjectName} onBack={back} onOpenChapter={openChapter} onStart={start} />;
-  else if (tab === 'exams') body = <Exams onStart={start} />;
+  else if (tab === 'exams') body = <Exams onStart={start} onOpenSub={(n) => { setTab('home'); setSub(n); }} />;
   else if (tab === 'library') body = <Library onStart={start} target={libTarget} onTargetDone={() => setLibTarget(null)} />;
   else if (tab === 'notebook') body = <Notebook onOpenChapter={openChapter} intent={nbIntent} onIntentDone={() => setNbIntent(null)} />;
   else if (tab === 'profile') body = <Profile onChangeGrade={onChangeGrade} />;
   else {
+    const SEC = {
+      goal: (
+        <Card key="goal">
+          <Txt size={19} weight="800">إنجازي اليوم</Txt>
+          <Txt weight="700" style={{ marginTop: 4 }}>{`${pct}٪ من هدفك اليومي`}</Txt>
+          <Bar percent={pct} label="الهدف اليومي" />
+          <Txt color={theme.sub}>{`وقت التعلم ${minutesOf(day)} من ${goal.minutes} دقيقة`}</Txt>
+          <Txt color={theme.sub}>{`الأسئلة ${day.questions} من ${goal.questions}`}</Txt>
+          <Txt color={theme.sub}>{`الصفحات ${day.pages}، الدروس ${day.lessons}${o.streak ? `، أيام متتالية ${o.streak}` : ''}`}</Txt>
+          {editGoal ? (
+            <View>
+              <Txt weight="700" style={{ marginTop: 8 }}>دقائق التعلم اليومية</Txt>
+              <Row style={{ flexWrap: 'wrap' }}>{MIN_GOALS.map((m) => <Chip key={m} label={`${m} دقيقة`} active={goal.minutes === m} onPress={() => setGoal({ minutes: m })} />)}</Row>
+              <Txt weight="700">عدد الأسئلة اليومية</Txt>
+              <Row style={{ flexWrap: 'wrap' }}>{Q_GOALS.map((m) => <Chip key={m} label={`${m} أسئلة`} active={goal.questions === m} onPress={() => setGoal({ questions: m })} />)}</Row>
+              <Btn title="تم" onPress={() => setEditGoal(false)} />
+            </View>
+          ) : <Row><Chip label="تعديل الهدف" onPress={() => setEditGoal(true)} /></Row>}
+        </Card>
+      ),
+      recent: recent.length ? (
+        <View key="recent">
+          <H>متابعة من حيث توقفت</H>
+          {recent.map((it) => (
+            <Pressable key={it.key} accessibilityRole="button" accessibilityLabel={`متابعة ${it.title}${it.sub ? `، ${it.sub}` : ''}${it.pct ? `، أنجزت ${it.pct} بالمئة` : ''}`} onPress={() => openItem(it)}>
+              <Card>
+                <Txt weight="700">{`${it.kind === 'book' ? '📖' : '📝'} ${it.title}`}</Txt>
+                <Txt color={theme.sub}>{`${it.sub || ''}${it.done ? '، أنجزته' : ''}`}</Txt>
+                {it.kind === 'book' && it.pct ? <Bar percent={it.pct} label="تقدمك في الكتاب" height={6} /> : null}
+              </Card>
+            </Pressable>
+          ))}
+        </View>
+      ) : null,
+      plan: todayPlan.length ? (
+        <Pressable key="plan" accessibilityRole="button" accessibilityLabel={`خطة اليوم، أنجزت ${planDone} من ${todayPlan.length}`} onPress={() => { setNbIntent('plan'); go('notebook'); }}>
+          <Card>
+            <Txt size={19} weight="800">خطة اليوم</Txt>
+            <Txt color={theme.sub}>{`أنجزت ${planDone} من ${todayPlan.length} مهام`}</Txt>
+            {todayPlan.slice(0, 4).map((p) => <Txt key={p.id} style={{ marginTop: 2 }}>{`${p.done ? '✓' : '○'} ${p.text}`}</Txt>)}
+          </Card>
+        </Pressable>
+      ) : null,
+      subjects: (
+        <View key="subjects">
+          <H>موادي الدراسية</H>
+          {o.subs.map((s) => {
+            const st = styleOf(s.name);
+            return (
+              <Pressable key={s.name} accessibilityRole="button" accessibilityLabel={`${s.name}، ${statusOf(s)}، أنجزت ${s.doneChapters} من ${s.chapters} وحدات، ${s.coverage} بالمئة`} onPress={() => { setSubjectName(s.name); setSub('subject'); }}>
+                <Card style={{ borderColor: st.color, borderWidth: 2 }}>
+                  <Txt weight="800" size={18}>{`${st.icon} ${s.name}`}</Txt>
+                  <Txt color={theme.sub}>{`${statusOf(s)}: ${s.doneChapters} من ${s.chapters} وحدات${s.avg !== null ? `، المعدل ${s.avg}` : ''}`}</Txt>
+                  <Bar percent={s.coverage} label={`إنجاز ${s.name}`} height={8} color={st.color} />
+                  <Txt color={theme.sub} size={13}>{remainingText(s)}</Txt>
+                  <Txt color={st.color} weight="700" size={13}>{titleText(s)}</Txt>
+                </Card>
+              </Pressable>
+            );
+          })}
+        </View>
+      ),
+      tip: <Card key="tip"><Txt size={13} color={theme.sub}>نصيحة اليوم</Txt><Txt style={{ marginTop: 2 }}>{tipOfDay()}</Txt></Card>,
+      oldnote: oldNote ? (
+        <Card key="oldnote">
+          <Txt size={13} color={theme.sub}>ملاحظة قديمة تستحق المراجعة</Txt>
+          <Txt weight="700" style={{ marginTop: 2 }}>{oldNote.title}</Txt>
+          <Txt color={theme.sub}>{String(oldNote.body || '').slice(0, 90)}</Txt>
+          <Row style={{ flexWrap: 'wrap' }}>
+            <Chip label="راجعتها" onPress={() => updateProgress(gradeId, { notes: (gp.notes || []).map((n) => (n.id === oldNote.id ? { ...n, seenAt: new Date().toISOString() } : n)) })} />
+            <Chip label="افتح مفكرتي" onPress={() => go('notebook')} />
+          </Row>
+        </Card>
+      ) : null,
+      classes: (
+        <Pressable key="classes" accessibilityRole="button" accessibilityLabel="جدول حصص اليوم" onPress={() => setSub('schedule')}>
+          <Card>
+            <Txt size={20} weight="700">حصص اليوم</Txt>
+            {live.current ? <Txt weight="700" color={theme.primary} style={{ marginTop: 4 }}>{`الآن: ${live.current.subject} حتى ${live.current.end}`}</Txt> : null}
+            {live.next ? <Txt color={theme.sub} style={{ marginTop: 2 }}>{`القادمة: ${live.next.subject} الساعة ${live.next.start}`}</Txt> : null}
+            {live.today.length === 0
+              ? <Txt color={theme.sub} style={{ marginTop: 4 }}>{sched.length ? 'لا توجد حصص اليوم.' : 'أضف جدول حصصك لتظهر هنا حصص كل يوم.'}</Txt>
+              : live.today.map((s) => <Txt key={s.id} style={{ marginTop: 4 }}>{`الحصة ${s.period}: ${s.subject}${s.start ? ` (${s.start})` : ''}`}</Txt>)}
+          </Card>
+        </Pressable>
+      ),
+      homework: (
+        <Pressable key="homework" accessibilityRole="button" accessibilityLabel="الواجبات والاختبارات" onPress={() => setSub('homework')}>
+          <Card>
+            <Txt size={20} weight="700">الواجبات والاختبارات</Txt>
+            {lateN ? <Txt color={theme.danger} weight="700" style={{ marginTop: 4 }}>{`${lateN} متأخرة`}</Txt> : null}
+            {upcoming.length === 0
+              ? <Txt color={theme.sub} style={{ marginTop: 4 }}>لا توجد واجبات قادمة. اضغط للإضافة.</Txt>
+              : upcoming.map((h) => <Txt key={h.id} color={daysUntil(h.due) < 0 ? theme.danger : theme.text} style={{ marginTop: 4 }}>{`${h.subject}: ${h.title} (${dueLabel(h.due)})`}</Txt>)}
+          </Card>
+        </Pressable>
+      ),
+      tools: (
+        <View key="tools">
+          <H>أدوات التعلم</H>
+          <Tile icon="🔁" title="مركز مراجعة الأخطاء" sub={openErrors ? `${openErrors} أسئلة تنتظر مراجعتك` : 'لا أخطاء مفتوحة الآن'} onPress={() => setSub('errors')} />
+          <Tile icon="⏱️" title="جلسة التركيز" sub="مؤقت مذاكرة بهدف وملخص" onPress={() => setSub('focus')} />
+          <Tile icon="🧩" title="اختبار مخصص" sub="اختر المادة والأبواب والعدد والصعوبة" onPress={() => setSub('custom')} />
+          <Tile icon="📈" title="الاختبار المتكيف" sub="تتغير صعوبته بحسب أدائك" onPress={() => setSub('adaptive')} />
+          <Tile icon="🗺️" title="خريطة المعرفة" sub="كيف ترتبط دروسك ببعضها" onPress={() => setSub('knowledge')} />
+          <Tile icon="👥" title="الاختبار الجماعي" sub="أكثر من طالب على جهاز واحد" onPress={() => setSub('party')} />
+          {gp.rescue ? <Tile icon="🛟" title="مسار تحسين الدرجة" sub={`${gp.rescue.subject}: ${(gp.rescue.steps || []).filter(Boolean).length} من 3 خطوات`} onPress={() => setSub('rescue')} /> : null}
+        </View>
+      ),
+      tabs: (
+        <View key="tabs">
+          {Object.keys(DESC).map((id) => (
+            <Pressable key={id} accessibilityRole="button" accessibilityLabel={TABS.find((t) => t.id === id).label} onPress={() => go(id)}>
+              <Card><Txt size={20} weight="700">{TABS.find((t) => t.id === id).label}</Txt><Txt color={theme.sub} style={{ marginTop: 4 }}>{DESC[id]}</Txt></Card>
+            </Pressable>
+          ))}
+        </View>
+      ),
+    };
     body = (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
         <Txt size={28} weight="800" accessibilityRole="header" style={{ marginTop: 12 }}>أهلاً {user.name}</Txt>
         <Txt color={theme.sub}>{user.school}</Txt>
         <Txt color={theme.sub}>{`الشعبة ${user.section}، ${info ? info.grade.name : ''}`}</Txt>
         <Txt color={theme.primary} weight="700">{`الجواهر: ${gems}`}</Txt>
-        <Txt color={theme.sub} style={{ marginBottom: 12 }}>{`هويتك التعليمية: ${ident.name}`}</Txt>
+        <Txt color={theme.sub} style={{ marginBottom: 12 }}>{`هويتك: ${ident.name}، مستواك: ${lv.name}`}</Txt>
 
         {newBadges.length ? (
           <Card style={{ borderColor: theme.accent, borderWidth: 2 }}>
@@ -178,84 +306,8 @@ export default function Home({ onChangeGrade }) {
           <Btn title={task.cta} onPress={() => doTask(task.action)} />
         </Card>
 
-        <Card>
-          <Txt size={19} weight="800">إنجازي اليوم</Txt>
-          <Txt weight="700" style={{ marginTop: 4 }}>{`${pct}٪ من هدفك اليومي`}</Txt>
-          <Bar percent={pct} label="الهدف اليومي" />
-          <Txt color={theme.sub}>{`وقت التعلم ${minutesOf(day)} من ${goal.minutes} دقيقة`}</Txt>
-          <Txt color={theme.sub}>{`الأسئلة ${day.questions} من ${goal.questions}`}</Txt>
-          <Txt color={theme.sub}>{`الصفحات ${day.pages}، الدروس ${day.lessons}${o.streak ? `، أيام متتالية ${o.streak}` : ''}`}</Txt>
-          {editGoal ? (
-            <View>
-              <Txt weight="700" style={{ marginTop: 8 }}>دقائق التعلم اليومية</Txt>
-              <Row style={{ flexWrap: 'wrap' }}>{MIN_GOALS.map((m) => <Chip key={m} label={`${m} دقيقة`} active={goal.minutes === m} onPress={() => setGoal({ minutes: m })} />)}</Row>
-              <Txt weight="700">عدد الأسئلة اليومية</Txt>
-              <Row style={{ flexWrap: 'wrap' }}>{Q_GOALS.map((m) => <Chip key={m} label={`${m} أسئلة`} active={goal.questions === m} onPress={() => setGoal({ questions: m })} />)}</Row>
-              <Btn title="تم" onPress={() => setEditGoal(false)} />
-            </View>
-          ) : <Row><Chip label="تعديل الهدف" onPress={() => setEditGoal(true)} /></Row>}
-        </Card>
-
-        {recent.length ? (
-          <View>
-            <H>متابعة من حيث توقفت</H>
-            {recent.map((it) => (
-              <Pressable key={it.key} accessibilityRole="button" accessibilityLabel={`متابعة ${it.title}${it.sub ? `، ${it.sub}` : ''}${it.pct ? `، أنجزت ${it.pct} بالمئة` : ''}`} onPress={() => openItem(it)}>
-                <Card>
-                  <Txt weight="700">{`${it.kind === 'book' ? '📖' : '📝'} ${it.title}`}</Txt>
-                  <Txt color={theme.sub}>{`${it.sub || ''}${it.done ? '، أنجزته' : ''}`}</Txt>
-                  {it.kind === 'book' && it.pct ? <Bar percent={it.pct} label="تقدمك في الكتاب" height={6} /> : null}
-                </Card>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-
-        <H>موادي الدراسية</H>
-        {o.subs.map((s) => (
-          <Pressable key={s.name} accessibilityRole="button" accessibilityLabel={`${s.name}، أنجزت ${s.doneChapters} من ${s.chapters} وحدات، ${s.coverage} بالمئة`} onPress={() => { setSubjectName(s.name); setSub('subject'); }}>
-            <Card>
-              <Txt weight="800" size={18}>{s.name}</Txt>
-              <Txt color={theme.sub}>{`${s.doneChapters} من ${s.chapters} وحدات${s.avg !== null ? `، المعدل ${s.avg}` : ''}`}</Txt>
-              <Bar percent={s.coverage} label={`إنجاز ${s.name}`} height={8} />
-            </Card>
-          </Pressable>
-        ))}
-
-        <Pressable accessibilityRole="button" accessibilityLabel="جدول حصص اليوم" onPress={() => setSub('schedule')}>
-          <Card>
-            <Txt size={20} weight="700">حصص اليوم</Txt>
-            {live.current ? <Txt weight="700" color={theme.primary} style={{ marginTop: 4 }}>{`الآن: ${live.current.subject} حتى ${live.current.end}`}</Txt> : null}
-            {live.next ? <Txt color={theme.sub} style={{ marginTop: 2 }}>{`القادمة: ${live.next.subject} الساعة ${live.next.start}`}</Txt> : null}
-            {live.today.length === 0
-              ? <Txt color={theme.sub} style={{ marginTop: 4 }}>{sched.length ? 'لا توجد حصص اليوم.' : 'أضف جدول حصصك لتظهر هنا حصص كل يوم.'}</Txt>
-              : live.today.map((s) => <Txt key={s.id} style={{ marginTop: 4 }}>{`الحصة ${s.period}: ${s.subject}${s.start ? ` (${s.start})` : ''}`}</Txt>)}
-          </Card>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="الواجبات والاختبارات" onPress={() => setSub('homework')}>
-          <Card>
-            <Txt size={20} weight="700">الواجبات والاختبارات</Txt>
-            {lateN ? <Txt color={theme.danger} weight="700" style={{ marginTop: 4 }}>{`${lateN} متأخرة`}</Txt> : null}
-            {upcoming.length === 0
-              ? <Txt color={theme.sub} style={{ marginTop: 4 }}>لا توجد واجبات قادمة. اضغط للإضافة.</Txt>
-              : upcoming.map((h) => <Txt key={h.id} color={daysUntil(h.due) < 0 ? theme.danger : theme.text} style={{ marginTop: 4 }}>{`${h.subject}: ${h.title} (${dueLabel(h.due)})`}</Txt>)}
-          </Card>
-        </Pressable>
-
-        <H>أدوات التعلم</H>
-        <Tile icon="🔁" title="مركز مراجعة الأخطاء" sub={openErrors ? `${openErrors} أسئلة تنتظر مراجعتك` : 'لا أخطاء مفتوحة الآن'} onPress={() => setSub('errors')} />
-        <Tile icon="⏱️" title="جلسة التركيز" sub="مؤقت مذاكرة بهدف وملخص" onPress={() => setSub('focus')} />
-        <Tile icon="🧩" title="اختبار مخصص" sub="اختر المادة والأبواب والعدد والصعوبة" onPress={() => setSub('custom')} />
-        <Tile icon="📈" title="الاختبار المتكيف" sub="تتغير صعوبته بحسب أدائك" onPress={() => setSub('adaptive')} />
-        <Tile icon="🗺️" title="خريطة المعرفة" sub="كيف ترتبط دروسك ببعضها" onPress={() => setSub('knowledge')} />
-        <Tile icon="👥" title="الاختبار الجماعي" sub="أكثر من طالب على جهاز واحد" onPress={() => setSub('party')} />
-        {gp.rescue ? <Tile icon="🛟" title="مسار تحسين الدرجة" sub={`${gp.rescue.subject}: ${(gp.rescue.steps || []).filter(Boolean).length} من 3 خطوات`} onPress={() => setSub('rescue')} /> : null}
-
-        {Object.keys(DESC).map((id) => (
-          <Pressable key={id} accessibilityRole="button" accessibilityLabel={TABS.find((t) => t.id === id).label} onPress={() => go(id)}>
-            <Card><Txt size={20} weight="700">{TABS.find((t) => t.id === id).label}</Txt><Txt color={theme.sub} style={{ marginTop: 4 }}>{DESC[id]}</Txt></Card>
-          </Pressable>
-        ))}
+        {visibleOrder(settings).map((k) => SEC[k] || null)}
+        {settings.simpleHome ? <Txt size={13} color={theme.sub} style={{ marginTop: 8 }}>أنت في «الوضع البسيط». يمكنك إيقافه وتخصيص الرئيسية من الإعدادات.</Txt> : null}
       </ScrollView>
     );
   }

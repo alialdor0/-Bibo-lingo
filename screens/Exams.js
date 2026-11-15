@@ -5,10 +5,12 @@ import { getExams } from '../data/exams';
 import { isSampleContent } from '../data/books';
 import { buildMinisterialExam, ministerialBooks, minutesFor } from '../data/ministerial';
 import { Card, Txt } from '../components/UI';
+import { buildChallenge } from '../utils/build';
+import { openErrorIds } from '../utils/errors';
 
 const subjectOf = (ex) => ex.subject || 'مواد أخرى';
 
-export default function Exams({ onStart }) {
+export default function Exams({ onStart, onOpenSub }) {
   const { theme, gradeId, progress } = useApp();
   const results = (progress[gradeId] && progress[gradeId].results) || [];
   const mBooks = ministerialBooks(gradeId);
@@ -28,6 +30,8 @@ export default function Exams({ onStart }) {
     return () => sub.remove();
   }, [subject]);
 
+  const gp = progress[gradeId] || {};
+  const openErr = openErrorIds(gp.errors).length;
   const lastOf = (ex) => [...results].reverse().find((r) => r.examId === ex.id);
   const startMinisterial = (b) => {
     const ex = buildMinisterialExam(gradeId, b);
@@ -73,7 +77,18 @@ export default function Exams({ onStart }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }}>
-      <Txt size={26} weight="800" style={{ marginBottom: 12 }}>الاختبارات</Txt>
+      <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 12 }}>الاختبارات</Txt>
+      <Txt size={20} weight="800" style={{ marginBottom: 8 }}>اختبارات سريعة</Txt>
+      {[
+        ['🔥', 'اختبار تحدي', '10 أسئلة موقوتة من أخطائك وأسئلة أصعب من مواد متنوعة', () => onStart(buildChallenge(gradeId, gp))],
+        ['🔁', 'راجع أخطائي', openErr ? `${openErr} أسئلة تنتظر المراجعة` : 'لا أخطاء مفتوحة الآن', () => onOpenSub && onOpenSub('errors')],
+        ['🧩', 'اختبار مخصص', 'اختر المادة والوحدات والعدد والصعوبة', () => onOpenSub && onOpenSub('custom')],
+        ['📈', 'الاختبار المتكيف', 'تتغير صعوبته بحسب أدائك', () => onOpenSub && onOpenSub('adaptive')],
+      ].map(([icon, title, sub, fn]) => (
+        <Pressable key={title} accessibilityRole="button" accessibilityLabel={`${title}. ${sub}`} onPress={fn}>
+          <Card><Txt size={18} weight="700">{`${icon} ${title}`}</Txt><Txt color={theme.sub} style={{ marginTop: 4 }}>{sub}</Txt></Card>
+        </Pressable>
+      ))}
       {mBooks.length ? (
         <View>
           <Txt size={20} weight="800" style={{ marginBottom: 8 }}>الامتحان الوزاري</Txt>

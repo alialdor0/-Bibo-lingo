@@ -1,8 +1,9 @@
 import React from 'react';
-import { Pressable, ScrollView } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { STAGES } from '../data/stages';
+import { STAGE_ENCOURAGE, STAGE_STYLE } from '../data/subjectStyle';
 import { Btn, Card, Txt } from '../components/UI';
 
 // mode='stage': اختيار المرحلة. mode='grade': اختيار الصف داخل المرحلة.
@@ -14,14 +15,22 @@ export default function Pick({ mode, stageId, canBack, onBack, onStage, onGrade 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
       <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <Txt size={26} weight="800" style={{ marginTop: 16, marginBottom: 18 }}>{title}</Txt>
+        {mode === 'stage' && !canBack ? <Txt size={22} weight="800" accessibilityRole="header" style={{ marginTop: 16 }}>مرحباً بك في رحلتك التعليمية</Txt> : null}
+        <Txt size={26} weight="800" accessibilityRole="header" style={{ marginTop: 12, marginBottom: 8 }}>{title}</Txt>
+        {mode === 'grade' && stage && STAGE_ENCOURAGE[stage.id] ? <Txt color={theme.sub} style={{ marginBottom: 12 }}>{STAGE_ENCOURAGE[stage.id]}</Txt> : null}
         {items.map((it) => (
           <Pressable
             key={it.id} accessibilityRole="button" accessibilityLabel={it.name}
             accessibilityState={{ selected: it.id === gradeId }}
             onPress={() => (mode === 'stage' ? onStage(it.id) : onGrade(it.id))}>
-            <Card style={{ borderColor: it.id === gradeId ? theme.primary : theme.border, borderWidth: it.id === gradeId ? 2 : 1 }}>
-              <Txt size={20} weight="700">{it.name}</Txt>
+            <Card style={{ borderColor: it.id === gradeId ? theme.primary : (mode === 'stage' && STAGE_STYLE[it.id] ? STAGE_STYLE[it.id].color : theme.border), borderWidth: it.id === gradeId || mode === 'stage' ? 2 : 1 }}>
+              {mode === 'stage' && STAGE_STYLE[it.id] ? (
+                <View>
+                  <Txt size={34}>{STAGE_STYLE[it.id].icon}</Txt>
+                  <Txt size={22} weight="800">{`المرحلة ${it.name}`}</Txt>
+                  <Txt color={theme.sub}>{`${STAGE_STYLE[it.id].tag}: ${STAGE_STYLE[it.id].line}`}</Txt>
+                </View>
+              ) : <Txt size={20} weight="700">{it.name}</Txt>}
             </Card>
           </Pressable>
         ))}

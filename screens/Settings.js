@@ -4,6 +4,8 @@ import { useApp } from '../context/AppContext';
 import { SECTIONS, findGrade } from '../data/stages';
 import { addSnapshot, deleteSnapshot, fmtWhen, listSnapshots, makeBackupText, parseBackup, previewOf, readBackupText } from '../utils/backup';
 import { testSound } from '../utils/feedback';
+import { DEFAULT_ORDER, fullOrder, labelOf } from '../utils/homeLayout';
+import { pinHash } from '../utils/pin';
 import { Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
 
 function Toggle({ label, hint, value, onChange }) {
@@ -30,6 +32,10 @@ export default function Settings({ onChangeGrade }) {
   const [needPw, setNeedPw] = useState(false);
   const [showRestore, setShowRestore] = useState(false);
   const [copies, setCopies] = useState([]);
+  const [pin1, setPin1] = useState(''); const [pin2, setPin2] = useState(''); const [pinOld, setPinOld] = useState('');
+  const order = fullOrder(settings);
+  const move = (k, d) => { const a = [...order]; const i = a.indexOf(k); const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; updateSettings({ homeOrder: a }); };
+  const toggleHide = (k) => updateSettings({ homeHidden: { ...(settings.homeHidden || {}), [k]: !(settings.homeHidden || {})[k] } });
   const info = findGrade(gradeId);
   const changed = name.trim() !== user.name || school.trim() !== user.school || section !== user.section;
   useEffect(() => { listSnapshots().then(setCopies); }, []);
@@ -107,6 +113,46 @@ export default function Settings({ onChangeGrade }) {
             <Chip key={k} label={l} active={settings.fontSize === k} onPress={() => updateSettings({ fontSize: k })} />
           ))}
         </Row>
+      </Card>
+
+      <Card>
+        <Txt weight="700" size={18} style={{ marginBottom: 6 }}>تخصيص الرئيسية</Txt>
+        <Toggle label="الوضع البسيط" hint="يعرض مهمتي الآن مع قسمين فقط: إنجازي اليوم وموادي" value={!!settings.simpleHome} onChange={(v) => updateSettings({ simpleHome: v })} />
+        {!settings.simpleHome ? (
+          <View>
+            <Txt color={theme.sub}>رتّب الأقسام بالأسهم، وأخفِ ما لا تحتاجه. «مهمتي الآن» تبقى دائماً في الأعلى.</Txt>
+            {order.map((k, i) => {
+              const hidden = !!(settings.homeHidden || {})[k];
+              return (
+                <Row key={k} style={{ flexWrap: 'wrap', marginTop: 6 }}>
+                  <Txt weight="700" style={{ minWidth: 150 }}>{`${i + 1}. ${labelOf(k)}${hidden ? ' (مخفي)' : ''}`}</Txt>
+                  <Chip label="أعلى" onPress={() => move(k, -1)} />
+                  <Chip label="أسفل" onPress={() => move(k, 1)} />
+                  <Chip label={hidden ? 'أظهر' : 'أخفِ'} onPress={() => toggleHide(k)} />
+                </Row>
+              );
+            })}
+            <Btn title="إعادة الترتيب الأصلي" kind="outline" onPress={() => updateSettings({ homeOrder: DEFAULT_ORDER, homeHidden: {} })} />
+          </View>
+        ) : null}
+      </Card>
+
+      <Card>
+        <Txt weight="700" size={18} style={{ marginBottom: 6 }}>قفل التطبيق</Txt>
+        {settings.appPin ? (
+          <View>
+            <Txt color={theme.primary} weight="700">القفل مفعّل. يُطلب الرقم عند فتح التطبيق وبعد غيابه دقيقتين.</Txt>
+            <Field label="اكتب الرقم الحالي لإلغاء القفل" value={pinOld} onChangeText={setPinOld} keyboardType="number-pad" secureTextEntry maxLength={4} />
+            <Btn title="إلغاء القفل" kind="outline" disabled={pinOld.length !== 4} onPress={() => { if (pinHash('app', pinOld) === settings.appPin) { updateSettings({ appPin: '' }); setPinOld(''); } else Alert.alert('رقم خاطئ', 'تحقق من الرقم وأعد المحاولة.'); }} />
+          </View>
+        ) : (
+          <View>
+            <Txt color={theme.sub}>رقم من 4 أرقام يمنع فتح التطبيق على من يمسك الجهاز. إن نسيته فلا يمكن استرجاعه إلا بحذف التطبيق، فاحتفظ بنسخة احتياطية.</Txt>
+            <Field label="الرقم السري" value={pin1} onChangeText={setPin1} keyboardType="number-pad" secureTextEntry maxLength={4} />
+            <Field label="أعد كتابة الرقم" value={pin2} onChangeText={setPin2} keyboardType="number-pad" secureTextEntry maxLength={4} />
+            <Btn title="تفعيل القفل" disabled={!/^\d{4}$/.test(pin1) || pin1 !== pin2} onPress={() => { updateSettings({ appPin: pinHash('app', pin1) }); setPin1(''); setPin2(''); }} />
+          </View>
+        )}
       </Card>
 
       <Card>

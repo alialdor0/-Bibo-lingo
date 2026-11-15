@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, Image, PanResponder, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Alert, BackHandler, Image, PanResponder, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { searchBook, toNumber } from '../utils/bookSearch';
 import { pageSlot } from '../utils/sheet';
@@ -102,7 +102,7 @@ export default function Reader({ book: bookMeta, onClose, startPage }) {
     const t1 = setTimeout(() => {
       patchGrade(gradeId, (g) => ({ recent: pushRecent(g.recent, { key: `b:${book.id}`, kind: 'book', bookId: book.id, page, title: book.title, sub: label(page), pct: Math.round((Math.max(0, printed(page)) / total) * 100), done: printed(page) >= total }) }));
     }, 1000);
-    const t2 = setTimeout(() => { if (!viewed.current.has(page)) { viewed.current.add(page); logActivity(gradeId, { pages: 1 }); } }, 3000);
+    const t2 = setTimeout(() => { if (!viewed.current.has(page)) { viewed.current.add(page); logActivity(gradeId, { pages: 1 }); if (viewed.current.size % 10 === 0) Alert.alert('استراحة قصيرة', `قرأت ${viewed.current.size} صفحات. خذ استراحة قصيرة ثم عد.`); } }, 3000);
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [page]);
 

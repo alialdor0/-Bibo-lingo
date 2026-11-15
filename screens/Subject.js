@@ -9,6 +9,7 @@ import { openErrorIds } from '../utils/errors';
 import { buildCustom, examFromIds } from '../utils/build';
 import { fmtDuration } from '../utils/activity';
 import JourneyPath from '../components/JourneyPath';
+import { remainingText, statusOf, styleOf, titleText } from '../data/subjectStyle';
 import { Back, Bar, Btn, Card, Chip, H, Row, Txt } from '../components/UI';
 
 export default function Subject({ name, onBack, onOpenChapter, onStart }) {
@@ -27,10 +28,12 @@ export default function Subject({ name, onBack, onOpenChapter, onStart }) {
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }}>
       <Back onPress={onBack} label="رجوع إلى الرئيسية" />
-      <Txt size={26} weight="800" accessibilityRole="header">{name}</Txt>
-      <Card>
+      <Txt size={26} weight="800" accessibilityRole="header">{`${styleOf(name).icon} ${name}`}</Txt>
+      <Txt weight="700" color={styleOf(name).color}>{`${statusOf(s)}، ${titleText(s)}`}</Txt>
+      <Card style={{ borderColor: styleOf(name).color, borderWidth: 2 }}>
         <Txt weight="700">{`أنجزت ${s.doneChapters} من ${s.chapters} وحدات (${s.coverage}٪)`}</Txt>
         <Bar percent={s.coverage} label={`إنجاز ${name}`} />
+        <Txt color={theme.sub}>{remainingText(s)}</Txt>
         <Txt color={theme.sub}>{`المعدل: ${s.avg === null ? 'لا اختبارات بعد' : `${s.avg} من 100`}، وقت الدراسة: ${fmtDuration(s.secs)}`}</Txt>
       </Card>
       {last ? <Btn title={`متابعة آخر درس: ${last.title}`} onPress={() => onOpenChapter(last.bookId, last.chapterId)} />
