@@ -3,6 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { Btn, Card, Field, Txt } from './UI';
 import { PRACTICE_PASS, isComplete, qTitle, shuffledIndices, typeLabel } from '../utils/exam';
+import { lookupQ } from '../utils/qindex';
+import { mergeNotes } from '../utils/notes';
 import { checkCopy, checkOwn, copyAccuracy, minWords, wordsOf } from '../utils/arabic';
 
 function Opt({ label, selected, onPress, disabled }) {
@@ -93,27 +95,50 @@ function Marks({ items, own }) {
   );
 }
 
-// بعد أن يكتب الطالب إجابته: تظهر الإجابة النموذجية ويقيّم نفسه، ويمكنه التمرن على كتابتها.
-function Reveal({ model, answer, onChange, free }) {
+// حفظ الإجابة النموذجية كبطاقة سؤال وجواب في مفكرتي لمراجعتها لاحقاً.
+function SaveCard({ q, model }) {
+  const { gradeId, progress, updateProgress } = useApp();
+  const notes = (progress[gradeId] && progress[gradeId].notes) || [];
+  const key = `qcard:${q.id}`;
+  const has = notes.some((n) => n.key === key);
+  const save = () => {
+    const h = lookupQ(gradeId, q.id);
+    updateProgress(gradeId, { notes: mergeNotes(notes, [{ kind: 'card', key, title: qTitle(q), body: model, subject: h ? h.subject : undefined, link: h && h.ch ? { bookId: h.book.id, chapterId: h.ch.id, label: h.ch.title } : undefined }]) });
+  };
+  return <Opt label={has ? '✓ محفوظة في مفكرتي كبطاقة' : 'احفظها في مفكرتي كبطاقة للمراجعة'} selected={has} onPress={has ? undefined : save} />;
+}
+
+// بعد أن يكتب الطالب إجابته ويظهر النموذج: لا ينتقل حتى يكتب الإجابة النموذجية بنفسه (تمرين)، ثم يقيّم إجابته.
+function Reveal({ q, model, answer, onChange, free }) {
   const { theme } = useApp();
   const a = answer || {};
+  const acc = copyAccuracy(a.copy, model);
+  const passed = free || acc >= PRACTICE_PASS;
   return (
     <View>
       <Card>
-        <Txt weight="700" color={theme.primary} style={{ marginBottom: 4 }}>الإجابة النموذجية</Txt>
+        <Txt weight="700" color={theme.primary} style={{ marginBottom: 4 }}>{free ? 'الإجابة النموذجية' : 'الإجابة النموذجية: اكتبها في الحقل لتتمرن عليها'}</Txt>
         <Txt>{model}</Txt>
       </Card>
-      <Txt weight="700" style={{ marginVertical: 8 }}>قيّم إجابتك بصدق لتنتقل إلى السؤال التالي</Txt>
-      <Opt label="إجابتي صحيحة" selected={a.rate === 1} onPress={() => onChange({ ...a, rate: 1 })} />
-      <Opt label="إجابتي ناقصة" selected={a.rate === 0.5} onPress={() => onChange({ ...a, rate: 0.5 })} />
-      <Opt label="إجابتي خاطئة" selected={a.rate === 0} onPress={() => onChange({ ...a, rate: 0 })} />
       {free ? null : (
         <View>
-          <Field label="تمرّن على كتابة الإجابة النموذجية (اختياري)" value={a.copy || ''} multiline placeholder="اكتب الإجابة النموذجية هنا"
+          <Field label="اكتب الإجابة النموذجية (مطلوب لتنتقل)" value={a.copy || ''} multiline placeholder="اكتب الإجابة النموذجية هنا"
             onChangeText={(copy) => onChange({ ...a, copy })} />
           <Marks items={checkCopy(a.copy, model)} />
+          <View accessible accessibilityLiveRegion="polite">
+            <Txt weight="700" color={passed ? theme.primary : theme.sub}>{`دقتك ${Math.round(acc * 100)}٪. ${passed ? 'أحسنت، تمرّنت على الإجابة.' : `تحتاج إلى ${Math.round(PRACTICE_PASS * 100)}٪ لتنتقل.`}`}</Txt>
+          </View>
         </View>
       )}
+      {passed ? (
+        <View>
+          <Txt weight="700" style={{ marginVertical: 8 }}>قيّم إجابتك الأولى بصدق لتنتقل إلى السؤال التالي</Txt>
+          <Opt label="إجابتي صحيحة" selected={a.rate === 1} onPress={() => onChange({ ...a, rate: 1 })} />
+          <Opt label="إجابتي ناقصة" selected={a.rate === 0.5} onPress={() => onChange({ ...a, rate: 0.5 })} />
+          <Opt label="إجابتي خاطئة" selected={a.rate === 0} onPress={() => onChange({ ...a, rate: 0 })} />
+          <SaveCard q={q} model={model} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -134,34 +159,12 @@ function Gate({ need, answer, onChange }) {
 function Self({ q, answer, onChange }) {
   const { theme } = useApp();
   const a = answer || {};
-  if (a.practice) {
-    const acc = copyAccuracy(a.copy, q.model);
-    const pass = acc >= PRACTICE_PASS;
-    return (
-      <View>
-        <Card>
-          <Txt weight="700" color={theme.primary} style={{ marginBottom: 4 }}>الإجابة النموذجية: اكتبها في الحقل لتتمرن عليها</Txt>
-          <Txt>{q.model}</Txt>
-        </Card>
-        <Field label="اكتب الإجابة النموذجية" value={a.copy || ''} multiline placeholder="انسخ الإجابة هنا"
-          onChangeText={(copy) => onChange({ ...a, copy })} />
-        <Marks items={checkCopy(a.copy, q.model)} />
-        <Txt weight="700" color={pass ? theme.primary : theme.sub}>{`دقتك ${Math.round(acc * 100)}٪. ${pass ? 'أحسنت، يمكنك المتابعة، وتحسب لك نصف الدرجة في وضع التدريب.' : 'تحتاج إلى 80٪ لتنتقل إلى السؤال التالي.'}`}</Txt>
-        <Opt label="أفضّل أن أجيب بنفسي" onPress={() => onChange({ text: a.text || '' })} />
-      </View>
-    );
-  }
   return (
     <View>
       <Field label="إجابتك" value={a.text || ''} multiline placeholder="اكتب إجابتك هنا"
         onChangeText={(text) => onChange({ ...a, text })} />
       {q.free ? <Txt size={14} color={theme.sub}>{`عدد كلماتك: ${wordsOf(a.text).length}`}</Txt> : <Marks items={checkOwn(a.text, q.model)} own />}
-      {a.shown ? <Reveal model={q.model} answer={a} onChange={onChange} free={q.free} /> : (
-        <View>
-          <Gate need={q.min || minWords(q.model)} answer={a} onChange={onChange} />
-          {q.free ? null : <Opt label="أرني الإجابة لأتمرن على كتابتها" onPress={() => onChange({ ...a, practice: true })} />}
-        </View>
-      )}
+      {a.shown ? <Reveal q={q} model={q.model} answer={a} onChange={onChange} free={q.free} /> : <Gate need={q.min || minWords(q.model)} answer={a} onChange={onChange} />}
     </View>
   );
 }
@@ -178,7 +181,7 @@ function TFX({ q, answer, onChange }) {
           <Field label="اكتب الصواب" value={a.text || ''} multiline placeholder="صحّح العبارة"
             onChangeText={(text) => onChange({ ...a, text })} />
           <Marks items={checkOwn(a.text, q.fix)} own />
-          {a.shown ? <Reveal model={q.fix} answer={a} onChange={onChange} /> : <Gate need={minWords(q.fix)} answer={a} onChange={onChange} />}
+          {a.shown ? <Reveal q={q} model={q.fix} answer={a} onChange={onChange} /> : <Gate need={minWords(q.fix)} answer={a} onChange={onChange} />}
         </View>
       ) : null}
     </View>
