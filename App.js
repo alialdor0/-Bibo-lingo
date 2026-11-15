@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BackHandler, View } from 'react-native';
+import { AppState, BackHandler, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AppProvider, useApp } from './context/AppContext';
@@ -7,14 +7,26 @@ import ErrorBoundary from './components/ErrorBoundary';
 import Login from './screens/Login';
 import Pick from './screens/Pick';
 import Home from './screens/Home';
+import Lock from './screens/Lock';
 
 function Root() {
   const { hydrated, user, gradeId, setGrade, theme, settings } = useApp();
   const [stack, setStack] = useState([]); // سجل الرجوع للشاشات الفرعية
+  const [unlocked, setUnlocked] = useState(false);
+  const away = React.useRef(0);
   const push = (name, params = {}) => setStack((s) => [...s, { name, ...params }]);
   const pop = () => setStack((s) => s.slice(0, -1));
 
   useEffect(() => { if (!user) setStack([]); }, [user]); // عند تبديل الطالب
+
+  // القفل يعود بعد غياب التطبيق أكثر من دقيقتين.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') away.current = Date.now();
+      else if (away.current && Date.now() - away.current > 120000) { setUnlocked(false); away.current = 0; }
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -27,6 +39,7 @@ function Root() {
   let screen;
   if (!hydrated) screen = <View style={{ flex: 1, backgroundColor: theme.bg }} />;
   else if (!user) screen = <Login />;
+  else if (settings.appPin && !unlocked) screen = <Lock onUnlock={() => setUnlocked(true)} />;
   else {
     const top = stack[stack.length - 1];
     if (top && top.name === 'grade') {
@@ -39,7 +52,7 @@ function Root() {
   }
   return (
     <>
-      <StatusBar style={settings.darkMode ? 'light' : 'dark'} />
+      <StatusBar style={settings.darkMode || (settings.highContrast && settings.darkMode) ? 'light' : 'dark'} />
       {screen}
     </>
   );
