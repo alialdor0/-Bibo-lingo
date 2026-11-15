@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, Share, View, useWindowDimensions } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { equippedValue } from '../data/store';
@@ -8,11 +8,13 @@ import { Strokes } from '../components/DrawPad';
 import { Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
 import Draw from './Draw';
 import Ideas from './Ideas';
+import CardsReview from './CardsReview';
+import { dueCards } from '../utils/srs';
 
 const FILTERS = [['all', 'الكل'], ['l0', 'جديدة'], ['l1', 'قيد التعلم'], ['l2', 'متقنة'], ['fav', 'المفضلة'], ['pin', 'المثبتة'], ['need', 'أحتاج أن أفهم'], ['card', 'بطاقات'], ['draw', 'رسوم'], ['task', 'مهام مراجعة']];
 const NEW_KINDS = [['note', 'ملاحظة'], ['card', 'بطاقة سؤال وجواب'], ['need', 'أحتاج أن أفهم']];
 
-export default function Notebook({ onOpenChapter }) {
+export default function Notebook({ onOpenChapter, intent, onIntentDone }) {
   const { theme, user, gradeId, progress, updateProgress, inv } = useApp();
   const notes = (progress[gradeId] && progress[gradeId].notes) || [];
   const idx = qIndex(gradeId);
@@ -24,11 +26,13 @@ export default function Notebook({ onOpenChapter }) {
   const [search, setSearch] = useState('');
   const [form, setForm] = useState(null); // { id?, kind, title, body, subject, link }
   const [quiz, setQuiz] = useState(null); // { queue, i, shown }
+  useEffect(() => { if (intent === 'review') { setView('review'); if (onIntentDone) onIntentDone(); } }, [intent]);
   const save = (next) => updateProgress(gradeId, { notes: next });
   const patch = (id, p) => save(notes.map((n) => (n.id === id ? { ...n, ...p } : n)));
   const cover = equippedValue(inv, 'cover', theme.primary);
   const ink = equippedValue(inv, 'pen', theme.text);
 
+  if (view === 'review') return <CardsReview onBack={() => setView('list')} />;
   if (view === 'ideas') return <Ideas onBack={() => setView('list')} />;
   if (view === 'draw') return <Draw existing={editDraw} onBack={() => { setView('list'); setEditDraw(null); }} />;
 
@@ -92,6 +96,7 @@ export default function Notebook({ onOpenChapter }) {
     } catch (e) { Alert.alert('تعذر إنشاء الملف', 'حاول مرة أخرى.'); }
   };
   const lessonChoices = idx.chapters.filter((c) => !form || !form.subject || c.subject === form.subject);
+  const dueNow = dueCards(notes).length;
   const thumbW = Math.round(width - 72);
 
   return (
@@ -137,6 +142,7 @@ export default function Notebook({ onOpenChapter }) {
       ) : (
         <>
           <Btn title="إضافة ملاحظة أو بطاقة" onPress={() => openForm(null)} />
+          <Btn title={dueNow ? `راجع بطاقات اليوم (${dueNow})` : 'لا بطاقات مستحقة اليوم'} disabled={!dueNow} onPress={() => setView('review')} />
           <Btn title="اختبر نفسي" kind="outline" disabled={!notes.some((n) => n.level < 2 && n.kind !== 'draw')}
             onPress={() => setQuiz({ queue: notes.filter((n) => n.level < 2 && n.kind !== 'draw').slice(0, 5).map((n) => n.id), i: 0, shown: false })} />
           <Btn title="إضافة رسم أو كتابة بخط اليد" kind="outline" onPress={() => { setEditDraw(null); setView('draw'); }} />

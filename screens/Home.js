@@ -7,7 +7,7 @@ import { dueLabel, daysUntil } from '../utils/dates';
 import { syncReminders } from '../utils/reminders';
 import { DEFAULT_GOAL, dayOf, goalOf, goalPercent, minutesOf, todayKey } from '../utils/activity';
 import { computeTask } from '../utils/tasks';
-import { examFromIds } from '../utils/build';
+import { examFromIds, withoutWriting } from '../utils/build';
 import { identityOf, overview } from '../utils/stats';
 import { BADGES } from '../utils/badges';
 import { openErrorIds } from '../utils/errors';
@@ -29,6 +29,9 @@ import Knowledge from './Knowledge';
 import Adaptive from './Adaptive';
 import Party from './Party';
 import Subject from './Subject';
+import ModePick from './ModePick';
+import Oral from './Oral';
+import { GATED } from '../utils/exam';
 
 const TABS = [
   { id: 'home', label: 'الرئيسية' },
@@ -53,6 +56,9 @@ export default function Home({ onChangeGrade }) {
   const [summary, setSummary] = useState(null); // { bookId, chapterId }
   const [libTarget, setLibTarget] = useState(null);
   const [subjectName, setSubjectName] = useState(null);
+  const [pending, setPending] = useState(null); // اختبار بانتظار اختيار طريقته
+  const [oralExam, setOralExam] = useState(null);
+  const [nbIntent, setNbIntent] = useState(null);
   const [remStatus, setRemStatus] = useState(null);
   const [editGoal, setEditGoal] = useState(false);
   const [newBadges, setNewBadges] = useState([]);
@@ -98,7 +104,20 @@ export default function Home({ onChangeGrade }) {
   const openErrors = openErrorIds(gp.errors).length;
 
   const go = (id) => { setSub(null); setSummary(null); setTab(id); };
-  const start = (ex) => { setSummary(null); setRun(ex); };
+  const launch = (ex, mode) => {
+    if (mode === 'oral') { setOralExam(ex); return; }
+    if (mode === 'nowrite') { const nx = withoutWriting(ex, GATED); setRun(nx.questions.length ? nx : ex); return; }
+    setRun(ex);
+  };
+  // إن كان في الاختبار أسئلة كتابية: يسأل التطبيق عن الطريقة (إلا إذا اختار الطالب «لا تسألني»).
+  const start = (ex) => {
+    setSummary(null);
+    const gated = ex.questions.some((q) => GATED.includes(q.type));
+    const pref = settings.modePref || 'ask';
+    if (!gated || ex.rescueStep || ex.kind === 'oral') return setRun(ex);
+    if (pref === 'all' || pref === 'nowrite') return launch(ex, pref);
+    setPending(ex);
+  };
   const openChapter = (bookId, chapterId) => { setRun(null); setSummary({ bookId, chapterId }); };
   const openItem = (it) => {
     if (it.kind === 'summary') openChapter(it.bookId, it.chapterId);
@@ -109,6 +128,7 @@ export default function Home({ onChangeGrade }) {
     else if (a.type === 'rescue') setSub('rescue');
     else if (a.type === 'review') start(examFromIds(gradeId, a.ids, 'مراجعة أخطائي'));
     else if (a.type === 'notes') go('notebook');
+    else if (a.type === 'cards') { setNbIntent('review'); go('notebook'); }
     else if (a.type === 'continue') openItem(a.item);
     else if (a.type === 'chapter') openChapter(a.bookId, a.chapterId);
     else if (a.type === 'quiz') start(examFromIds(gradeId, a.ids, 'مجموعة أسئلة قصيرة'));
@@ -118,7 +138,9 @@ export default function Home({ onChangeGrade }) {
   const setGoal = (p) => updateProgress(gradeId, { goal: { ...goal, ...p } });
 
   let body;
-  if (run) body = <ExamRun key={run.id} exam={run} onExit={() => setRun(null)} onOpenChapter={openChapter} onOpenRescue={() => { setRun(null); setTab('home'); setSub('rescue'); }} />;
+  if (pending) body = <ModePick exam={pending} onBack={() => setPending(null)} onChoose={(m) => { const ex = pending; setPending(null); launch(ex, m); }} />;
+  else if (oralExam) body = <Oral exam={oralExam} onBack={() => setOralExam(null)} />;
+  else if (run) body = <ExamRun key={run.id} exam={run} onExit={() => setRun(null)} onOpenChapter={openChapter} onOpenRescue={() => { setRun(null); setTab('home'); setSub('rescue'); }} />;
   else if (summary) body = <SummaryView key={`${summary.bookId}:${summary.chapterId}`} bookId={summary.bookId} chapterId={summary.chapterId} onBack={() => setSummary(null)} onStart={start} />;
   else if (tab === 'home' && sub === 'homework') body = <Homework onBack={back} remStatus={remStatus} />;
   else if (tab === 'home' && sub === 'schedule') body = <Schedule onBack={back} onGoHomework={() => setSub('homework')} />;
@@ -132,7 +154,7 @@ export default function Home({ onChangeGrade }) {
   else if (tab === 'home' && sub === 'subject' && subjectName) body = <Subject name={subjectName} onBack={back} onOpenChapter={openChapter} onStart={start} />;
   else if (tab === 'exams') body = <Exams onStart={start} />;
   else if (tab === 'library') body = <Library onStart={start} target={libTarget} onTargetDone={() => setLibTarget(null)} />;
-  else if (tab === 'notebook') body = <Notebook onOpenChapter={openChapter} />;
+  else if (tab === 'notebook') body = <Notebook onOpenChapter={openChapter} intent={nbIntent} onIntentDone={() => setNbIntent(null)} />;
   else if (tab === 'profile') body = <Profile onChangeGrade={onChangeGrade} />;
   else {
     body = (
@@ -245,7 +267,7 @@ export default function Home({ onChangeGrade }) {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
       <View style={{ flex: 1 }}>{body}</View>
-      {run ? null : (
+      {run || oralExam ? null : (
         <Row style={{ borderTopWidth: 1, borderTopColor: theme.border, backgroundColor: theme.card }}>
           {TABS.map((t) => (
             <Pressable

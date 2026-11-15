@@ -110,6 +110,14 @@ export default function Settings({ onChangeGrade }) {
       </Card>
 
       <Card>
+        <Txt weight="700" size={18} style={{ marginBottom: 6 }}>طريقة الاختبارات الكتابية</Txt>
+        <Txt color={theme.sub}>عند وجود أسئلة تحتاج كتابة في اختبار، كيف يبدأ التطبيق؟</Txt>
+        <Row style={{ flexWrap: 'wrap', marginTop: 6 }}>
+          {[['ask', 'اسألني كل مرة'], ['all', 'كل الأسئلة دائماً'], ['nowrite', 'بدون كتابة دائماً']].map(([k, l]) => <Chip key={k} label={l} active={(settings.modePref || 'ask') === k} onPress={() => updateSettings({ modePref: k })} />)}
+        </Row>
+      </Card>
+
+      <Card>
         <Txt weight="700" size={18} style={{ marginBottom: 6 }}>الصوت</Txt>
         <Toggle label="المؤثرات الصوتية" hint="عند نتيجة الاختبار" value={settings.sfx} onChange={(v) => updateSettings({ sfx: v })} />
         <Btn title="جرّب الصوت" kind="outline" onPress={doTestSound} />

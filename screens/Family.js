@@ -7,6 +7,7 @@ import { dayLevel, dayOf, fmtDuration, goalOf, sumDays, todayKey } from '../util
 import { daysUntil, dueLabel } from '../utils/dates';
 import { identityOf, overview } from '../utils/stats';
 import { Back, Btn, Card, Field, H, Txt } from '../components/UI';
+import Oral from './Oral';
 
 const hashPin = (pin) => toB64(sha256(utf8(`e-school-pin:${pin}`)));
 
@@ -14,6 +15,7 @@ export default function Family({ onBack }) {
   const { theme, user, gradeId, progress, settings, updateSettings } = useApp();
   const [pin, setPin] = useState(''); const [pin2, setPin2] = useState('');
   const [open, setOpen] = useState(false);
+  const [oral, setOral] = useState(false);
   const has = !!settings.parentPin;
   const valid = /^\d{4}$/.test(pin);
 
@@ -41,6 +43,7 @@ export default function Family({ onBack }) {
     );
   }
 
+  if (oral) return <Oral onBack={() => setOral(false)} />;
   const gp = progress[gradeId] || {}; const o = overview(gradeId, gp); const id = identityOf(o);
   const goal = goalOf(gp); const wk = sumDays(gp.activity, 7);
   let activeDays = 0; for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() - i); const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; if (dayLevel(dayOf(gp, k), goal) > 0) activeDays += 1; }
@@ -54,6 +57,11 @@ export default function Family({ onBack }) {
       <Back onPress={onBack} label="رجوع إلى ملفي" />
       <Txt size={26} weight="800" accessibilityRole="header">متابعة الطالب</Txt>
       <Card><Txt size={20} weight="800">{user.name}</Txt><Txt color={theme.sub}>{`${user.school}، الشعبة ${user.section}`}</Txt><Txt color={theme.primary} weight="700" style={{ marginTop: 4 }}>{id.name}</Txt></Card>
+      <Card style={{ borderColor: theme.primary, borderWidth: 2 }}>
+        <Txt weight="800" size={18}>اختبار شفهي للطالب</Txt>
+        <Txt color={theme.sub}>أنت تسأل والإجابة النموذجية أمامك، والطالب يجيب بصوته دون كتابة. تُحفظ النتيجة في سجله.</Txt>
+        <Btn title="ابدأ اختباراً شفهياً" onPress={() => setOral(true)} />
+      </Card>
       <H>نشاط آخر 7 أيام</H>
       <Card>
         <Txt>{`أيام النشاط: ${activeDays} من 7`}</Txt>

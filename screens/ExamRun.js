@@ -12,18 +12,18 @@ import Explain from '../components/Explain';
 import { Btn, Card, Chip, Row, Txt } from '../components/UI';
 import ExamResult from './ExamResult';
 
-export default function ExamRun({ exam, onExit, onOpenChapter, onOpenRescue }) {
+export default function ExamRun({ exam, onExit, onOpenChapter, onOpenRescue, initialAnswers, finishAtOnce, elapsedSecs }) {
   const { theme, gradeId, progress, patchGrade, settings, updateSettings } = useApp();
   const [flags, setFlags] = useState({});
   const [navOpen, setNavOpen] = useState(false);
   const [idx, setIdx] = useState(0);
-  const [answers, setAnswers] = useState({});
+  const [answers, setAnswers] = useState(initialAnswers || {});
   const [result, setResult] = useState(null);
   const [checked, setChecked] = useState({});
   const saved = useRef(false);
   const timed = !!exam.minutes;
   const endAt = useRef(Date.now() + (exam.minutes || 0) * 60000);
-  const startedAt = useRef(Date.now());
+  const startedAt = useRef(Date.now() - (elapsedSecs || 0) * 1000);
   const [left, setLeft] = useState(timed ? exam.minutes * 60 : null);
   const latest = useRef({});
   const qs = exam.questions;
@@ -92,6 +92,8 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenRescue }) {
     try { AccessibilityInfo.announceForAccessibility(`انتهى الاختبار. نتيجتك ${r.percent} من 100`); } catch (e) {}
   };
   latest.current = { finish, result };
+  // الاختبار الشفهي: الإجابات جاهزة، فتُحسب النتيجة فور الفتح.
+  useEffect(() => { if (finishAtOnce) finish(); }, []);
   // المؤقت: يعتمد على الساعة فلا يتوقف عند إخفاء التطبيق، ويسلّم الإجابات تلقائياً عند انتهاء الوقت.
   useEffect(() => {
     if (!timed || result) return undefined;
