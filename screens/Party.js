@@ -9,7 +9,7 @@ import Question from '../components/Questions';
 import { Back, Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
 
 const AUTO = ['mcq', 'def', 'tf', 'fill', 'order', 'match'];
-const COUNTS = [5, 8, 10];
+const COUNTS = [5, 8, 10, 15, 20];
 const shuffle = (a) => { const x = [...a]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
 
 export default function Party({ onBack }) {

@@ -119,7 +119,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenRescue, ini
 
   if (result) {
     return <ExamResult exam={exam} result={result} answers={answers} onExit={onExit} onOpenChapter={onOpenChapter} onOpenRescue={onOpenRescue}
-      onRetry={() => { saved.current = false; endAt.current = Date.now() + (exam.minutes || 0) * 60000; startedAt.current = Date.now(); setLeft(timed ? exam.minutes * 60 : null); setAnswers({}); setChecked({}); setIdx(0); setResult(null); }} />;
+      onRetry={exam.kind === 'oral' ? null : () => { saved.current = false; endAt.current = Date.now() + (exam.minutes || 0) * 60000; startedAt.current = Date.now(); setLeft(timed ? exam.minutes * 60 : null); setAnswers({}); setChecked({}); setIdx(0); setResult(null); }} />;
   }
   const last = idx === qs.length - 1;
   const answeredN = qs.filter((x) => (GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]))).length;

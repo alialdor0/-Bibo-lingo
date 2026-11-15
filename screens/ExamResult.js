@@ -14,7 +14,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
   const full = result.details.length - wrong.length;
   const report = chapterReport(result.details);
   const weak = report.filter((c) => c.percent < WEAK_BELOW);
-  const canRescue = isLow(result.percent) && exam && exam.kind !== 'rescue' && !exam.rescueStep && wrong.length > 0;
+  const canRescue = isLow(result.percent) && exam && exam.kind !== 'rescue' && exam.kind !== 'oral' && !exam.rescueStep && wrong.length > 0;
   const rescueDone = exam && exam.rescueStep === 3;
 
   // يبني مسار إنقاذ الدرجة من الأبواب التي كثرت فيها الأخطاء.
@@ -72,7 +72,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
           <Explain q={q} answer={answers[q.id]} onOpenChapter={onOpenChapter} />
         </Card>
       ))}
-      <Btn title={exam && exam.minutes ? 'إعادة الامتحان' : 'إعادة الاختبار'} onPress={onRetry} />
+      {onRetry ? <Btn title={exam && exam.minutes ? 'إعادة الامتحان' : 'إعادة الاختبار'} onPress={onRetry} /> : null}
       <Btn title="العودة" kind="outline" onPress={onExit} />
     </ScrollView>
   );

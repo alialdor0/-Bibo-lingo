@@ -30,7 +30,6 @@ import Adaptive from './Adaptive';
 import Party from './Party';
 import Subject from './Subject';
 import ModePick from './ModePick';
-import Oral from './Oral';
 import { GATED } from '../utils/exam';
 
 const TABS = [
@@ -57,7 +56,6 @@ export default function Home({ onChangeGrade }) {
   const [libTarget, setLibTarget] = useState(null);
   const [subjectName, setSubjectName] = useState(null);
   const [pending, setPending] = useState(null); // اختبار بانتظار اختيار طريقته
-  const [oralExam, setOralExam] = useState(null);
   const [nbIntent, setNbIntent] = useState(null);
   const [remStatus, setRemStatus] = useState(null);
   const [editGoal, setEditGoal] = useState(false);
@@ -105,7 +103,6 @@ export default function Home({ onChangeGrade }) {
 
   const go = (id) => { setSub(null); setSummary(null); setTab(id); };
   const launch = (ex, mode) => {
-    if (mode === 'oral') { setOralExam(ex); return; }
     if (mode === 'nowrite') { const nx = withoutWriting(ex, GATED); setRun(nx.questions.length ? nx : ex); return; }
     setRun(ex);
   };
@@ -114,7 +111,7 @@ export default function Home({ onChangeGrade }) {
     setSummary(null);
     const gated = ex.questions.some((q) => GATED.includes(q.type));
     const pref = settings.modePref || 'ask';
-    if (!gated || ex.rescueStep || ex.kind === 'oral') return setRun(ex);
+    if (!gated || ex.rescueStep) return setRun(ex);
     if (pref === 'all' || pref === 'nowrite') return launch(ex, pref);
     setPending(ex);
   };
@@ -139,7 +136,6 @@ export default function Home({ onChangeGrade }) {
 
   let body;
   if (pending) body = <ModePick exam={pending} onBack={() => setPending(null)} onChoose={(m) => { const ex = pending; setPending(null); launch(ex, m); }} />;
-  else if (oralExam) body = <Oral exam={oralExam} onBack={() => setOralExam(null)} />;
   else if (run) body = <ExamRun key={run.id} exam={run} onExit={() => setRun(null)} onOpenChapter={openChapter} onOpenRescue={() => { setRun(null); setTab('home'); setSub('rescue'); }} />;
   else if (summary) body = <SummaryView key={`${summary.bookId}:${summary.chapterId}`} bookId={summary.bookId} chapterId={summary.chapterId} onBack={() => setSummary(null)} onStart={start} />;
   else if (tab === 'home' && sub === 'homework') body = <Homework onBack={back} remStatus={remStatus} />;
@@ -267,7 +263,7 @@ export default function Home({ onChangeGrade }) {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
       <View style={{ flex: 1 }}>{body}</View>
-      {run || oralExam ? null : (
+      {run ? null : (
         <Row style={{ borderTopWidth: 1, borderTopColor: theme.border, backgroundColor: theme.card }}>
           {TABS.map((t) => (
             <Pressable

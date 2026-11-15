@@ -1,4 +1,4 @@
-// اختيار طريقة الاختبار عند وجود أسئلة كتابية: كل الأسئلة، أو بلا كتابة (اختيارات)، أو شفهي مع ولي الأمر.
+// اختيار طريقة الاختبار عند وجود أسئلة كتابية: كل الأسئلة، أو بلا كتابة (اختيارات). الاختبار الشفهي في المتابعة الأسرية فقط.
 import React, { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { useApp } from '../context/AppContext';
@@ -11,8 +11,7 @@ export default function ModePick({ exam, onChoose, onBack }) {
   const [remember, setRemember] = useState(false);
   const total = exam.questions.length;
   const written = exam.questions.filter((q) => GATED.includes(q.type)).length;
-  const oral = exam.questions.filter((q) => q.type === 'self' || q.type === 'tfx').length;
-  const choose = (mode) => { if (remember && mode !== 'oral') updateSettings({ modePref: mode }); onChoose(mode); };
+  const choose = (mode) => { if (remember) updateSettings({ modePref: mode }); onChoose(mode); };
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }}>
       <Back onPress={onBack} label="رجوع" />
@@ -27,11 +26,6 @@ export default function ModePick({ exam, onChoose, onBack }) {
         <Txt size={18} weight="800">بدون كتابة</Txt>
         <Txt color={theme.sub}>{`${total - written} سؤالاً: اختيار من متعدد، صح وخطأ، ترتيب، وصل، وإكمال كلمة.${isOfficial(exam.kind) ? ' لا تدخل نتيجته في معدلك الرسمي.' : ''}`}</Txt>
         <Btn title="ابدأ بلا كتابة" kind="outline" disabled={total - written === 0} onPress={() => choose('nowrite')} />
-      </Card>
-      <Card>
-        <Txt size={18} weight="800">شفهي مع ولي الأمر أو المعلم</Txt>
-        <Txt color={theme.sub}>{`${oral} سؤالاً كتابياً يُجاب عنها بالصوت: ولي الأمر يسأل والإجابة النموذجية أمامه، ويقيّم إجابة الطالب.`}</Txt>
-        <Btn title="ابدأ الاختبار الشفهي" kind="outline" disabled={oral === 0} onPress={() => choose('oral')} />
       </Card>
       <Row><Chip label={remember ? '✓ تذكّر اختياري ولا تسألني مرة أخرى' : 'تذكّر اختياري ولا تسألني مرة أخرى'} active={remember} onPress={() => setRemember(!remember)} /></Row>
       <Txt size={13} color={theme.sub}>يمكنك تغيير هذا لاحقاً من الإعدادات.</Txt>
