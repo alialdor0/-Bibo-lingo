@@ -1,62 +1,93 @@
-import React, { useState } from 'react';
-import { Alert, ScrollView, Share, Switch } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Alert, ScrollView, Share, Switch, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { SECTIONS, findGrade } from '../data/stages';
-import { parseBackup } from '../utils/backup';
+import { addSnapshot, deleteSnapshot, fmtWhen, listSnapshots, makeBackupText, parseBackup, previewOf, readBackupText } from '../utils/backup';
 import { testSound } from '../utils/feedback';
-import { Btn, Card, Chip, Field, Row, Txt } from '../components/UI';
+import { Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
 
 function Toggle({ label, hint, value, onChange }) {
   const { theme } = useApp();
   return (
-    <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+    <Row style={{ justifyContent: 'space-between', paddingVertical: 8, minHeight: 48 }}>
       <Txt style={{ flex: 1 }}>{label}{hint ? `\n${hint}` : ''}</Txt>
       <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: theme.primary }} />
     </Row>
   );
 }
+const hourLabel = (h) => (h === 12 ? '12 ظهراً' : h > 12 ? `${h - 12} مساءً` : `${h} صباحاً`);
+const HOURS = { hw: [14, 15, 16, 17, 18, 19, 20], focus: [14, 15, 16, 17, 18], goal: [17, 18, 19, 20, 21] };
 
 export default function Settings({ onChangeGrade }) {
   const { user, gradeId, activeId, settings, updateSettings, updateUser, logout, deleteStudent, importStudent, exportStudent, theme } = useApp();
   const [name, setName] = useState(user.name);
   const [school, setSchool] = useState(user.school);
   const [section, setSection] = useState(user.section);
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
   const [restore, setRestore] = useState('');
+  const [restorePw, setRestorePw] = useState('');
+  const [needPw, setNeedPw] = useState(false);
   const [showRestore, setShowRestore] = useState(false);
+  const [copies, setCopies] = useState([]);
   const info = findGrade(gradeId);
   const changed = name.trim() !== user.name || school.trim() !== user.school || section !== user.section;
+  useEffect(() => { listSnapshots().then(setCopies); }, []);
 
   const doTestSound = async () => {
     const err = await testSound();
     Alert.alert('تجربة الصوت', err ? `تعذر تشغيل الصوت: ${err}` : 'تم تشغيل الصوت. إن لم تسمعه فارفع صوت الجهاز.');
   };
-  const doExport = async () => {
-    try { await Share.share({ message: JSON.stringify(exportStudent()), title: 'نسخة احتياطية من بياناتي' }); }
-    catch (e) { Alert.alert('تعذر التصدير', 'حاول مرة أخرى.'); }
+  const markBackup = () => updateSettings({ lastBackup: new Date().toISOString() });
+  const doExport = () => {
+    const p = exportStudent(); if (!p) return;
+    setBusy(true);
+    setTimeout(async () => {
+      try {
+        const text = makeBackupText(p, pw.trim() || null);
+        await Share.share({ message: text, title: 'نسخة احتياطية من بياناتي' });
+        setCopies(await addSnapshot(p)); markBackup();
+      } catch (e) { Alert.alert('تعذر التصدير', 'حاول مرة أخرى.'); }
+      setBusy(false);
+    }, 60);
   };
-  const doRestore = () => {
-    const data = parseBackup(restore);
-    if (!data) return Alert.alert('نسخة غير صالحة', 'تأكد من لصق النص كاملاً كما تم تصديره.');
-    Alert.alert('استعادة النسخة', `ستُستبدل بيانات ${data.user.name} على هذا الجهاز بالنسخة الاحتياطية.`, [
-      { text: 'إلغاء', style: 'cancel' }, { text: 'استعادة', onPress: () => { importStudent(data); setRestore(''); setShowRestore(false); } },
+  const doLocal = async () => { const p = exportStudent(); if (!p) return; setCopies(await addSnapshot(p)); markBackup(); Alert.alert('تم', 'حُفظت نسخة على هذا الجهاز.'); };
+
+  // معاينة ما سيُستعاد قبل التأكيد.
+  const confirmRestore = (data) => {
+    const v = previewOf(data); const g = findGrade(v.gradeId);
+    Alert.alert('معاينة النسخة', `الطالب: ${v.name}\n${g ? g.grade.name : ''}\nالجواهر: ${v.gems}\nالنتائج: ${v.results}، الملاحظات: ${v.notes}، الأخطاء: ${v.errors}\nأيام النشاط: ${v.days}\nتاريخ النسخة: ${fmtWhen(v.at)}\n\nستُستبدل بيانات ${v.name} على هذا الجهاز بهذه النسخة.`, [
+      { text: 'إلغاء', style: 'cancel' }, { text: 'استعادة', onPress: () => { importStudent(data); setRestore(''); setRestorePw(''); setNeedPw(false); setShowRestore(false); } },
     ]);
   };
+  const doRestore = () => {
+    setBusy(true);
+    setTimeout(() => {
+      const r = readBackupText(restore, restorePw.trim() || null);
+      setBusy(false);
+      if (r.status === 'password') { setNeedPw(true); return Alert.alert('نسخة محمية', 'هذه النسخة مشفرة. اكتب كلمة المرور ثم اضغط معاينة.'); }
+      if (r.status === 'wrong') return Alert.alert('كلمة المرور خاطئة', 'تأكد من كلمة المرور وأعد المحاولة.');
+      if (r.status === 'invalid') return Alert.alert('نسخة غير صالحة', 'تأكد من لصق النص كاملاً كما تم تصديره.');
+      confirmRestore(r.data);
+    }, 60);
+  };
+  const restoreCopy = (c) => { const d = parseBackup(c.text); if (d) confirmRestore(d); else Alert.alert('نسخة تالفة', 'تعذرت قراءة هذه النسخة.'); };
   const doDelete = () => Alert.alert('حذف بياناتي', 'سيُحذف كل شيء عن هذا الطالب من الجهاز: الدرجات والجواهر والملاحظات والتظليلات. لا يمكن التراجع.', [
     { text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => deleteStudent(activeId) },
   ]);
+  const Hours = ({ list, value, field }) => <Row style={{ flexWrap: 'wrap' }}>{list.map((h) => <Chip key={h} label={hourLabel(h)} active={value === h} onPress={() => updateSettings({ [field]: h })} />)}</Row>;
+  const notifOn = settings.notifications && !settings.offline;
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
-      <Txt size={26} weight="800" style={{ marginBottom: 16 }}>الإعدادات</Txt>
+      <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 16 }}>الإعدادات</Txt>
 
       <Card>
         <Txt weight="700" size={18} style={{ marginBottom: 10 }}>الملف الشخصي</Txt>
         <Field label="الاسم" value={name} onChangeText={setName} />
         <Field label="المدرسة" value={school} onChangeText={setSchool} />
         <Txt weight="700" style={{ marginBottom: 8 }}>الشعبة</Txt>
-        <Row style={{ flexWrap: 'wrap' }}>
-          {SECTIONS.map((s) => <Chip key={s} label={s} active={section === s} onPress={() => setSection(s)} />)}
-        </Row>
+        <Row style={{ flexWrap: 'wrap' }}>{SECTIONS.map((s) => <Chip key={s} label={s} active={section === s} onPress={() => setSection(s)} />)}</Row>
         <Btn title="حفظ التعديلات" disabled={!changed || !name.trim() || !school.trim()} onPress={() => updateUser({ name: name.trim(), school: school.trim(), section })} />
       </Card>
 
@@ -67,35 +98,67 @@ export default function Settings({ onChangeGrade }) {
       </Card>
 
       <Card>
-        <Txt weight="700" size={18} style={{ marginBottom: 6 }}>العرض</Txt>
+        <Txt weight="700" size={18} style={{ marginBottom: 6 }}>العرض وإمكانية الوصول</Txt>
         <Toggle label="الوضع الليلي" value={settings.darkMode} onChange={(v) => updateSettings({ darkMode: v })} />
+        <Toggle label="وضع التباين العالي" hint="ألوان أوضح وحدود سوداء أو بيضاء، يعمل مع الوضع الليلي" value={settings.highContrast} onChange={(v) => updateSettings({ highContrast: v })} />
         <Txt weight="700" style={{ marginTop: 8, marginBottom: 8 }}>حجم الخط</Txt>
-        <Row>
-          {[['S', 'صغير'], ['M', 'متوسط'], ['L', 'كبير']].map(([k, l]) => (
+        <Row style={{ flexWrap: 'wrap' }}>
+          {[['S', 'صغير'], ['M', 'متوسط'], ['L', 'كبير'], ['XL', 'كبير جداً']].map(([k, l]) => (
             <Chip key={k} label={l} active={settings.fontSize === k} onPress={() => updateSettings({ fontSize: k })} />
           ))}
         </Row>
       </Card>
 
       <Card>
-        <Txt weight="700" size={18} style={{ marginBottom: 6 }}>الصوت والتنبيهات</Txt>
+        <Txt weight="700" size={18} style={{ marginBottom: 6 }}>الصوت</Txt>
         <Toggle label="المؤثرات الصوتية" hint="عند نتيجة الاختبار" value={settings.sfx} onChange={(v) => updateSettings({ sfx: v })} />
         <Btn title="جرّب الصوت" kind="outline" onPress={doTestSound} />
         <Toggle label="الاهتزاز" hint="عند الضغط على الأزرار ونتيجة الاختبار" value={settings.haptics} onChange={(v) => updateSettings({ haptics: v })} />
+      </Card>
+
+      <Card>
+        <Txt weight="700" size={18} style={{ marginBottom: 6 }}>الإشعارات والتذكيرات</Txt>
         <Toggle label="الإشعارات" value={settings.notifications} onChange={(v) => updateSettings({ notifications: v, ...(v ? { offline: false } : {}) })} />
-        <Toggle label="وضع عدم الاتصال" hint="يوقف التذكيرات" value={settings.offline} onChange={(v) => updateSettings({ offline: v, ...(v ? { notifications: false } : {}) })} />
+        <Toggle label="وضع عدم الاتصال" hint="يوقف كل التذكيرات" value={settings.offline} onChange={(v) => updateSettings({ offline: v, ...(v ? { notifications: false } : {}) })} />
+        {notifOn ? (
+          <View>
+            <Toggle label="تذكير بالواجبات" hint="قبل موعد التسليم بيوم" value={settings.notifHomework} onChange={(v) => updateSettings({ notifHomework: v })} />
+            <Toggle label="تذكير بالاختبارات" hint="قبل موعد الاختبار بيوم" value={settings.notifExam} onChange={(v) => updateSettings({ notifExam: v })} />
+            {settings.notifHomework || settings.notifExam ? <View><Txt weight="700" style={{ marginTop: 4 }}>وقت تذكير الواجبات والاختبارات</Txt><Hours list={HOURS.hw} value={settings.notifHour} field="notifHour" /></View> : null}
+            <Toggle label="تذكير يومي بجلسة التركيز" value={settings.notifFocus} onChange={(v) => updateSettings({ notifFocus: v })} />
+            {settings.notifFocus ? <Hours list={HOURS.focus} value={settings.notifFocusHour} field="notifFocusHour" /> : null}
+            <Toggle label="تذكير يومي بالهدف اليومي" value={settings.notifGoal} onChange={(v) => updateSettings({ notifGoal: v })} />
+            {settings.notifGoal ? <Hours list={HOURS.goal} value={settings.notifGoalHour} field="notifGoalHour" /> : null}
+          </View>
+        ) : <Txt color={theme.sub}>فعّل الإشعارات لتختار أنواع التذكيرات وأوقاتها.</Txt>}
       </Card>
 
       <Card>
         <Txt weight="700" size={18} style={{ marginBottom: 6 }}>نسخة احتياطية</Txt>
-        <Txt color={theme.sub}>احفظ نسخة من درجاتك وجواهرك وملاحظاتك وتظليلاتك، لتستعيدها إن حذفت التطبيق أو غيّرت الهاتف.</Txt>
-        <Btn title="تصدير نسخة احتياطية" onPress={doExport} />
+        <Txt color={theme.sub}>احفظ نسخة من درجاتك وجواهرك وملاحظاتك ونشاطك، لتستعيدها إن حذفت التطبيق أو غيّرت الهاتف.</Txt>
+        <Txt weight="700" style={{ marginTop: 8 }}>{`آخر نسخة: ${fmtWhen(settings.lastBackup)}`}</Txt>
+        <Field label="كلمة مرور للنسخة (اختياري)" value={pw} onChangeText={setPw} secureTextEntry placeholder="اتركها فارغة لنسخة غير مشفرة" />
+        <Txt size={13} color={theme.sub}>{pw.trim() ? 'ستُشفَّر النسخة بكلمة المرور. لا يمكن استعادتها دون الكلمة، فاحفظها جيداً.' : 'بلا كلمة مرور تُصدَّر النسخة نصاً مقروءاً.'}</Txt>
+        <Btn title={busy ? 'جارٍ التجهيز...' : 'تصدير نسخة احتياطية'} disabled={busy} onPress={doExport} />
+        <Btn title="حفظ نسخة على هذا الجهاز الآن" kind="outline" onPress={doLocal} />
+        <Toggle label="نسخ تلقائي على الجهاز" hint="مرة كل يوم تقريباً عند فتح التطبيق، وتُحفظ آخر 5 نسخ" value={settings.autoBackup} onChange={(v) => updateSettings({ autoBackup: v })} />
+        {copies.length ? <H size={17}>النسخ المحفوظة على الجهاز</H> : null}
+        {copies.map((c) => (
+          <Card key={c.id} style={{ marginTop: 6 }}>
+            <Txt weight="700">{`${c.auto ? 'تلقائية' : 'يدوية'}: ${fmtWhen(c.at)}`}</Txt>
+            <Row style={{ flexWrap: 'wrap' }}>
+              <Chip label="معاينة واستعادة" onPress={() => restoreCopy(c)} />
+              <Chip label="حذف" onPress={async () => setCopies(await deleteSnapshot(c.id))} />
+            </Row>
+          </Card>
+        ))}
         {showRestore ? (
-          <>
-            <Field label="الصق النسخة الاحتياطية هنا" value={restore} onChangeText={setRestore} multiline />
-            <Btn title="استعادة" disabled={!restore.trim()} onPress={doRestore} />
-            <Btn title="إلغاء" kind="outline" onPress={() => { setShowRestore(false); setRestore(''); }} />
-          </>
+          <View>
+            <Field label="الصق النسخة الاحتياطية هنا" value={restore} onChangeText={(v) => { setRestore(v); setNeedPw(false); }} multiline />
+            {needPw ? <Field label="كلمة مرور النسخة" value={restorePw} onChangeText={setRestorePw} secureTextEntry /> : null}
+            <Btn title={busy ? 'جارٍ القراءة...' : 'معاينة'} disabled={!restore.trim() || busy} onPress={doRestore} />
+            <Btn title="إلغاء" kind="outline" onPress={() => { setShowRestore(false); setRestore(''); setRestorePw(''); setNeedPw(false); }} />
+          </View>
         ) : <Btn title="استعادة من نسخة احتياطية" kind="outline" onPress={() => setShowRestore(true)} />}
       </Card>
 

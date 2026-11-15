@@ -1,26 +1,47 @@
 import React, { useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { Alert, ScrollView, Share, View, useWindowDimensions } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { equippedValue } from '../data/store';
-import { KIND, LEVEL, mergeNotes } from '../utils/notes';
-import { Btn, Card, Chip, Field, Row, Txt } from '../components/UI';
+import { qIndex } from '../utils/qindex';
+import { KIND, LEVEL, ideaCatName, matches, mergeNotes, notesHtml, notesText, sortNotes } from '../utils/notes';
+import { Strokes } from '../components/DrawPad';
+import { Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
+import Draw from './Draw';
+import Ideas from './Ideas';
 
-const FILTERS = [['all', 'الكل'], ['l0', 'جديدة'], ['l1', 'قيد التعلم'], ['l2', 'متقنة'], ['fav', 'المفضلة']];
+const FILTERS = [['all', 'الكل'], ['l0', 'جديدة'], ['l1', 'قيد التعلم'], ['l2', 'متقنة'], ['fav', 'المفضلة'], ['pin', 'المثبتة'], ['need', 'أحتاج أن أفهم'], ['card', 'بطاقات'], ['draw', 'رسوم'], ['task', 'مهام مراجعة']];
+const NEW_KINDS = [['note', 'ملاحظة'], ['card', 'بطاقة سؤال وجواب'], ['need', 'أحتاج أن أفهم']];
 
-export default function Notebook() {
-  const { theme, gradeId, progress, updateProgress, inv } = useApp();
+export default function Notebook({ onOpenChapter }) {
+  const { theme, user, gradeId, progress, updateProgress, inv } = useApp();
   const notes = (progress[gradeId] && progress[gradeId].notes) || [];
+  const idx = qIndex(gradeId);
+  const { width } = useWindowDimensions();
+  const [view, setView] = useState('list'); // list | ideas | draw
+  const [editDraw, setEditDraw] = useState(null);
   const [filter, setFilter] = useState('all');
-  const [adding, setAdding] = useState(false);
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  const [subj, setSubj] = useState('all');
+  const [search, setSearch] = useState('');
+  const [form, setForm] = useState(null); // { id?, kind, title, body, subject, link }
   const [quiz, setQuiz] = useState(null); // { queue, i, shown }
   const save = (next) => updateProgress(gradeId, { notes: next });
   const patch = (id, p) => save(notes.map((n) => (n.id === id ? { ...n, ...p } : n)));
   const cover = equippedValue(inv, 'cover', theme.primary);
   const ink = equippedValue(inv, 'pen', theme.text);
 
-  const shown = notes.filter((n) => filter === 'all' || (filter === 'fav' ? n.fav : filter === `l${n.level}`));
+  if (view === 'ideas') return <Ideas onBack={() => setView('list')} />;
+  if (view === 'draw') return <Draw existing={editDraw} onBack={() => { setView('list'); setEditDraw(null); }} />;
+
+  const subjects = [...new Set(notes.map((n) => n.subject).filter(Boolean))];
+  const test = (n) => {
+    if (filter === 'all') return true;
+    if (filter === 'fav') return n.fav;
+    if (filter === 'pin') return n.pin;
+    if (filter === 'task') return n.task && !n.task.done;
+    if (filter === 'need' || filter === 'card' || filter === 'draw') return n.kind === filter;
+    return filter === `l${n.level}`;
+  };
+  const shown = sortNotes(notes.filter((n) => test(n) && (subj === 'all' || n.subject === subj) && matches(n, search)));
 
   // الاختبار السريع على ما لم يُتقن بعد
   if (quiz) {
@@ -29,7 +50,7 @@ export default function Notebook() {
     const next = (level) => { if (n) patch(n.id, { level }); setQuiz({ ...quiz, i: quiz.i + 1, shown: false }); };
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <Txt size={24} weight="800" style={{ marginBottom: 12 }}>اختبر نفسي</Txt>
+        <Txt size={24} weight="800" accessibilityRole="header" style={{ marginBottom: 12 }}>اختبر نفسي</Txt>
         {done || !n ? (
           <Card><Txt size={18} weight="700">انتهى الاختبار السريع.</Txt></Card>
         ) : (
@@ -51,41 +72,101 @@ export default function Notebook() {
     );
   }
 
+  const openForm = (n, kind) => setForm(n ? { id: n.id, kind: n.kind, title: n.title, body: n.body, subject: n.subject || '', link: n.link || null } : { kind: kind || 'note', title: '', body: '', subject: '', link: null });
+  const setF = (p) => setForm({ ...form, ...p });
+  const submit = () => {
+    const base = { title: form.title.trim(), body: form.body.trim(), subject: form.subject || undefined, link: form.link || undefined };
+    if (form.id) patch(form.id, base);
+    else save(mergeNotes(notes, [{ kind: form.kind, ...base }]));
+    setForm(null);
+  };
+  const doShare = async () => {
+    try { await Share.share({ message: notesText(shown), title: 'مفكرتي' }); } catch (e) { Alert.alert('تعذرت المشاركة', 'حاول مرة أخرى.'); }
+  };
+  const doPdf = async () => {
+    try {
+      const Print = require('expo-print'); const Sharing = require('expo-sharing');
+      const { uri } = await Print.printToFileAsync({ html: notesHtml(shown, user.name) });
+      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'مفكرتي' });
+      else Alert.alert('تعذر المشاركة', 'المشاركة غير متاحة على هذا الجهاز.');
+    } catch (e) { Alert.alert('تعذر إنشاء الملف', 'حاول مرة أخرى.'); }
+  };
+  const lessonChoices = idx.chapters.filter((c) => !form || !form.subject || c.subject === form.subject);
+  const thumbW = Math.round(width - 72);
+
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
       <View style={{ backgroundColor: cover, borderRadius: 14, padding: 18, marginBottom: 14 }}>
-        <Txt size={26} weight="800" color="#FFFFFF">مفكرتي</Txt>
+        <Txt size={26} weight="800" color="#FFFFFF" accessibilityRole="header">مفكرتي</Txt>
         <Txt color="#FFFFFF">{`${notes.length} ملاحظة`}</Txt>
       </View>
+      <Field label="ابحث في ملاحظاتك" value={search} onChangeText={setSearch} placeholder="كلمة من العنوان أو النص" />
       <Row style={{ flexWrap: 'wrap' }}>{FILTERS.map(([id, l]) => <Chip key={id} label={l} active={filter === id} onPress={() => setFilter(id)} />)}</Row>
+      {subjects.length ? (
+        <View>
+          <Txt weight="700" style={{ marginVertical: 4 }}>حسب المادة</Txt>
+          <Row style={{ flexWrap: 'wrap' }}>
+            <Chip label="كل المواد" active={subj === 'all'} onPress={() => setSubj('all')} />
+            {subjects.map((s) => <Chip key={s} label={s} active={subj === s} onPress={() => setSubj(s)} />)}
+          </Row>
+        </View>
+      ) : null}
 
-      {adding ? (
+      {form ? (
         <Card>
-          <Field label="العنوان" value={title} onChangeText={setTitle} />
-          <Field label="الملاحظة" value={body} onChangeText={setBody} multiline />
-          <Btn title="حفظ" disabled={!title.trim() || !body.trim()} onPress={() => {
-            save(mergeNotes(notes, [{ kind: 'note', title: title.trim(), body: body.trim() }]));
-            setTitle(''); setBody(''); setAdding(false);
-          }} />
-          <Btn title="إلغاء" kind="outline" onPress={() => setAdding(false)} />
+          {!form.id ? <Row style={{ flexWrap: 'wrap' }}>{NEW_KINDS.map(([k, l]) => <Chip key={k} label={l} active={form.kind === k} onPress={() => setF({ kind: k })} />)}</Row> : <Txt color={theme.sub}>{KIND[form.kind]}</Txt>}
+          <Field label={form.kind === 'card' ? 'السؤال' : form.kind === 'need' ? 'ما الذي تحتاج أن تفهمه؟' : 'العنوان'} value={form.title} onChangeText={(v) => setF({ title: v })} />
+          <Field label={form.kind === 'card' ? 'الجواب' : 'الملاحظة'} value={form.body} onChangeText={(v) => setF({ body: v })} multiline />
+          <Txt weight="700" style={{ marginBottom: 8 }}>المادة (اختياري)</Txt>
+          <Row style={{ flexWrap: 'wrap' }}>
+            <Chip label="بلا مادة" active={!form.subject} onPress={() => setF({ subject: '', link: null })} />
+            {idx.subjects.map((s) => <Chip key={s} label={s} active={form.subject === s} onPress={() => setF({ subject: s, link: null })} />)}
+          </Row>
+          {form.subject ? (
+            <View>
+              <Txt weight="700" style={{ marginBottom: 8 }}>ربط بدرس (اختياري)</Txt>
+              <Row style={{ flexWrap: 'wrap' }}>
+                <Chip label="بلا ربط" active={!form.link} onPress={() => setF({ link: null })} />
+                {lessonChoices.map((c) => <Chip key={c.key} label={c.ch.title} active={!!form.link && form.link.bookId === c.book.id && form.link.chapterId === c.ch.id} onPress={() => setF({ link: { bookId: c.book.id, chapterId: c.ch.id, label: c.ch.title } })} />)}
+              </Row>
+            </View>
+          ) : null}
+          <Btn title="حفظ" disabled={!form.title.trim() || !form.body.trim()} onPress={submit} />
+          <Btn title="إلغاء" kind="outline" onPress={() => setForm(null)} />
         </Card>
       ) : (
         <>
-          <Btn title="إضافة ملاحظة" onPress={() => setAdding(true)} />
-          <Btn title="اختبر نفسي" kind="outline" disabled={!notes.some((n) => n.level < 2)}
-            onPress={() => setQuiz({ queue: notes.filter((n) => n.level < 2).slice(0, 5).map((n) => n.id), i: 0, shown: false })} />
+          <Btn title="إضافة ملاحظة أو بطاقة" onPress={() => openForm(null)} />
+          <Btn title="اختبر نفسي" kind="outline" disabled={!notes.some((n) => n.level < 2 && n.kind !== 'draw')}
+            onPress={() => setQuiz({ queue: notes.filter((n) => n.level < 2 && n.kind !== 'draw').slice(0, 5).map((n) => n.id), i: 0, shown: false })} />
+          <Btn title="إضافة رسم أو كتابة بخط اليد" kind="outline" onPress={() => { setEditDraw(null); setView('draw'); }} />
+          <Btn title="مختبر الأفكار" kind="outline" onPress={() => setView('ideas')} />
+          <Row>
+            <View style={{ flex: 1, marginHorizontal: 4 }}><Btn title="مشاركة كنص" kind="outline" disabled={!shown.length} onPress={doShare} /></View>
+            <View style={{ flex: 1, marginHorizontal: 4 }}><Btn title="تصدير PDF" kind="outline" disabled={!shown.length} onPress={doPdf} /></View>
+          </Row>
         </>
       )}
 
       <View style={{ height: 12 }} />
-      {shown.length === 0 ? <Card><Txt color={theme.sub}>{notes.length ? 'لا توجد ملاحظات في هذا التصنيف.' : 'مفكرتي فارغة. تُضاف إليها الأسئلة التي تخطئ فيها وتعريفات تختارها من المكتبة، ويمكنك كتابة ملاحظاتك.'}</Txt></Card> : shown.map((n) => (
-        <Card key={n.id}>
-          <Txt color={theme.sub} size={13}>{`${KIND[n.kind] || 'ملاحظة'}${n.subject ? `، ${n.subject}` : ''}`}</Txt>
-          <Txt weight="700" size={18} color={ink} style={{ marginTop: 2 }}>{n.title}</Txt>
-          <Txt style={{ marginTop: 4, marginBottom: 8 }}>{n.body}</Txt>
+      {shown.length === 0 ? <Card><Txt color={theme.sub}>{notes.length ? 'لا توجد ملاحظات بهذه التصفية.' : 'مفكرتي فارغة. تُضاف إليها الأسئلة التي تخطئ فيها وتعريفات تختارها من المكتبة، ويمكنك كتابة ملاحظاتك.'}</Txt></Card> : shown.map((n) => (
+        <Card key={n.id} style={n.pin ? { borderColor: theme.accent, borderWidth: 2 } : null}>
+          <Txt color={theme.sub} size={13}>{`${n.pin ? 'مثبتة، ' : ''}${KIND[n.kind] || 'ملاحظة'}${n.subject ? `، ${n.subject}` : ''}${n.kind === 'idea' ? `، ${ideaCatName(n.cat)}` : ''}`}</Txt>
+          <Txt weight="700" size={18} color={ink} style={{ marginTop: 2 }}>{n.kind === 'card' ? `س: ${n.title}` : n.title}</Txt>
+          {n.kind === 'draw' ? (
+            <View accessible accessibilityLabel={`رسم. ${n.alt || 'لا يوجد وصف'}`} style={{ marginVertical: 8, width: thumbW, height: Math.round(thumbW * 0.75), backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: theme.border, overflow: 'hidden' }}>
+              <Strokes strokes={n.strokes || []} width={thumbW} height={Math.round(thumbW * 0.75)} />
+            </View>
+          ) : <Txt style={{ marginTop: 4, marginBottom: 8 }}>{n.kind === 'card' ? `ج: ${n.body}` : n.body}</Txt>}
+          {n.kind === 'draw' && n.alt ? <Txt color={theme.sub}>{n.alt}</Txt> : null}
+          {n.task && !n.task.done ? <Txt color={theme.primary} weight="700">مهمة مراجعة قائمة</Txt> : null}
           <Row style={{ flexWrap: 'wrap' }}>
-            <Chip label={LEVEL[n.level]} active={n.level === 2} onPress={() => patch(n.id, { level: (n.level + 1) % 3 })} />
+            {n.kind !== 'draw' ? <Chip label={LEVEL[n.level]} active={n.level === 2} onPress={() => patch(n.id, { level: (n.level + 1) % 3 })} /> : null}
             <Chip label={n.fav ? 'مفضلة' : 'تفضيل'} active={n.fav} onPress={() => patch(n.id, { fav: !n.fav })} />
+            <Chip label={n.pin ? 'إلغاء التثبيت' : 'تثبيت'} active={n.pin} onPress={() => patch(n.id, { pin: !n.pin })} />
+            <Chip label={n.task ? (n.task.done ? 'أعد المراجعة' : 'تمت المراجعة') : 'حوّل إلى مهمة مراجعة'} active={!!(n.task && !n.task.done)} onPress={() => patch(n.id, { task: n.task ? (n.task.done ? { done: false } : { done: true }) : { done: false } })} />
+            {n.link && onOpenChapter ? <Chip label={`افتح: ${n.link.label}`} onPress={() => onOpenChapter(n.link.bookId, n.link.chapterId)} /> : null}
+            {n.kind === 'draw' ? <Chip label="تعديل" onPress={() => { setEditDraw(n); setView('draw'); }} /> : (n.kind !== 'wrong' ? <Chip label="تعديل" onPress={() => openForm(n)} /> : null)}
             <Chip label="حذف" onPress={() => Alert.alert('حذف', 'هل تريد حذف هذه الملاحظة؟', [
               { text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => save(notes.filter((x) => x.id !== n.id)) },
             ])} />

@@ -1,23 +1,39 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, BackHandler, Pressable, ScrollView, View } from 'react-native';
+import { BackHandler, Pressable, ScrollView } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { chapterExam, getBooks, isSampleContent, semesterExam } from '../data/books';
-import { mergeNotes } from '../utils/notes';
 import { PDF_BOOKS, getPdfBooks } from '../data/pdfbooks';
 import { findGrade } from '../data/stages';
+import { chapterKey } from '../utils/qindex';
+import { chapterProgress } from '../utils/stats';
 import Reader from './Reader';
-import { Btn, Card, Chip, Row, Txt } from '../components/UI';
+import SummaryView from '../components/SummaryView';
+import { Bar, Btn, Card, Chip, Row, Txt } from '../components/UI';
 
-export default function Library({ onStart }) {
-  const { theme, gradeId, progress, updateProgress } = useApp();
+// target: { kind: 'summary', bookId, chapterId } أو { kind: 'reader', bookId, page } يفتحها الرئيسية من «متابعة» أو من روابط الدروس.
+export default function Library({ onStart, target, onTargetDone }) {
+  const { theme, gradeId, progress } = useApp();
   const books = getBooks(gradeId);
   const [bookId, setBookId] = useState(null);
   const [chapterId, setChapterId] = useState(null);
   const [sem, setSem] = useState(1);
   const [section, setSection] = useState(null); // null | books | summaries
   const [reading, setReading] = useState(null); // كتاب PDF مفتوح
+  const [startPage, setStartPage] = useState(1);
+  const gp = progress[gradeId] || {};
   const book = books.find((b) => b.id === bookId);
-  const ch = book && book.chapters.find((c) => c.id === chapterId);
+
+  useEffect(() => {
+    if (!target) return;
+    if (target.kind === 'summary') {
+      const b = books.find((x) => x.id === target.bookId);
+      setSection('summaries'); setBookId(target.bookId); setChapterId(target.chapterId);
+      const c = b && b.chapters.find((x) => x.id === target.chapterId); if (c) setSem(c.semester);
+    } else if (target.kind === 'reader') {
+      setSection('books'); setStartPage(target.page || 1); setReading(target.bookId);
+    }
+    if (onTargetDone) onTargetDone();
+  }, [target]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -35,13 +51,15 @@ export default function Library({ onStart }) {
   const byGrade = {};
   PDF_BOOKS.forEach((b) => (Array.isArray(b.grades) ? b.grades : []).forEach((g) => { byGrade[g] = (byGrade[g] || 0) + 1; }));
   const summary = Object.keys(byGrade).map((g) => { const i = findGrade(g); return `${i ? i.grade.name : g}: ${byGrade[g]}`; }).join('، ');
-  const hl = (progress[gradeId] && progress[gradeId].highlights) || {};
+  const hl = gp.highlights || {};
+  const cp = chapterProgress(gradeId, gp);
+  const recent = gp.recent || [];
 
   // الشاشة الأولى: الكتب أو الملخصات
   if (!section) {
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <Txt size={26} weight="800" style={{ marginBottom: 12 }}>المكتبة</Txt>
+        <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 12 }}>المكتبة</Txt>
         <Pressable accessibilityRole="button" accessibilityLabel="الكتب" onPress={() => setSection('books')}>
           <Card><Txt size={34}>📖</Txt><Txt size={22} weight="800">الكتب</Txt><Txt color={theme.sub} style={{ marginTop: 4 }}>{`كتب صفك بصفحاتها، مع التظليل والبحث. (${pdfBooks.length})`}</Txt></Card>
         </Pressable>
@@ -55,10 +73,10 @@ export default function Library({ onStart }) {
   // الكتب
   if (section === 'books') {
     const open = pdfBooks.find((b) => b.id === reading);
-    if (open) return <Reader book={open} onClose={() => setReading(null)} />;
+    if (open) return <Reader book={open} startPage={startPage} onClose={() => { setReading(null); setStartPage(1); }} />;
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <Txt size={26} weight="800" style={{ marginBottom: 12 }}>الكتب</Txt>
+        <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 12 }}>الكتب</Txt>
         <Card>
           <Txt weight="700">{`صفك الحالي: ${gradeInfo ? gradeInfo.grade.name : ''}`}</Txt>
           <Txt color={theme.sub} style={{ marginTop: 4 }}>{`الكتب الموجودة في التطبيق حسب الصف: ${summary || 'لا توجد كتب بعد'}`}</Txt>
@@ -67,11 +85,14 @@ export default function Library({ onStart }) {
         {pdfBooks.length === 0 ? <Card><Txt color={theme.sub}>لا توجد كتب لهذا الصف بعد.</Txt></Card> : null}
         {pdfBooks.map((b) => {
           const n = Object.keys(hl[b.id] || {}).length;
+          const last = recent.find((x) => x.key === `b:${b.id}`);
+          const total = Math.max(1, b.count - b.offset);
           return (
-            <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`كتاب ${b.title}`} onPress={() => setReading(b.id)}>
+            <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`كتاب ${b.title}${last ? `، ${last.sub}، أنجزت ${last.pct || 0} بالمئة` : ''}`} onPress={() => { setStartPage(last && last.page ? last.page : 1); setReading(b.id); }}>
               <Card>
                 <Txt size={20} weight="700">{b.title}</Txt>
-                <Txt color={theme.sub} style={{ marginTop: 4 }}>{`${b.subject ? `${b.subject}، ` : ''}${b.count - b.offset} صفحة`}</Txt>
+                <Txt color={theme.sub} style={{ marginTop: 4 }}>{`${b.subject ? `${b.subject}، ` : ''}${total} صفحة`}</Txt>
+                {last ? <View2 pct={last.pct || 0} text={`متابعة من ${last.sub}`} /> : null}
                 {n ? <Txt color={theme.primary} style={{ marginTop: 4 }}>{`تظليلات في ${n} صفحات`}</Txt> : null}
               </Card>
             </Pressable>
@@ -82,53 +103,31 @@ export default function Library({ onStart }) {
     );
   }
 
-  const addDef = (b, c, d) => {
-    const old = (progress[gradeId] && progress[gradeId].notes) || [];
-    const key = `def:${b.id}:${c.id}:${d.term}`;
-    if (old.some((n) => n.key === key)) return Alert.alert('مفكرتي', 'هذا التعريف موجود في مفكرتي.');
-    updateProgress(gradeId, { notes: mergeNotes(old, [{ kind: 'definition', key, title: d.term, body: d.def, subject: b.title }]) });
-    Alert.alert('مفكرتي', 'أُضيف التعريف إلى مفكرتي.');
-  };
-
   // شاشة الملخص
-  if (book && ch) {
-    const s = ch.summary; const exam = chapterExam(gradeId, book, ch);
-    return (
-      <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <Txt size={24} weight="800">{ch.title}</Txt>
-        <Txt color={theme.sub} style={{ marginBottom: 12 }}>{`${book.title}، الصفحات ${ch.pages[0]} إلى ${ch.pages[1]}`}</Txt>
-        <Card><Txt>{s.intro}</Txt></Card>
-        {s.sections.map((x) => <Card key={x.h}><Txt weight="700" size={18}>{x.h}</Txt><Txt style={{ marginTop: 4 }}>{x.body}</Txt></Card>)}
-        {s.definitions && s.definitions.length ? (
-          <Card>
-            <Txt weight="800" size={18} color={theme.primary} style={{ marginBottom: 6 }}>تعريفات مهمة</Txt>
-            {s.definitions.map((d) => (
-              <View key={d.term} style={{ marginBottom: 10 }}>
-                <Txt><Txt weight="700">{`${d.term}: `}</Txt>{d.def}</Txt>
-                <Row style={{ marginTop: 6 }}><Chip label="أضف إلى مفكرتي" onPress={() => addDef(book, ch, d)} /></Row>
-              </View>
-            ))}
-          </Card>
-        ) : null}
-        {exam.questions.length ? <Btn title={`اختبر نفسك (الصفحات ${ch.pages[0]} إلى ${ch.pages[1]})`} onPress={() => onStart(exam)} /> : null}
-        <Btn title="رجوع" kind="outline" onPress={() => setChapterId(null)} />
-      </ScrollView>
-    );
-  }
+  if (book && chapterId) return <SummaryView key={`${book.id}:${chapterId}`} bookId={book.id} chapterId={chapterId} onStart={onStart} onBack={() => setChapterId(null)} />;
 
   // شاشة الكتاب: الفصول والأبواب
   if (book) {
     const chs = book.chapters.filter((c) => c.semester === sem);
     const semEx = semesterExam(gradeId, book, sem);
+    const doneN = book.chapters.filter((c) => cp[chapterKey(book.id, c.id)] && cp[chapterKey(book.id, c.id)].done).length;
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <Txt size={26} weight="800" style={{ marginBottom: 12 }}>{book.title}</Txt>
+        <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 6 }}>{book.title}</Txt>
+        <Card><Txt weight="700">{`أنجزت ${doneN} من ${book.chapters.length} أبواب`}</Txt><Bar percent={book.chapters.length ? (doneN / book.chapters.length) * 100 : 0} label="تقدمك في الكتاب" /></Card>
         <Row>{[1, 2].map((n) => <Chip key={n} label={n === 1 ? 'الفصل الأول' : 'الفصل الثاني'} active={sem === n} onPress={() => setSem(n)} />)}</Row>
-        {chs.length === 0 ? <Card><Txt color={theme.sub}>لا توجد أبواب في هذا الفصل بعد.</Txt></Card> : chs.map((c) => (
-          <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`${c.title}، الصفحات ${c.pages[0]} إلى ${c.pages[1]}`} onPress={() => setChapterId(c.id)}>
-            <Card><Txt size={18} weight="700">{c.title}</Txt><Txt color={theme.sub} style={{ marginTop: 4 }}>{`الصفحات ${c.pages[0]} إلى ${c.pages[1]}`}</Txt></Card>
-          </Pressable>
-        ))}
+        {chs.length === 0 ? <Card><Txt color={theme.sub}>لا توجد أبواب في هذا الفصل بعد.</Txt></Card> : chs.map((c) => {
+          const p = cp[chapterKey(book.id, c.id)] || {};
+          const state = p.mastered ? 'متقن' : p.done ? 'أنجزته' : '';
+          return (
+            <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`${c.title}، الصفحات ${c.pages[0]} إلى ${c.pages[1]}${state ? `، ${state}` : ''}${p.best !== null && p.best !== undefined ? `، أفضل نتيجة ${p.best}` : ''}`} onPress={() => setChapterId(c.id)}>
+              <Card>
+                <Txt size={18} weight="700">{`${p.done ? '✓ ' : ''}${c.title}`}</Txt>
+                <Txt color={theme.sub} style={{ marginTop: 4 }}>{`الصفحات ${c.pages[0]} إلى ${c.pages[1]}${p.best !== null && p.best !== undefined ? `، أفضل نتيجة ${p.best} من 100` : ''}`}</Txt>
+              </Card>
+            </Pressable>
+          );
+        })}
         {semEx.questions.length ? <Btn title={`اختبار ${sem === 1 ? 'الفصل الأول' : 'الفصل الثاني'} الشامل`} onPress={() => onStart(semEx)} /> : null}
         <Btn title="رجوع" kind="outline" onPress={() => setBookId(null)} />
       </ScrollView>
@@ -138,14 +137,21 @@ export default function Library({ onStart }) {
   // قائمة الكتب
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }}>
-      <Txt size={26} weight="800" style={{ marginBottom: 12 }}>الملخصات</Txt>
+      <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 12 }}>الملخصات</Txt>
       {isSampleContent(gradeId) ? <Card><Txt color={theme.sub}>الكتب الحالية نماذج تجريبية لعرض الشكل. نضع ملخصات كتب صفك لاحقاً.</Txt></Card> : null}
-      {books.map((b) => (
-        <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`كتاب ${b.title}`} onPress={() => { setBookId(b.id); setSem(1); }}>
-          <Card><Txt size={20} weight="700">{b.title}</Txt><Txt color={theme.sub} style={{ marginTop: 4 }}>{`${b.chapters.length} أبواب`}</Txt></Card>
-        </Pressable>
-      ))}
+      {books.map((b) => {
+        const d = b.chapters.filter((c) => cp[chapterKey(b.id, c.id)] && cp[chapterKey(b.id, c.id)].done).length;
+        return (
+          <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`كتاب ${b.title}، أنجزت ${d} من ${b.chapters.length} أبواب`} onPress={() => { setBookId(b.id); setSem(b.chapters[0] ? b.chapters[0].semester : 1); }}>
+            <Card><Txt size={20} weight="700">{b.title}</Txt><Txt color={theme.sub} style={{ marginTop: 4 }}>{`${b.chapters.length} أبواب، أنجزت ${d}`}</Txt><Bar percent={b.chapters.length ? (d / b.chapters.length) * 100 : 0} label={`تقدمك في ${b.title}`} height={6} /></Card>
+          </Pressable>
+        );
+      })}
       <Btn title="رجوع" kind="outline" onPress={() => setSection(null)} />
     </ScrollView>
   );
+}
+
+function View2({ pct, text }) {
+  return <><Txt color={useApp().theme.primary} weight="700" style={{ marginTop: 4 }}>{`${text}، أنجزت ${pct}٪`}</Txt><Bar percent={pct} label="التقدم في الكتاب" height={6} /></>;
 }

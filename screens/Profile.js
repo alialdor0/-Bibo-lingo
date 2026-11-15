@@ -4,21 +4,31 @@ import { useApp } from '../context/AppContext';
 import { findGrade } from '../data/stages';
 import { equippedValue } from '../data/store';
 import { bestByExam, buildPeriods, reportHtml, subjectOf, summarize } from '../utils/results';
-import { Btn, Card, Row, Txt } from '../components/UI';
+import { identityOf, overview } from '../utils/stats';
+import { BADGES } from '../utils/badges';
+import { Btn, Card, H, Row, Tile, Txt } from '../components/UI';
+import ProgressDashboard from '../components/ProgressDashboard';
 import { PASS_MARK, fmtTime } from '../utils/exam';
 import Store from './Store';
 import Settings from './Settings';
+import CalendarView from './CalendarView';
+import Badges from './Badges';
+import Certificate from './Certificate';
+import Family from './Family';
 
 export default function Profile({ onChangeGrade }) {
   const { theme, user, gradeId, progress, gems, inv } = useApp();
-  const [sub, setSub] = useState(null); // null | 'store' | 'settings'
+  const [sub, setSub] = useState(null); // null | store | settings | calendar | badges | certificate | family
   const info = findGrade(gradeId);
   const gradeName = info ? info.grade.name : '';
-  const results = (progress[gradeId] && progress[gradeId].results) || [];
+  const gp = progress[gradeId] || {};
+  const results = gp.results || [];
   const periods = buildPeriods(results);
   const sum = summarize(results);
   const ministerial = bestByExam(results.filter((r) => r.kind === 'ministerial'));
   const sticker = equippedValue(inv, 'sticker', '');
+  const o = overview(gradeId, gp); const ident = identityOf(o);
+  const badgeN = BADGES.filter((b) => (gp.badges || {})[b.id]).length;
 
   useEffect(() => {
     const h = BackHandler.addEventListener('hardwareBackPress', () => { if (sub) { setSub(null); return true; } return false; });
@@ -37,10 +47,15 @@ export default function Profile({ onChangeGrade }) {
     }
   };
 
+  const back = () => setSub(null);
+  if (sub === 'calendar') return <CalendarView onBack={back} />;
+  if (sub === 'badges') return <Badges onBack={back} />;
+  if (sub === 'certificate') return <Certificate onBack={back} />;
+  if (sub === 'family') return <Family onBack={back} />;
   if (sub) {
     return (
       <View style={{ flex: 1 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="رجوع إلى ملفي" onPress={() => setSub(null)} style={{ padding: 16, paddingBottom: 0 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="رجوع إلى ملفي" onPress={back} style={{ padding: 16, paddingBottom: 0, minHeight: 44 }}>
           <Txt color={theme.primary} weight="700">رجوع إلى ملفي</Txt>
         </Pressable>
         {sub === 'store' ? <Store /> : <Settings onChangeGrade={onChangeGrade} />}
@@ -50,14 +65,20 @@ export default function Profile({ onChangeGrade }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }}>
-      <Txt size={26} weight="800" style={{ marginBottom: 12 }}>ملفي</Txt>
+      <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 12 }}>ملفي</Txt>
       <Card>
         <Txt size={22} weight="800">{`${sticker} ${user.name}`.trim()}</Txt>
         <Txt color={theme.sub} style={{ marginTop: 4 }}>{user.school}</Txt>
         <Txt color={theme.sub}>{`الشعبة ${user.section}، ${gradeName}`}</Txt>
         <Txt color={theme.primary} weight="700" style={{ marginTop: 8 }}>{`الجواهر: ${gems}`}</Txt>
+        <Txt weight="700" style={{ marginTop: 6 }}>{`هويتي التعليمية: ${ident.name}`}</Txt>
+        <Txt color={theme.sub}>{ident.desc}</Txt>
       </Card>
-      <Btn title="المتجر" onPress={() => setSub('store')} />
+      <Tile icon="🏅" title="الشارات والإنجازات" sub={`${badgeN} من ${BADGES.length} شارة`} onPress={() => setSub('badges')} />
+      <Tile icon="🗓️" title="تقويم الالتزام" sub={`أيام متتالية الآن: ${o.streak}`} onPress={() => setSub('calendar')} />
+      <Tile icon="🎓" title="شهادات الإنجاز" sub="احفظ شهادة عند إتمام باب أو مادة أو فصل" onPress={() => setSub('certificate')} />
+      <Tile icon="👨‍👩‍👧" title="المتابعة الأسرية" sub="ملخص لولي الأمر أو المعلم برقم سري" onPress={() => setSub('family')} />
+      <Btn title="متجر المكافآت" onPress={() => setSub('store')} />
       <Btn title="الإعدادات" kind="outline" onPress={() => setSub('settings')} />
       <View style={{ height: 12 }} />
       <Card>
@@ -67,7 +88,8 @@ export default function Profile({ onChangeGrade }) {
           ))}
         </Row>
       </Card>
-      <Txt size={20} weight="800" style={{ marginVertical: 8 }}>نتائجي</Txt>
+      <ProgressDashboard o={o} />
+      <H>نتائجي</H>
       {periods.length === 0 ? <Card><Txt color={theme.sub}>لا توجد نتائج بعد. أجرِ اختباراً من تبويب الاختبارات أو المكتبة.</Txt></Card> : periods.map((p) => (
         <Card key={p.key}>
           <Row style={{ justifyContent: 'space-between' }}>
@@ -79,7 +101,7 @@ export default function Profile({ onChangeGrade }) {
       ))}
       {ministerial.length ? (
         <View>
-          <Txt size={20} weight="800" style={{ marginVertical: 8 }}>الامتحانات الوزارية</Txt>
+          <H>الامتحانات الوزارية</H>
           {ministerial.map((r) => (
             <Card key={r.examId}>
               <Row style={{ justifyContent: 'space-between' }}>
@@ -92,7 +114,7 @@ export default function Profile({ onChangeGrade }) {
         </View>
       ) : null}
       <Btn title="تصدير كشف الدرجات (PDF)" disabled={results.length === 0} onPress={exportPdf} />
-      <Txt size={13} color={theme.sub} style={{ marginTop: 8 }}>تُحتسب أفضل محاولة لكل اختبار.</Txt>
+      <Txt size={13} color={theme.sub} style={{ marginTop: 8 }}>تُحتسب أفضل محاولة لكل اختبار. الاختبارات المخصصة والمراجعات لا تدخل في المعدل.</Txt>
     </ScrollView>
   );
 }

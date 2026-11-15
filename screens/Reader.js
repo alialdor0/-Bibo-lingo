@@ -5,11 +5,13 @@ import { searchBook, toNumber } from '../utils/bookSearch';
 import { pageSlot } from '../utils/sheet';
 import { loadBookData } from '../utils/bookData';
 import { splitLines } from '../utils/readLines';
+import { pushRecent } from '../utils/recent';
+import { useStudyTimer } from '../utils/study';
 import { Btn, Card, Chip, Field, Row, Txt } from '../components/UI';
 
 const COLORS = { y: ['أصفر', 'rgba(255,214,0,0.42)'], g: ['أخضر', 'rgba(76,175,80,0.42)'], p: ['وردي', 'rgba(244,114,182,0.45)'] };
 
-export default function Reader({ book: bookMeta, onClose }) {
+export default function Reader({ book: bookMeta, onClose, startPage }) {
   // الكتب بلا صور (نص فقط) تُفتح على نص الصفحة مباشرة، والنص الكامل يُحمَّل عند الفتح
   const hasImages = !!(bookMeta.images && bookMeta.images.length);
   const [data, setData] = useState(bookMeta.text ? { text: bookMeta.text, blocks: bookMeta.blocks } : null);
@@ -21,13 +23,15 @@ export default function Reader({ book: bookMeta, onClose }) {
     return () => { alive = false; };
   }, []);
   const book = useMemo(() => ({ ...bookMeta, text: data ? data.text : {}, blocks: data ? data.blocks : {} }), [bookMeta, data]);
-  const { theme, gradeId, progress, updateProgress, scale } = useApp();
+  const { theme, gradeId, progress, updateProgress, scale, patchGrade, logActivity } = useApp();
+  useStudyTimer(bookMeta.subject || bookMeta.title);
   const { width } = useWindowDimensions();
   const W = Math.round(width - 24);
   const H = Math.round(W * (book.size[1] / book.size[0]));
   const cols = (book.sheet && book.sheet.cols) || 1;
   const rows = (book.sheet && book.sheet.rows) || 1;
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(Math.max(1, Math.min(bookMeta.count || 1, startPage || 1)));
+  const viewed = useRef(new Set());
   const [mode, setMode] = useState('view'); // view | mark | erase
   const [color, setColor] = useState('y');
   const [panel, setPanel] = useState(null); // null | search | toc | marks
@@ -91,6 +95,16 @@ export default function Reader({ book: bookMeta, onClose }) {
   const go = (p) => { setPage(Math.max(1, Math.min(book.count, p))); setPanel(null); };
   const printed = (p) => p - book.offset;
   const label = (p) => (printed(p) >= 1 ? `صفحة ${printed(p)}` : `غلاف أو مقدمة (${p})`);
+
+  // حفظ آخر موضع للقراءة، وتسجيل الصفحات التي بقي الطالب عندها بضع ثوانٍ كنشاط تعليمي.
+  useEffect(() => {
+    const total = Math.max(1, book.count - book.offset);
+    const t1 = setTimeout(() => {
+      patchGrade(gradeId, (g) => ({ recent: pushRecent(g.recent, { key: `b:${book.id}`, kind: 'book', bookId: book.id, page, title: book.title, sub: label(page), pct: Math.round((Math.max(0, printed(page)) / total) * 100), done: printed(page) >= total }) }));
+    }, 1000);
+    const t2 = setTimeout(() => { if (!viewed.current.has(page)) { viewed.current.add(page); logActivity(gradeId, { pages: 1 }); } }, 3000);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [page]);
 
   const num = toNumber(query);
   const results = useMemo(() => (num === null && query.trim()
