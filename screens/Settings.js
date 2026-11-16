@@ -6,6 +6,7 @@ import { addSnapshot, deleteSnapshot, fmtWhen, listSnapshots, makeBackupText, pa
 import { testSound } from '../utils/feedback';
 import { DEFAULT_ORDER, fullOrder, labelOf } from '../utils/homeLayout';
 import { pinHash } from '../utils/pin';
+import { RATES, speakTest, ttsAvailable } from '../utils/tts';
 import { Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
 
 function Toggle({ label, hint, value, onChange }) {
@@ -161,6 +162,19 @@ export default function Settings({ onChangeGrade }) {
         <Row style={{ flexWrap: 'wrap', marginTop: 6 }}>
           {[['ask', 'اسألني كل مرة'], ['all', 'كل الأسئلة دائماً'], ['nowrite', 'بدون كتابة دائماً']].map(([k, l]) => <Chip key={k} label={l} active={(settings.modePref || 'ask') === k} onPress={() => updateSettings({ modePref: k })} />)}
         </Row>
+      </Card>
+
+      <Card>
+        <Txt weight="700" size={18} style={{ marginBottom: 6 }}>القراءة الصوتية</Txt>
+        {ttsAvailable() ? (
+          <View>
+            <Txt color={theme.sub}>زر «استمع» يظهر في ملخصات الأبواب وفي نص صفحات الكتب. يُظلَّل المقروء ويتبعه التمرير.</Txt>
+            <Txt weight="700" style={{ marginTop: 8, marginBottom: 6 }}>سرعة القراءة</Txt>
+            <Row style={{ flexWrap: 'wrap' }}>{RATES.map(([l, v]) => <Chip key={l} label={l} active={(settings.ttsRate || 1) === v} onPress={() => updateSettings({ ttsRate: v })} />)}</Row>
+            <Btn title="جرّب القراءة" kind="outline" onPress={() => { if (!speakTest(settings.ttsRate || 1)) Alert.alert('تعذر التشغيل', 'لم تعمل القراءة الصوتية على هذا الجهاز.'); }} />
+            <Txt size={13} color={theme.sub}>إن لم تسمع صوتاً عربياً فثبّت صوتاً من إعدادات الجهاز: إمكانية الوصول، المحتوى المنطوق، الأصوات.</Txt>
+          </View>
+        ) : <Txt color={theme.sub}>القراءة الصوتية غير متاحة في هذا الإصدار من التطبيق.</Txt>}
       </Card>
 
       <Card>

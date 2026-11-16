@@ -7,6 +7,8 @@ import { loadBookData } from '../utils/bookData';
 import { splitLines } from '../utils/readLines';
 import { pushRecent } from '../utils/recent';
 import { useStudyTimer } from '../utils/study';
+import ListenBar from '../components/ListenBar';
+import { splitSentences } from '../utils/tts';
 import { Btn, Card, Chip, Field, Row, Txt } from '../components/UI';
 
 const COLORS = { y: ['أصفر', 'rgba(255,214,0,0.42)'], g: ['أخضر', 'rgba(76,175,80,0.42)'], p: ['وردي', 'rgba(244,114,182,0.45)'] };
@@ -32,6 +34,9 @@ export default function Reader({ book: bookMeta, onClose, startPage }) {
   const rows = (book.sheet && book.sheet.rows) || 1;
   const [page, setPage] = useState(Math.max(1, Math.min(bookMeta.count || 1, startPage || 1)));
   const viewed = useRef(new Set());
+  const [curSent, setCurSent] = useState(-1);
+  const [autoplay, setAutoplay] = useState(0);
+  const textScroll = useRef(null); const blockY = useRef({});
   const [mode, setMode] = useState('view'); // view | mark | erase
   const [color, setColor] = useState('y');
   const [panel, setPanel] = useState(null); // null | search | toc | marks
@@ -50,6 +55,14 @@ export default function Reader({ book: bookMeta, onClose, startPage }) {
   const [lineMode, setLineMode] = useState(true); // كل جملة عنصر مستقل يتنقل بينه قارئ الشاشة
   // كتل الصفحة: عناوين وفقرات (إن لم تتوفر تُقسَّم النص بالأسطر)
   const pageBlocks = (book.blocks && book.blocks[String(page)]) || pageTxt.split('\n').filter((x) => x.trim()).map((x) => ['p', x]);
+  // الاستماع إلى نص الصفحة: كل جملة عنصر، وتُظلَّل الفقرة التي تحتوي الجملة المقروءة.
+  const listenQueue = pageBlocks.flatMap(([bt, txt], k) => (bt === 'n' ? [] : splitSentences(txt).map((text) => ({ text, block: k }))));
+  const curBlock = curSent >= 0 && listenQueue[curSent] ? listenQueue[curSent].block : -1;
+  const onSent = (i) => {
+    setCurSent(i);
+    const it = i >= 0 ? listenQueue[i] : null;
+    if (it && blockY.current[it.block] !== undefined && textScroll.current) textScroll.current.scrollTo({ y: Math.max(0, blockY.current[it.block] - 20), animated: true });
+  };
   // عنوان القسم الحالي من فهرس الكتاب
   const sectionTitle = ((book.toc || []).filter((x) => x.page <= page).pop() || {}).title;
 
@@ -179,7 +192,8 @@ export default function Reader({ book: bookMeta, onClose, startPage }) {
         {!textMode && mode === 'erase' ? <Txt size={13} color={theme.sub}>اضغط على أي تظليل لحذفه.</Txt> : null}
       </View>
       {textMode ? (
-        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 28 }}>
+        <ScrollView ref={textScroll} contentContainerStyle={{ padding: 16, paddingBottom: 28 }}>
+          <ListenBar queue={listenQueue} resetKey={page} onCurrent={onSent} autoplay={autoplay} onFinished={() => { if (page >= book.count) return false; setPage(page + 1); setAutoplay((a) => a + 1); return true; }} canContinue />
           {/* رأس الصفحة: عنوان القسم ورقم الصفحة، كما في كتب المكتبات الرقمية */}
           <Row style={{ justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: theme.border, paddingBottom: 8, marginBottom: 14 }}>
             <Txt size={14} color={theme.sub} style={{ flex: 1 }} numberOfLines={1} accessibilityRole="header">{sectionTitle || book.title}</Txt>
@@ -191,7 +205,7 @@ export default function Reader({ book: bookMeta, onClose, startPage }) {
             <Chip label={lineMode ? 'عرض كفقرات' : 'عرض كأسطر'} onPress={() => setLineMode(!lineMode)} />
           </Row>
           {Array.isArray(book.ocr) && book.ocr.includes(page) ? <Txt size={14} color={theme.sub} accessibilityLanguage="ar" style={{ marginBottom: 10 }}>هذا النص استُخرج آلياً من صورة الصفحة، وقد يحتوي أخطاء.</Txt> : null}
-          {pageBlocks.length ? pageBlocks.map(([t, txt], k) => {
+          {pageBlocks.length ? pageBlocks.map(([t, txt], k) => <View key={`blk${k}`} onLayout={(e) => { blockY.current[k] = e.nativeEvent.layout.y; }} style={curBlock === k ? { backgroundColor: `${theme.accent}55`, borderRadius: 6 } : null}>{(() => {
             const base = 18 + fontStep * 2;
             if (t === 'h') return <Txt key={k} accessibilityRole="header" accessibilityLanguage="ar" weight="800" size={base + 3} style={{ marginTop: 16, marginBottom: 6, lineHeight: Math.round(scale(base + 3) * 1.6) }}>{txt}</Txt>;
             if (t === 'n') return <Txt key={k} accessibilityLanguage="ar" color={theme.sub} size={base - 3} style={{ marginTop: 8, marginBottom: 4 }}>{txt}</Txt>;
@@ -204,7 +218,7 @@ export default function Reader({ book: bookMeta, onClose, startPage }) {
             }
             if (t === 'd') return <Txt key={k} accessibilityLanguage="ar" size={base - 1} style={{ marginBottom: 6, lineHeight: Math.round(scale(base - 1) * 1.7), paddingHorizontal: 10, borderRightWidth: 3, borderRightColor: theme.accent }}>{txt}</Txt>;
             return <Txt key={k} selectable accessibilityLanguage="ar" size={base} style={{ marginBottom: t === 'l' ? 6 : 12, paddingRight: t === 'l' ? 12 : 0, textAlign: 'justify', lineHeight: Math.round(scale(base) * 1.8) }}>{txt}</Txt>;
-          }) : (
+          })()}</View>) : (
             <Card><Txt accessibilityLanguage="ar">{!data ? (dataFailed ? 'تعذر تحميل نص الكتاب. تحقق من الاتصال وأعد المحاولة.' : 'جارٍ تحميل نص الكتاب...') : `لا يتوفر نص لهذه الصفحة، فهي صورة أو رسم.${hasImages ? ' اضغط عرض الصورة لرؤيتها.' : ''}`}</Txt></Card>
           )}
         </ScrollView>
