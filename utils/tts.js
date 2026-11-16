@@ -4,7 +4,9 @@ let Speech = null;
 try { Speech = require('expo-speech'); } catch (e) {}
 
 export const ttsAvailable = () => !!Speech && typeof Speech.speak === 'function';
-export const RATES = [['بطيء', 0.8], ['عادي', 1], ['سريع', 1.25]];
+// السرعة 1 في الجهاز بطيئة للعربية، فالعادي هنا أسرع ليقارب الكلام البشري.
+export const RATES = [['بطيء', 0.9], ['عادي', 1.15], ['سريع', 1.35], ['أسرع', 1.6]];
+export const DEFAULT_RATE = 1.15;
 export const LANG = 'ar-SA';
 
 // يقسّم النص إلى جمل عند علامات النهاية، ويقصّ الجمل الطويلة عند الفاصلة العربية.
@@ -19,6 +21,24 @@ export function splitSentences(text) {
   });
   return out;
 }
+
+// الأصوات العربية على الجهاز، الأفضل جودة أولاً (المحسّنة Enhanced ثم السعودية ar-SA).
+export async function listArabicVoices() {
+  try {
+    if (!Speech || !Speech.getAvailableVoicesAsync) return [];
+    const v = await Speech.getAvailableVoicesAsync();
+    const score = (x) => (String(x.quality) === 'Enhanced' ? 2 : 0) + (String(x.language).toLowerCase() === 'ar-sa' ? 1 : 0);
+    return (Array.isArray(v) ? v : []).filter((x) => String(x.language || '').toLowerCase().startsWith('ar'))
+      .sort((a, b) => score(b) - score(a)).map((x) => ({ id: x.identifier, name: x.name || x.identifier, quality: x.quality, language: x.language }));
+  } catch (e) { return []; }
+}
+let voiceId = null; // المحدد من الإعدادات؛ فارغ = أفضل صوت عربي تلقائياً
+let autoVoice;      // يُحسب مرة واحدة
+export async function applyVoice(id) {
+  voiceId = id || null;
+  if (!voiceId && autoVoice === undefined) { const l = await listArabicVoices(); autoVoice = l.length ? l[0].id : null; }
+}
+const currentVoice = () => voiceId || autoVoice || undefined;
 
 // هل على الجهاز صوت عربي؟ إن تعذر التحقق نفترض نعم.
 export async function hasArabicVoice() {
@@ -40,7 +60,7 @@ export function createPlayer({ rate = 1, onIndex, onEnd } = {}) {
     if (onIndex) onIndex(i);
     try {
       Speech.speak(queue[i].text, {
-        language: LANG, rate: r,
+        language: LANG, rate: r, voice: currentVoice(),
         onDone: () => { if (my === token && running) { i += 1; next(); } },
         onError: () => { if (my === token) { running = false; if (onEnd) onEnd(true); } },
       });
@@ -57,7 +77,20 @@ export function createPlayer({ rate = 1, onIndex, onEnd } = {}) {
   };
 }
 
-export function speakTest(rate = 1) {
+export function speakTest(rate = DEFAULT_RATE) {
   if (!ttsAvailable()) return false;
-  try { Speech.stop(); Speech.speak('مرحباً، هذا اختبار للقراءة الصوتية.', { language: LANG, rate }); return true; } catch (e) { return false; }
+  try { Speech.stop(); Speech.speak('مرحباً، هذا اختبار للقراءة الصوتية.', { language: LANG, rate, voice: currentVoice() }); return true; } catch (e) { return false; }
 }
+
+// قراءة نص واحد عند الضغط عليه (للأسئلة)؛ الضغط مرة ثانية يوقفها.
+let onceToken = 0;
+export function speakOnce(text, rate, onDone) {
+  if (!ttsAvailable()) return false;
+  const my = ++onceToken;
+  try {
+    Speech.stop();
+    Speech.speak(text, { language: LANG, rate: rate || DEFAULT_RATE, voice: currentVoice(), onDone: () => { if (my === onceToken && onDone) onDone(); }, onStopped: () => { if (my === onceToken && onDone) onDone(); }, onError: () => { if (my === onceToken && onDone) onDone(); } });
+    return true;
+  } catch (e) { return false; }
+}
+export function stopSpeaking() { onceToken += 1; try { if (Speech) Speech.stop(); } catch (e) {} }

@@ -2,7 +2,7 @@
 export const HOME_SECTIONS = [
   { key: 'goal', label: 'إنجازي اليوم' }, { key: 'recent', label: 'متابعة من حيث توقفت' }, { key: 'plan', label: 'خطة اليوم' },
   { key: 'subjects', label: 'موادي الدراسية' }, { key: 'tip', label: 'نصيحة اليوم' }, { key: 'oldnote', label: 'ملاحظة للمراجعة' },
-  { key: 'classes', label: 'حصص اليوم' }, { key: 'homework', label: 'الواجبات والاختبارات' }, { key: 'tools', label: 'أدوات التعلم' }, { key: 'tabs', label: 'اختصارات الأقسام' },
+  { key: 'classes', label: 'حصص اليوم' }, { key: 'homework', label: 'الواجبات والاختبارات' }, { key: 'tools', label: 'أدوات التعلم' }
 ];
 export const DEFAULT_ORDER = HOME_SECTIONS.map((s) => s.key);
 export const SIMPLE = ['goal', 'subjects']; // الوضع البسيط: المهمة مع قسمين فقط
