@@ -1,15 +1,15 @@
 // شريط الاستماع: يقرأ الطالب النص بصوت الجهاز، مع إيقاف مؤقت وسرعة، ويبلغ الشاشة بالجملة الحالية لتظلّلها وتتبعها.
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, Pressable, View } from 'react-native';
 import { useApp } from '../context/AppContext';
-import { RATES, createPlayer, hasArabicVoice, ttsAvailable } from '../utils/tts';
+import { DEFAULT_RATE, RATES, applyVoice, createPlayer, hasArabicVoice, ttsAvailable } from '../utils/tts';
 import { Card, Chip, Row, Txt } from './UI';
 
 // queue: مصفوفة جمل {text,...}. resetKey: يتغير عند تغيّر المحتوى فيتوقف الصوت. onCurrent(i): فهرس الجملة الحالية أو -1.
 // autoplay: رقم يزيد لطلب بدء القراءة تلقائياً بعد تغيّر المحتوى. onFinished: عند انتهاء الطابور.
 export default function ListenBar({ queue, resetKey, onCurrent, autoplay = 0, onFinished, canContinue = false }) {
   const { theme, settings, updateSettings } = useApp();
-  const rate = settings.ttsRate || 1;
+  const rate = settings.voiceRate || DEFAULT_RATE;
   const [state, setState] = useState('idle'); // idle | playing | paused
   const [voiceOk, setVoiceOk] = useState(true);
   const [reader, setReader] = useState(false);
@@ -21,6 +21,7 @@ export default function ListenBar({ queue, resetKey, onCurrent, autoplay = 0, on
 
   useEffect(() => {
     hasArabicVoice().then(setVoiceOk);
+    applyVoice(settings.voiceId);
     AccessibilityInfo.isScreenReaderEnabled().then(setReader).catch(() => {});
     player.current = createPlayer({
       rate,
@@ -42,19 +43,26 @@ export default function ListenBar({ queue, resetKey, onCurrent, autoplay = 0, on
   const play = () => { if (state === 'paused') player.current.resume(); else player.current.start(qRef.current, 0); setState('playing'); };
   const pause = () => { player.current.pause(); setState('paused'); };
   const stop = () => { pendingAuto.current = false; player.current.stop(); setState('idle'); };
-  const setRate = (v) => { updateSettings({ ttsRate: v }); if (player.current) player.current.setRate(v); };
+  // زر السرعة يدور بين السرعات الأربع.
+  const cycleRate = () => { const i = RATES.findIndex(([, v]) => v === rate); const nx = RATES[(i + 1) % RATES.length]; updateSettings({ voiceRate: nx[1] }); if (player.current) player.current.setRate(nx[1]); };
+  const rateName = (RATES.find(([, v]) => v === rate) || RATES[1])[0];
 
+  const Ctl = ({ label, icon, onPress, flex = 1, primary }) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+      style={{ flex, minHeight: 52, marginHorizontal: 4, borderRadius: 12, borderWidth: 1.5, borderColor: theme.primary, backgroundColor: primary ? theme.primary : theme.card, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
+      <Txt size={18} color={primary ? theme.onPrimary : theme.primary} style={{ textAlign: 'center' }}>{icon}</Txt>
+      <Txt size={13} weight="700" color={primary ? theme.onPrimary : theme.text} style={{ textAlign: 'center' }}>{label}</Txt>
+    </Pressable>
+  );
   return (
     <Card style={{ borderColor: theme.primary, borderWidth: 2 }}>
-      <Txt weight="800" accessibilityRole="header">الاستماع</Txt>
-      <Row style={{ flexWrap: 'wrap', marginTop: 4 }}>
-        {state === 'playing' ? <Chip label="إيقاف مؤقت" active onPress={pause} /> : <Chip label={state === 'paused' ? 'تابع الاستماع' : 'استمع'} active onPress={play} disabled={!queue.length} />}
-        {state !== 'idle' ? <Chip label="إيقاف" onPress={stop} /> : null}
+      <Txt weight="800" accessibilityRole="header" style={{ marginBottom: 6 }}>الاستماع</Txt>
+      <Row style={{ marginHorizontal: -4 }}>
+        {state === 'playing' ? <Ctl label="إيقاف مؤقت" icon="⏸" onPress={pause} flex={2} primary /> : <Ctl label={state === 'paused' ? 'تابع' : 'استمع'} icon="▶" onPress={play} flex={2} primary />}
+        <Ctl label="إيقاف" icon="⏹" onPress={stop} />
+        <Ctl label={`السرعة: ${rateName}`} icon="⏩" onPress={cycleRate} />
       </Row>
-      <Row style={{ flexWrap: 'wrap' }}>
-        {RATES.map(([l, v]) => <Chip key={l} label={`السرعة: ${l}`} active={rate === v} onPress={() => setRate(v)} />)}
-        {canContinue ? <Chip label={cont ? '✓ تابع للصفحة التالية' : 'تابع للصفحة التالية'} active={cont} onPress={() => setCont(!cont)} /> : null}
-      </Row>
+      {canContinue ? <Row style={{ marginTop: 8 }}><Chip label={cont ? '✓ تابع للصفحة التالية تلقائياً' : 'تابع للصفحة التالية تلقائياً'} active={cont} onPress={() => setCont(!cont)} /></Row> : null}
       {!voiceOk ? <Txt size={13} color={theme.danger}>لم نجد صوتاً عربياً على جهازك. ثبّته من إعدادات الجهاز: إمكانية الوصول، المحتوى المنطوق، الأصوات.</Txt> : null}
       {reader ? <Txt size={13} color={theme.sub}>قارئ الشاشة مفعّل. قد يقاطع صوته القراءة، وهي مصممة لمن لا يستعمل قارئ الشاشة.</Txt> : null}
     </Card>

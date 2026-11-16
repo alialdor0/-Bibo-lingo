@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { AccessibilityInfo, Animated, Pressable, Text, TextInput, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { tap } from '../utils/feedback';
 
@@ -63,10 +63,18 @@ export const H = ({ children, size = 20, style }) => <Txt size={size} weight="80
 export function Bar({ percent, label, color, height = 10 }) {
   const { theme } = useApp();
   const p = Math.max(0, Math.min(100, Math.round(percent || 0)));
+  const anim = useRef(new Animated.Value(p)).current;
+  const reduce = useRef(false);
+  useEffect(() => { AccessibilityInfo.isReduceMotionEnabled().then((v) => { reduce.current = !!v; }).catch(() => {}); }, []);
+  // امتلاء تدريجي ناعم، ويتوقف إن فعّل الطالب «تقليل الحركة» في جهازه.
+  useEffect(() => {
+    if (reduce.current) anim.setValue(p);
+    else Animated.timing(anim, { toValue: p, duration: 600, useNativeDriver: false }).start();
+  }, [p]);
   return (
     <View accessible accessibilityRole="progressbar" accessibilityLabel={`${label ? `${label}: ` : ''}${p} بالمئة`} accessibilityValue={{ min: 0, max: 100, now: p }}
       style={{ height, borderRadius: height / 2, backgroundColor: theme.border, overflow: 'hidden', marginVertical: 6 }}>
-      <View style={{ height, width: `${p}%`, backgroundColor: color || theme.primary, borderRadius: height / 2 }} />
+      <Animated.View style={{ height, width: anim.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }), backgroundColor: color || theme.primary, borderRadius: height / 2 }} />
     </View>
   );
 }
@@ -96,5 +104,46 @@ export function Back({ onPress, label = 'رجوع' }) {
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { tap(); if (onPress) onPress(); }} style={{ paddingVertical: 8, minHeight: 44, justifyContent: 'center' }}>
       <Txt color={theme.primary} weight="700">{label}</Txt>
     </Pressable>
+  );
+}
+
+// لون نص مقروء فوق خلفية بلون معين (للأغلفة المشتراة).
+export function readableOn(hex) {
+  const h = String(hex || '').replace('#', '');
+  if (h.length !== 6) return '#FFFFFF';
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? '#111111' : '#FFFFFF';
+}
+
+// قسم قابل للطي: العنوان زر يعلن حالته (مفتوح أو مطوي) لقارئ الشاشة.
+export function Collapsible({ title, sub, icon, open, onToggle, children }) {
+  const { theme } = useApp();
+  return (
+    <View>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: !!open }} accessibilityLabel={`${title}، ${open ? 'مفتوح' : 'مطوي'}${sub ? `. ${sub}` : ''}`} accessibilityHint="اضغط للفتح أو الطي" onPress={() => { tap(); if (onToggle) onToggle(); }}>
+        <Card>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <View style={{ flex: 1 }}>
+              <Txt size={19} weight="800">{`${icon ? `${icon} ` : ''}${title}`}</Txt>
+              {sub ? <Txt color={theme.sub}>{sub}</Txt> : null}
+            </View>
+            <Txt size={20} color={theme.primary}>{open ? '▲' : '▼'}</Txt>
+          </Row>
+        </Card>
+      </Pressable>
+      {open ? children : null}
+    </View>
+  );
+}
+
+// حالة فراغ ودودة: رمز وجملة بدل بطاقة رمادية.
+export function Empty({ icon = '🌱', text, sub }) {
+  const { theme } = useApp();
+  return (
+    <Card style={{ alignItems: 'center', paddingVertical: 22 }}>
+      <Txt size={36} style={{ textAlign: 'center' }}>{icon}</Txt>
+      <Txt weight="700" style={{ textAlign: 'center', marginTop: 4 }}>{text}</Txt>
+      {sub ? <Txt color={theme.sub} style={{ textAlign: 'center', marginTop: 2 }}>{sub}</Txt> : null}
+    </Card>
   );
 }

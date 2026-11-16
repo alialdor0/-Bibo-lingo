@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { Btn, Card, Field, Txt } from './UI';
 import { PRACTICE_PASS, isComplete, qTitle, shuffledIndices, typeLabel } from '../utils/exam';
 import { lookupQ } from '../utils/qindex';
 import { mergeNotes } from '../utils/notes';
+import { DEFAULT_RATE, speakOnce, stopSpeaking, ttsAvailable } from '../utils/tts';
 import { checkCopy, checkOwn, copyAccuracy, minWords, wordsOf } from '../utils/arabic';
 
 function Opt({ label, selected, onPress, disabled }) {
@@ -196,13 +197,34 @@ function Pick({ q, answer, onChange }) {
 
 const BODY = { fill: Fill, tf: TF, def: Choice, mcq: Choice, order: Order, match: Match, self: Self, tfx: TFX, pick: Pick };
 
+const LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
+// نص السؤال للقراءة: العنوان ثم الخيارات إن وُجدت (دون الإجابة).
+const spokenText = (q) => {
+  let s = qTitle(q);
+  if ((q.type === 'mcq' || q.type === 'def') && Array.isArray(q.options)) s += `. ${q.options.map((o, i) => `${LETTERS[i]}: ${o}`).join('. ')}`;
+  return s;
+};
+
 export default function Question({ q, answer, onChange }) {
-  const { theme } = useApp();
+  const { theme, settings } = useApp();
   const Body = BODY[q.type];
+  const [speaking, setSpeaking] = useState(false);
+  const canSpeak = ttsAvailable();
+  useEffect(() => () => stopSpeaking(), [q.id]);
+  const toggleSpeak = () => {
+    if (speaking) { stopSpeaking(); setSpeaking(false); return; }
+    if (speakOnce(spokenText(q), settings.voiceRate || DEFAULT_RATE, () => setSpeaking(false))) setSpeaking(true);
+  };
   return (
     <View>
       <Txt size={14} color={theme.sub} style={{ marginBottom: 6 }}>{typeLabel(q)}</Txt>
-      <Txt size={20} weight="700" style={{ marginBottom: 16 }}>{qTitle(q)}</Txt>
+      {canSpeak ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`${qTitle(q)}. اضغط لسماع السؤال`} accessibilityHint="يقرأ السؤال بصوت عالٍ" onPress={toggleSpeak}
+          style={{ marginBottom: 6, padding: 8, borderRadius: 10, backgroundColor: speaking ? `${theme.accent}55` : 'transparent', borderWidth: 1, borderColor: speaking ? theme.accent : 'transparent' }}>
+          <Txt size={20} weight="700">{qTitle(q)}</Txt>
+        </Pressable>
+      ) : <Txt size={20} weight="700" style={{ marginBottom: 16 }}>{qTitle(q)}</Txt>}
+      {canSpeak ? <Txt size={12} color={theme.sub} style={{ marginBottom: 12 }}>🔊 اضغط على السؤال لسماعه</Txt> : null}
       <Body q={q} answer={answer} onChange={onChange} />
     </View>
   );
