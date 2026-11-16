@@ -5,7 +5,7 @@ import { equippedValue } from '../data/store';
 import { qIndex } from '../utils/qindex';
 import { KIND, LEVEL, ideaCatName, matches, mergeNotes, notesHtml, notesText, sortNotes } from '../utils/notes';
 import { Strokes } from '../components/DrawPad';
-import { Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
+import { Btn, Card, Chip, Empty, Field, H, Row, Txt, readableOn } from '../components/UI';
 import Draw from './Draw';
 import Ideas from './Ideas';
 import CardsReview from './CardsReview';
@@ -109,8 +109,8 @@ export default function Notebook({ onOpenChapter, intent, onIntentDone }) {
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
       <View style={{ backgroundColor: cover, borderRadius: 14, padding: 18, marginBottom: 14 }}>
-        <Txt size={26} weight="800" color="#FFFFFF" accessibilityRole="header">مفكرتي</Txt>
-        <Txt color="#FFFFFF">{`${notes.length} ملاحظة${cardTotal ? `، أتقنت ${cardMastered} من ${cardTotal} بطاقة` : ''}`}</Txt>
+        <Txt size={26} weight="800" color={readableOn(cover)} accessibilityRole="header">مفكرتي</Txt>
+        <Txt color={readableOn(cover)}>{`${notes.length} ملاحظة${cardTotal ? `، أتقنت ${cardMastered} من ${cardTotal} بطاقة` : ''}`}</Txt>
       </View>
       {msg ? <Card style={{ borderColor: theme.primary }}><View accessible accessibilityLiveRegion="polite"><Txt weight="700" color={theme.primary}>حُفظت. أنت لا تحفظ فقط، بل تبني فهمك بنفسك.</Txt></View></Card> : null}
       <Field label="ابحث في ملاحظاتك" value={search} onChangeText={setSearch} placeholder="كلمة من العنوان أو النص" />
@@ -171,7 +171,7 @@ export default function Notebook({ onOpenChapter, intent, onIntentDone }) {
       )}
 
       <View style={{ height: 12 }} />
-      {shown.length === 0 ? <Card><Txt color={theme.sub}>{notes.length ? 'لا توجد ملاحظات بهذه التصفية.' : 'مفكرتي فارغة. تُضاف إليها الأسئلة التي تخطئ فيها وتعريفات تختارها من المكتبة، ويمكنك كتابة ملاحظاتك.'}</Txt></Card> : shown.map((n) => (
+      {shown.length === 0 ? (notes.length ? <Empty icon="🔍" text="لا توجد ملاحظات بهذه التصفية" /> : <Empty icon="📓" text="مفكرتي ما زالت فارغة" sub="تُضاف إليها الأسئلة التي تخطئ فيها وتعريفات تختارها من المكتبة، ويمكنك كتابة ملاحظاتك وبطاقاتك." />) : shown.map((n) => (
         <Card key={n.id} style={n.pin ? { borderColor: theme.accent, borderWidth: 2 } : n.subject ? { borderColor: styleOf(n.subject).color, borderWidth: 2 } : null}>
           <Txt color={theme.sub} size={13}>{`${n.pin ? 'مثبتة، ' : ''}${KIND[n.kind] || 'ملاحظة'}${n.subject ? `، ${n.subject}` : ''}${n.kind === 'idea' ? `، ${ideaCatName(n.cat)}` : ''}`}</Txt>
           <Txt weight="700" size={18} color={ink} style={{ marginTop: 2 }}>{n.kind === 'card' ? `س: ${n.title}` : n.title}</Txt>

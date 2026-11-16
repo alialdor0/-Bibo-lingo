@@ -6,7 +6,7 @@ import { addSnapshot, deleteSnapshot, fmtWhen, listSnapshots, makeBackupText, pa
 import { testSound } from '../utils/feedback';
 import { DEFAULT_ORDER, fullOrder, labelOf } from '../utils/homeLayout';
 import { pinHash } from '../utils/pin';
-import { RATES, speakTest, ttsAvailable } from '../utils/tts';
+import { DEFAULT_RATE, RATES, applyVoice, listArabicVoices, speakTest, ttsAvailable } from '../utils/tts';
 import { Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
 
 function Toggle({ label, hint, value, onChange }) {
@@ -39,7 +39,8 @@ export default function Settings({ onChangeGrade }) {
   const toggleHide = (k) => updateSettings({ homeHidden: { ...(settings.homeHidden || {}), [k]: !(settings.homeHidden || {})[k] } });
   const info = findGrade(gradeId);
   const changed = name.trim() !== user.name || school.trim() !== user.school || section !== user.section;
-  useEffect(() => { listSnapshots().then(setCopies); }, []);
+  const [voices, setVoices] = useState([]);
+  useEffect(() => { listSnapshots().then(setCopies); listArabicVoices().then(setVoices); }, []);
 
   const doTestSound = async () => {
     const err = await testSound();
@@ -170,9 +171,15 @@ export default function Settings({ onChangeGrade }) {
           <View>
             <Txt color={theme.sub}>زر «استمع» يظهر في ملخصات الأبواب وفي نص صفحات الكتب. يُظلَّل المقروء ويتبعه التمرير.</Txt>
             <Txt weight="700" style={{ marginTop: 8, marginBottom: 6 }}>سرعة القراءة</Txt>
-            <Row style={{ flexWrap: 'wrap' }}>{RATES.map(([l, v]) => <Chip key={l} label={l} active={(settings.ttsRate || 1) === v} onPress={() => updateSettings({ ttsRate: v })} />)}</Row>
-            <Btn title="جرّب القراءة" kind="outline" onPress={() => { if (!speakTest(settings.ttsRate || 1)) Alert.alert('تعذر التشغيل', 'لم تعمل القراءة الصوتية على هذا الجهاز.'); }} />
-            <Txt size={13} color={theme.sub}>إن لم تسمع صوتاً عربياً فثبّت صوتاً من إعدادات الجهاز: إمكانية الوصول، المحتوى المنطوق، الأصوات.</Txt>
+            <Row style={{ flexWrap: 'wrap' }}>{RATES.map(([l, v]) => <Chip key={l} label={l} active={(settings.voiceRate || DEFAULT_RATE) === v} onPress={() => updateSettings({ voiceRate: v })} />)}</Row>
+            <Txt weight="700" style={{ marginTop: 8, marginBottom: 6 }}>الصوت</Txt>
+            <Row style={{ flexWrap: 'wrap' }}>
+              <Chip label="تلقائي (الأفضل)" active={!settings.voiceId} onPress={() => { updateSettings({ voiceId: '' }); applyVoice(''); }} />
+              {voices.slice(0, 8).map((v) => <Chip key={v.id} label={`${v.name}${String(v.quality) === 'Enhanced' ? ' (محسّن)' : ''}`} active={settings.voiceId === v.id} onPress={() => { updateSettings({ voiceId: v.id }); applyVoice(v.id); }} />)}
+            </Row>
+            {voices.length === 0 ? <Txt size={13} color={theme.sub}>لم يُعثر على أصوات عربية. ثبّت صوتاً من إعدادات الجهاز.</Txt> : null}
+            <Btn title="جرّب القراءة" kind="outline" onPress={() => { if (!speakTest(settings.voiceRate || DEFAULT_RATE)) Alert.alert('تعذر التشغيل', 'لم تعمل القراءة الصوتية على هذا الجهاز.'); }} />
+            <Txt size={13} color={theme.sub}>للحصول على صوت أقرب إلى الإنسان نزّل صوتاً «محسّناً»: إعدادات الجهاز، إمكانية الوصول، المحتوى المنطوق، الأصوات، العربية.</Txt>
           </View>
         ) : <Txt color={theme.sub}>القراءة الصوتية غير متاحة في هذا الإصدار من التطبيق.</Txt>}
       </Card>

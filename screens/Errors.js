@@ -7,7 +7,7 @@ import { correctText, qTitle } from '../utils/exam';
 import { errorStats, setMastered } from '../utils/errors';
 import { examFromIds, similarIds } from '../utils/build';
 import { addDays } from '../utils/dates';
-import { Back, Bar, Btn, Card, Chip, H, Row, Txt } from '../components/UI';
+import { Back, Bar, Btn, Card, Chip, Empty, H, Row, Txt } from '../components/UI';
 
 const RANGES = [['all', 'كل الأوقات'], ['today', 'اليوم'], ['week', 'آخر 7 أيام'], ['month', 'آخر 30 يوماً']];
 const STATUS = [['open', 'لم أتقنها'], ['done', 'أتقنتها'], ['all', 'الكل']];
@@ -78,7 +78,8 @@ export default function Errors({ onBack, onStart, onOpenChapter }) {
       ) : null}
 
       <H>{`${rows.length} سؤالاً`}</H>
-      {all.length && !rows.length ? <Card><Txt color={theme.sub}>لا توجد أسئلة بهذه التصفية.</Txt></Card> : null}
+      {all.length && !rows.length ? <Empty icon="🔍" text="لا توجد أسئلة بهذه التصفية" /> : null}
+      {!all.length ? <Empty icon="🎉" text="لا أخطاء لتراجعها" sub="الأسئلة التي تخطئ فيها في أي اختبار تظهر هنا لتتقنها." /> : null}
       {rows.map(({ id, e, h }) => (
         <Card key={id} style={e.m ? { borderColor: theme.primary } : null}>
           <Txt color={theme.sub} size={13}>{`${h.subject}${h.ch ? `، ${h.ch.title}` : ''}`}</Txt>

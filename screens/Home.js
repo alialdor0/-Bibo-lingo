@@ -16,7 +16,10 @@ import { visibleOrder } from '../utils/homeLayout';
 import { levelOf } from '../utils/level';
 import { tipOfDay } from '../utils/tips';
 import { remainingText, statusOf, styleOf, titleText } from '../data/subjectStyle';
-import { Bar, Btn, Card, Chip, H, Row, Tile, Txt } from '../components/UI';
+import { Bar, Btn, Card, Chip, Collapsible, H, Row, Tile, Txt, readableOn } from '../components/UI';
+import Celebrate from '../components/Celebrate';
+import { equippedValue } from '../data/store';
+import { greetingFor, homeCheer } from '../utils/cheer';
 import SummaryView from '../components/SummaryView';
 import Exams from './Exams';
 import ExamRun from './ExamRun';
@@ -37,11 +40,11 @@ import ModePick from './ModePick';
 import { GATED } from '../utils/exam';
 
 const TABS = [
-  { id: 'home', label: 'الرئيسية' },
-  { id: 'library', label: 'المكتبة' },
-  { id: 'exams', label: 'الاختبارات' },
-  { id: 'notebook', label: 'مفكرتي' },
-  { id: 'profile', label: 'ملفي' },
+  { id: 'home', label: 'الرئيسية', icon: '🏠' },
+  { id: 'library', label: 'المكتبة', icon: '📚' },
+  { id: 'exams', label: 'الاختبارات', icon: '✏️' },
+  { id: 'notebook', label: 'مفكرتي', icon: '📓' },
+  { id: 'profile', label: 'ملفي', icon: '👤' },
 ];
 
 const DESC = {
@@ -52,7 +55,8 @@ const DESC = {
 const MIN_GOALS = [10, 20, 30, 45]; const Q_GOALS = [5, 10, 20];
 
 export default function Home({ onChangeGrade }) {
-  const { theme, user, gradeId, gems, progress, settings, updateProgress, grantBadges } = useApp();
+  const { theme, user, gradeId, gems, progress, settings, updateProgress, grantBadges, inv, updateSettings } = useApp();
+  const [profileIntent, setProfileIntent] = useState(null);
   const [tab, setTab] = useState('home');
   const [sub, setSub] = useState(null); // homework | schedule | errors | focus | custom | rescue | knowledge | adaptive | party
   const [run, setRun] = useState(null); // الاختبار الجاري
@@ -141,6 +145,12 @@ export default function Home({ onChangeGrade }) {
     else go('library');
   };
   const back = () => setSub(null);
+  const toProfile = (what) => { setRun(null); setPending(null); setSummary(null); setSub(null); setProfileIntent(what); setTab('profile'); };
+  const isOpen = (k) => (settings.homeOpen && k in settings.homeOpen ? !!settings.homeOpen[k] : k !== 'tools');
+  const toggleOpen = (k) => updateSettings({ homeOpen: { ...(settings.homeOpen || {}), [k]: !isOpen(k) } });
+  const cover = equippedValue(inv, 'cover', theme.primary);
+  const sticker = equippedValue(inv, 'sticker', '');
+  const onCover = readableOn(cover);
   const setGoal = (p) => updateProgress(gradeId, { goal: { ...goal, ...p } });
 
   let body;
@@ -160,7 +170,7 @@ export default function Home({ onChangeGrade }) {
   else if (tab === 'exams') body = <Exams onStart={start} onOpenSub={(n) => { setTab('home'); setSub(n); }} />;
   else if (tab === 'library') body = <Library onStart={start} target={libTarget} onTargetDone={() => setLibTarget(null)} />;
   else if (tab === 'notebook') body = <Notebook onOpenChapter={openChapter} intent={nbIntent} onIntentDone={() => setNbIntent(null)} />;
-  else if (tab === 'profile') body = <Profile onChangeGrade={onChangeGrade} />;
+  else if (tab === 'profile') body = <Profile onChangeGrade={onChangeGrade} intent={profileIntent} onIntentDone={() => setProfileIntent(null)} />;
   else {
     const SEC = {
       goal: (
@@ -206,8 +216,7 @@ export default function Home({ onChangeGrade }) {
         </Pressable>
       ) : null,
       subjects: (
-        <View key="subjects">
-          <H>موادي الدراسية</H>
+        <Collapsible key="subjects" title="موادي الدراسية" icon="🎒" sub={`${o.subs.filter((x) => statusOf(x) === 'قيد الدراسة').length} قيد الدراسة من ${o.subs.length}`} open={isOpen('subjects')} onToggle={() => toggleOpen('subjects')}>
           {o.subs.map((s) => {
             const st = styleOf(s.name);
             return (
@@ -222,7 +231,7 @@ export default function Home({ onChangeGrade }) {
               </Pressable>
             );
           })}
-        </View>
+        </Collapsible>
       ),
       tip: <Card key="tip"><Txt size={13} color={theme.sub}>نصيحة اليوم</Txt><Txt style={{ marginTop: 2 }}>{tipOfDay()}</Txt></Card>,
       oldnote: oldNote ? (
@@ -260,8 +269,7 @@ export default function Home({ onChangeGrade }) {
         </Pressable>
       ),
       tools: (
-        <View key="tools">
-          <H>أدوات التعلم</H>
+        <Collapsible key="tools" title="أدوات التعلم" icon="🧰" sub="مراجعة الأخطاء، التركيز، اختبارات، خريطة المعرفة" open={isOpen('tools')} onToggle={() => toggleOpen('tools')}>
           <Tile icon="🔁" title="مركز مراجعة الأخطاء" sub={openErrors ? `${openErrors} أسئلة تنتظر مراجعتك` : 'لا أخطاء مفتوحة الآن'} onPress={() => setSub('errors')} />
           <Tile icon="⏱️" title="جلسة التركيز" sub="مؤقت مذاكرة بهدف وملخص" onPress={() => setSub('focus')} />
           <Tile icon="🧩" title="اختبار مخصص" sub="اختر المادة والأبواب والعدد والصعوبة" onPress={() => setSub('custom')} />
@@ -269,34 +277,26 @@ export default function Home({ onChangeGrade }) {
           <Tile icon="🗺️" title="خريطة المعرفة" sub="كيف ترتبط دروسك ببعضها" onPress={() => setSub('knowledge')} />
           <Tile icon="👥" title="الاختبار الجماعي" sub="أكثر من طالب على جهاز واحد" onPress={() => setSub('party')} />
           {gp.rescue ? <Tile icon="🛟" title="مسار تحسين الدرجة" sub={`${gp.rescue.subject}: ${(gp.rescue.steps || []).filter(Boolean).length} من 3 خطوات`} onPress={() => setSub('rescue')} /> : null}
-        </View>
-      ),
-      tabs: (
-        <View key="tabs">
-          {Object.keys(DESC).map((id) => (
-            <Pressable key={id} accessibilityRole="button" accessibilityLabel={TABS.find((t) => t.id === id).label} onPress={() => go(id)}>
-              <Card><Txt size={20} weight="700">{TABS.find((t) => t.id === id).label}</Txt><Txt color={theme.sub} style={{ marginTop: 4 }}>{DESC[id]}</Txt></Card>
-            </Pressable>
-          ))}
-        </View>
+        </Collapsible>
       ),
     };
     body = (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <Txt size={28} weight="800" accessibilityRole="header" style={{ marginTop: 12 }}>أهلاً {user.name}</Txt>
-        <Txt color={theme.sub}>{user.school}</Txt>
-        <Txt color={theme.sub}>{`الشعبة ${user.section}، ${info ? info.grade.name : ''}`}</Txt>
-        <Txt color={theme.primary} weight="700">{`الجواهر: ${gems}`}</Txt>
-        <Txt color={theme.sub} style={{ marginBottom: 12 }}>{`هويتك: ${ident.name}، مستواك: ${lv.name}`}</Txt>
+        <View style={{ backgroundColor: cover, borderRadius: 16, padding: 16, marginTop: 8, marginBottom: 12 }}>
+          <Txt size={26} weight="800" color={onCover} accessibilityRole="header">{`${sticker} ${greetingFor()} ${user.name}`.trim()}</Txt>
+          <Txt color={onCover}>{`${user.school}، الشعبة ${user.section}، ${info ? info.grade.name : ''}`}</Txt>
+          <Txt color={onCover} weight="700">{`${ident.name} • ${lv.name}`}</Txt>
+          <Txt color={onCover} style={{ marginTop: 6 }}>{`🦉 ${homeCheer({ pct, streak: o.streak })}`}</Txt>
+        </View>
 
         {newBadges.length ? (
-          <Card style={{ borderColor: theme.accent, borderWidth: 2 }}>
+          <Celebrate><Card style={{ borderColor: theme.accent, borderWidth: 2 }}>
             <View accessible accessibilityLiveRegion="polite">
               <Txt weight="800" size={18}>{newBadges.length === 1 ? 'نلت شارة جديدة!' : `نلت ${newBadges.length} شارات جديدة!`}</Txt>
               <Txt>{newBadges.map((b) => `${b.icon} ${b.name} (+${b.reward} جواهر)`).join('\n')}</Txt>
             </View>
             <Row><Chip label="حسناً" onPress={() => setNewBadges([])} /><Chip label="افتح الشارات" onPress={() => { setNewBadges([]); go('profile'); }} /></Row>
-          </Card>
+          </Card></Celebrate>
         ) : null}
 
         <Card style={{ borderColor: theme.primary, borderWidth: 2 }}>
@@ -314,6 +314,18 @@ export default function Home({ onChangeGrade }) {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
+      {run || pending ? null : (
+        <Row style={{ justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: theme.card }}>
+          <Txt weight="800" accessibilityLabel={`رصيدك ${gems} جوهرة`}>{`💎 ${gems}`}</Txt>
+          <Row>
+            {[['store', '🛍', 'المتجر'], ['settings', '⚙️', 'الإعدادات']].map(([k, ic, l]) => (
+              <Pressable key={k} accessibilityRole="button" accessibilityLabel={l} onPress={() => toProfile(k)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, marginLeft: 8, borderRadius: 10, borderWidth: 1, borderColor: theme.border }}>
+                <Txt weight="700" size={14}>{`${ic} ${l}`}</Txt>
+              </Pressable>
+            ))}
+          </Row>
+        </Row>
+      )}
       <View style={{ flex: 1 }}>{body}</View>
       {run ? null : (
         <Row style={{ borderTopWidth: 1, borderTopColor: theme.border, backgroundColor: theme.card }}>
@@ -321,7 +333,8 @@ export default function Home({ onChangeGrade }) {
             <Pressable
               key={t.id} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: tab === t.id && !summary }}
               onPress={() => go(t.id)} style={{ flex: 1, minHeight: 48, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', borderTopWidth: 3, borderTopColor: tab === t.id ? theme.accent : 'transparent' }}>
-              <Txt size={13} weight={tab === t.id ? '800' : '500'} color={tab === t.id ? theme.primary : theme.sub} numberOfLines={1} adjustsFontSizeToFit style={{ textAlign: 'center' }}>{t.label}</Txt>
+              <Txt size={18} style={{ textAlign: 'center' }}>{t.icon}</Txt>
+              <Txt size={12} weight={tab === t.id ? '800' : '500'} color={tab === t.id ? theme.primary : theme.sub} numberOfLines={1} adjustsFontSizeToFit style={{ textAlign: 'center' }}>{t.label}</Txt>
             </Pressable>
           ))}
         </Row>

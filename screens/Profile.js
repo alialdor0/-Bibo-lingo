@@ -20,9 +20,10 @@ import Badges from './Badges';
 import Certificate from './Certificate';
 import Family from './Family';
 
-export default function Profile({ onChangeGrade }) {
+export default function Profile({ onChangeGrade, intent, onIntentDone }) {
   const { theme, user, gradeId, progress, gems, inv } = useApp();
   const [sub, setSub] = useState(null); // null | store | settings | calendar | badges | certificate | family
+  useEffect(() => { if (intent === 'store' || intent === 'settings') { setSub(intent); if (onIntentDone) onIntentDone(); } }, [intent]);
   const info = findGrade(gradeId);
   const gradeName = info ? info.grade.name : '';
   const gp = progress[gradeId] || {};

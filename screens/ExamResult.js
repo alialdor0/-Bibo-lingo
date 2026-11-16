@@ -5,6 +5,8 @@ import { answerText, chapterReport, correctText, fmtTime, PASS_MARK, qTitle, WEA
 import { isLow } from '../utils/build';
 import { lookupQ } from '../utils/qindex';
 import Explain from '../components/Explain';
+import Celebrate from '../components/Celebrate';
+import { resultCheer } from '../utils/cheer';
 import { Btn, Card, Row, Txt } from '../components/UI';
 
 export default function ExamResult({ exam, result, answers, onRetry, onExit, onOpenChapter, onOpenRescue }) {
@@ -30,6 +32,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }}>
+      <Celebrate>
       <Card style={{ alignItems: 'center' }}>
         <Txt size={52} weight="800" color={pass ? theme.primary : theme.danger} style={{ textAlign: 'center' }}>{result.percent}</Txt>
         <Txt style={{ textAlign: 'center' }}>من 100</Txt>
@@ -37,7 +40,9 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
         <Txt color={theme.sub} style={{ textAlign: 'center', marginTop: 6 }}>{`إجابات صحيحة كاملة: ${full} من ${result.details.length}`}</Txt>
         {result.seconds ? <Txt color={theme.sub} style={{ textAlign: 'center', marginTop: 4 }}>{`الزمن المستغرق: ${fmtTime(result.seconds)}`}</Txt> : null}
         {result.gems > 0 ? <Txt color={theme.primary} weight="700" style={{ textAlign: 'center', marginTop: 6 }}>{`كسبت ${result.gems} جواهر`}</Txt> : null}
+        <Txt weight="700" style={{ textAlign: 'center', marginTop: 8 }}>{`🦉 ${resultCheer(result.percent)}`}</Txt>
       </Card>
+      </Celebrate>
       {rescueDone ? <Card><Txt weight="700">انتهى الاختبار القصير. افتح «مسار تحسين الدرجة» لترى مقدار تحسنك.</Txt></Card> : null}
       {canRescue ? (
         <Card style={{ borderColor: theme.accent, borderWidth: 2 }}>

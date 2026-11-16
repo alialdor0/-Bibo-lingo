@@ -5,7 +5,7 @@ import { SUBJECTS } from '../data/subjects';
 import { dueLabel, dueOptions, daysUntil } from '../utils/dates';
 import { newId } from '../utils/profiles';
 import { qIndex } from '../utils/qindex';
-import { Back, Bar, Btn, Card, Chip, Field, Row, Txt } from '../components/UI';
+import { Back, Bar, Btn, Card, Chip, Empty, Field, Row, Txt } from '../components/UI';
 
 const PRIO = [['normal', 'عادي'], ['important', 'مهم'], ['urgent', 'عاجل']];
 const PRIO_TEXT = { normal: '', important: 'مهم', urgent: 'عاجل' };
@@ -95,7 +95,7 @@ export default function Homework({ onBack, remStatus }) {
           <Btn title="إلغاء" kind="outline" onPress={() => setForm(null)} />
         </Card>
       ) : <Btn title="إضافة واجب أو اختبار" onPress={() => open(null)} />}
-      {pending.length === 0 ? <Card style={{ marginTop: 12 }}><Txt color={theme.sub}>لا توجد واجبات قادمة.</Txt></Card> : null}
+      {pending.length === 0 ? <Empty icon="🌿" text="لا توجد واجبات قادمة" sub="استمتع بوقتك أو راجع درساً." /> : null}
       <Group title="متأخرة" items={late} />
       <Group title="عاجلة" items={urgent} />
       <Group title="قادمة" items={rest} />
