@@ -1,5 +1,5 @@
 // شاشة ملخص الباب: تُستعمل من المكتبة ومن مركز الأخطاء والنتائج ومسار الإنقاذ وغيرها.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { chapterExam } from '../data/books';
@@ -9,6 +9,9 @@ import { pushRecent } from '../utils/recent';
 import { useStudyTimer } from '../utils/study';
 import { success } from '../utils/feedback';
 import { Btn, Card, Chip, Field, Row, Txt } from './UI';
+import ListenBar from './ListenBar';
+import ReadText from './ReadText';
+import { splitSentences } from '../utils/tts';
 import Question from './Questions';
 import { allQuestions } from '../utils/build';
 import { gradeQuestion, isAnswered, correctText } from '../utils/exam';
@@ -31,6 +34,8 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
   });
   const [cAns, setCAns] = useState(undefined);
   const [cRes, setCRes] = useState(null);
+  const [cur, setCur] = useState(-1); // الجملة المقروءة الآن
+  const scrollRef = useRef(null); const ys = useRef({});
   // اقتراح استراحة بعد 15 دقيقة من القراءة المتواصلة في هذه الشاشة.
   useEffect(() => {
     const t = setTimeout(() => Alert.alert('وقت استراحة', 'قرأت 15 دقيقة. خذ استراحة قصيرة، اشرب ماءً وتحرك قليلاً، ثم عد.'), 15 * 60 * 1000);
@@ -48,6 +53,19 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
 
   if (!hit) return <ScrollView contentContainerStyle={{ padding: 20 }}><Card><Txt>تعذر العثور على هذا الباب.</Txt></Card><Btn title={backLabel} kind="outline" onPress={onBack} /></ScrollView>;
   const { book, ch } = hit; const s = ch.summary; const exam = chapterExam(gradeId, book, ch);
+  // مقاطع النص المقروءة: المقدمة، عناوين الأقسام ونصوصها، والتعريفات.
+  const blocks = [{ key: 'intro', card: 'intro', parts: splitSentences(s.intro) }];
+  s.sections.forEach((x, k) => { blocks.push({ key: `h${k}`, card: `sec${k}`, parts: [x.h] }); blocks.push({ key: `b${k}`, card: `sec${k}`, parts: splitSentences(x.body) }); });
+  (s.definitions || []).forEach((d, k) => blocks.push({ key: `d${k}`, card: 'defs', parts: [`${d.term}:`, ...splitSentences(d.def)] }));
+  const queue = blocks.flatMap((b) => b.parts.map((text, i) => ({ text, block: b.key, i, card: b.card })));
+  const curItem = cur >= 0 ? queue[cur] : null;
+  const act = (k) => (curItem && curItem.block === k ? curItem.i : -1);
+  const onCurrent = (i) => {
+    setCur(i);
+    const it = i >= 0 ? queue[i] : null;
+    if (it && ys.current[it.card] !== undefined && scrollRef.current) scrollRef.current.scrollTo({ y: Math.max(0, ys.current[it.card] - 90), animated: true });
+  };
+  const lay = (card) => (e) => { ys.current[card] = e.nativeEvent.layout.y; };
 
   const markDone = () => {
     if (done) return;
@@ -72,21 +90,32 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 20 }}>
+    <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 20 }}>
       <Txt size={24} weight="800" accessibilityRole="header">{ch.title}</Txt>
       <Txt color={theme.sub} style={{ marginBottom: 12 }}>{`${book.title}، الصفحات ${ch.pages[0]} إلى ${ch.pages[1]}`}</Txt>
-      <Card><Txt>{s.intro}</Txt></Card>
-      {s.sections.map((x) => <Card key={x.h}><Txt weight="700" size={18}>{x.h}</Txt><Txt style={{ marginTop: 4 }}>{x.body}</Txt></Card>)}
+      <ListenBar queue={queue} resetKey={key} onCurrent={onCurrent} />
+      <View onLayout={lay('intro')}><Card><ReadText parts={blocks[0].parts} activeIndex={act('intro')} /></Card></View>
+      {s.sections.map((x, k) => (
+        <View key={x.h} onLayout={lay(`sec${k}`)}>
+          <Card>
+            <ReadText parts={[x.h]} activeIndex={act(`h${k}`)} boldFirst size={18} />
+            <View style={{ height: 4 }} />
+            <ReadText parts={splitSentences(x.body)} activeIndex={act(`b${k}`)} />
+          </Card>
+        </View>
+      ))}
       {s.definitions && s.definitions.length ? (
-        <Card>
-          <Txt weight="800" size={18} color={theme.primary} style={{ marginBottom: 6 }}>تعريفات مهمة</Txt>
-          {s.definitions.map((d) => (
-            <View key={d.term} style={{ marginBottom: 10 }}>
-              <Txt><Txt weight="700">{`${d.term}: `}</Txt>{d.def}</Txt>
-              <Row style={{ marginTop: 6 }}><Chip label="أضف إلى مفكرتي" onPress={() => addDef(d)} /></Row>
-            </View>
-          ))}
-        </Card>
+        <View onLayout={lay('defs')}>
+          <Card>
+            <Txt weight="800" size={18} color={theme.primary} style={{ marginBottom: 6 }}>تعريفات مهمة</Txt>
+            {s.definitions.map((d, k) => (
+              <View key={d.term} style={{ marginBottom: 10 }}>
+                <ReadText parts={[`${d.term}:`, ...splitSentences(d.def)]} activeIndex={act(`d${k}`)} boldFirst />
+                <Row style={{ marginTop: 6 }}><Chip label="أضف إلى مفكرتي" onPress={() => addDef(d)} /></Row>
+              </View>
+            ))}
+          </Card>
+        </View>
       ) : null}
       {cq ? (
         <Card>
