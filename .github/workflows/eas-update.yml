@@ -86,6 +86,7 @@ jobs:
           echo "الحجم الكلي للكتب المحوّلة:"
           du -sh data/pdfbooks 2>/dev/null
       - run: npm install
+      - run: npx expo install expo-speech
       - run: npx expo install --fix
       - run: eas update --channel preview --message "Auto update from GitHub Actions" --non-interactive
       - name: Report book conversion failure
