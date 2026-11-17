@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { CATS, COLLECTIONS, SEASONS, STORE_ITEMS, currentSeason, findItem, itemState } from '../data/store';
-import { BADGES, findBadge } from '../utils/badges';
+import { findBadge } from '../utils/badges';
 import { isOfficial } from '../utils/build';
 import { success } from '../utils/feedback';
 import { Btn, Card, Chip, H, Row, Txt } from '../components/UI';

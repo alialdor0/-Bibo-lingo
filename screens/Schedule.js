@@ -6,7 +6,7 @@ import { DAY_NAMES, SCHOOL_DAYS } from '../utils/dates';
 import { newId } from '../utils/profiles';
 import { qIndex } from '../utils/qindex';
 import { BASE, copyWeek, defaultPeriodTimes, hasOwnWeek, itemsFor, nowAndNext, parseHM, toMins, weekChoices, weekKey, weekLabel } from '../utils/schedule';
-import { Back, Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
+import { Back, Btn, Card, Chip, Collapsible, Field, H, Row, Section, Txt } from '../components/UI';
 
 export default function Schedule({ onBack, onGoHomework }) {
   const { theme, gradeId, progress, updateProgress } = useApp();
@@ -16,6 +16,7 @@ export default function Schedule({ onBack, onGoHomework }) {
   const [day, setDay] = useState(SCHOOL_DAYS.includes(today) ? today : 0);
   const [form, setForm] = useState(null);
   const [copyOpen, setCopyOpen] = useState(false);
+  const [optOpen, setOptOpen] = useState(false);
   const list = itemsFor(gp, week);
   const times = { ...defaultPeriodTimes(), ...(gp.periodTimes || {}) };
   const homework = (gp.homework || []).filter((h) => !h.done);
@@ -106,16 +107,18 @@ export default function Schedule({ onBack, onGoHomework }) {
         </Card>
       ) : <Btn title="إضافة حصة" onPress={() => open(null)} />}
 
-      {list.length ? (
-        copyOpen ? (
-          <Card>
-            <Txt weight="700">{`انسخ «${weekLabel(week)}» إلى:`}</Txt>
-            <Row style={{ flexWrap: 'wrap', marginTop: 6 }}>{weekChoices().filter((k) => k !== week).map((k) => <Chip key={k} label={weekLabel(k)} onPress={() => doCopy(k)} />)}</Row>
-            <Btn title="إلغاء" kind="outline" onPress={() => setCopyOpen(false)} />
-          </Card>
-        ) : <Btn title="نسخ هذا الجدول إلى أسبوع آخر" kind="outline" onPress={() => setCopyOpen(true)} />
-      ) : null}
-      {week !== BASE && hasOwnWeek(gp, week) ? <Btn title="إعادة هذا الأسبوع إلى الجدول الأساسي" kind="outline" onPress={resetWeek} /> : null}
+      <Collapsible title="خيارات الأسبوع" icon="🗂️" sub="نسخ هذا الجدول أو إعادته إلى الجدول الأساسي" open={optOpen} onToggle={() => setOptOpen(!optOpen)}>
+        {list.length ? (
+          copyOpen ? (
+            <Card>
+              <Txt weight="700">{`انسخ «${weekLabel(week)}» إلى:`}</Txt>
+              <Row style={{ flexWrap: 'wrap', marginTop: 6 }}>{weekChoices().filter((k) => k !== week).map((k) => <Chip key={k} label={weekLabel(k)} onPress={() => doCopy(k)} />)}</Row>
+              <Btn title="إلغاء" kind="outline" onPress={() => setCopyOpen(false)} />
+            </Card>
+          ) : <Btn title="نسخ هذا الجدول إلى أسبوع آخر" kind="outline" onPress={() => setCopyOpen(true)} />
+        ) : <Card><Txt color={theme.sub}>أضف حصصاً أولاً لتتمكن من نسخ الجدول.</Txt></Card>}
+        {week !== BASE && hasOwnWeek(gp, week) ? <Btn title="إعادة هذا الأسبوع إلى الجدول الأساسي" kind="outline" onPress={resetWeek} /> : null}
+      </Collapsible>
       <Btn title="رجوع" kind="outline" onPress={onBack} />
     </ScrollView>
   );

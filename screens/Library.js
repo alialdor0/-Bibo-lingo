@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
-import { chapterExam, getBooks, isSampleContent, semesterExam } from '../data/books';
+import { getBooks, isSampleContent, semesterExam } from '../data/books';
 import { PDF_BOOKS, getPdfBooks } from '../data/pdfbooks';
 import { findGrade } from '../data/stages';
-import { chapterKey } from '../utils/qindex';
+import { chapterKey, qIndex } from '../utils/qindex';
 import { chapterProgress } from '../utils/stats';
 import Reader from './Reader';
 import SummaryView from '../components/SummaryView';
-import { Bar, Btn, Card, Chip, Row, Txt } from '../components/UI';
+import { Back, Bar, Btn, Card, Chip, Empty, Field, Row, Txt } from '../components/UI';
 import { styleOf } from '../data/subjectStyle';
 
 // target: { kind: 'summary', bookId, chapterId } أو { kind: 'reader', bookId, page } يفتحها الرئيسية من «متابعة» أو من روابط الدروس.
@@ -16,6 +16,7 @@ export default function Library({ onStart, target, onTargetDone }) {
   const { theme, gradeId, progress, updateProgress } = useApp();
   const books = getBooks(gradeId);
   const [filter, setFilter] = useState('all'); // all | reading | done | fav
+  const [query, setQuery] = useState('');
   const [bookId, setBookId] = useState(null);
   const [chapterId, setChapterId] = useState(null);
   const [sem, setSem] = useState(1);
@@ -87,6 +88,7 @@ export default function Library({ onStart, target, onTargetDone }) {
     if (open) return <Reader book={open} startPage={startPage} onClose={() => { setReading(null); setStartPage(1); }} />;
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
+        <Back onPress={() => setSection(null)} label="رجوع إلى المكتبة" />
         <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 12 }}>الكتب</Txt>
         <Card>
           <Txt weight="700">{`صفك الحالي: ${gradeInfo ? gradeInfo.grade.name : ''}`}</Txt>
@@ -125,6 +127,7 @@ export default function Library({ onStart, target, onTargetDone }) {
     const doneN = book.chapters.filter((c) => cp[chapterKey(book.id, c.id)] && cp[chapterKey(book.id, c.id)].done).length;
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
+        <Back onPress={() => setBookId(null)} label="رجوع إلى الملخصات" />
         <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 6 }}>{book.title}</Txt>
         <Card><Txt weight="700">{`أنجزت ${doneN} من ${book.chapters.length} أبواب`}</Txt><Bar percent={book.chapters.length ? (doneN / book.chapters.length) * 100 : 0} label="تقدمك في الكتاب" /></Card>
         <Row>{[1, 2].map((n) => <Chip key={n} label={n === 1 ? 'الفصل الأول' : 'الفصل الثاني'} active={sem === n} onPress={() => setSem(n)} />)}</Row>
@@ -147,21 +150,34 @@ export default function Library({ onStart, target, onTargetDone }) {
   }
 
   // قائمة الكتب: اقتراح كتاب مرتبط بآخر مادة درسها الطالب.
+  const norm = (s) => String(s || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
+  const hits = query.trim() ? qIndex(gradeId).chapters.filter((c) => norm(`${c.ch.title} ${c.subject} ${c.book.title}`).includes(norm(query.trim()))) : [];
   const lastSum = recent.find((x) => x.kind === 'summary');
   const lastSubject = lastSum ? lastSum.sub : null;
   const unfinished = books.filter((b) => b.chapters.length && sumState(b).st !== 'done');
   const suggestion = (lastSubject && unfinished.find((b) => (b.subject || b.title) === lastSubject)) || unfinished[0] || null;
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }}>
+      <Back onPress={() => setSection(null)} label="رجوع إلى المكتبة" />
       <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 12 }}>الملخصات</Txt>
       {isSampleContent(gradeId) ? <Card><Txt color={theme.sub}>الكتب الحالية نماذج تجريبية لعرض الشكل. نضع ملخصات كتب صفك لاحقاً.</Txt></Card> : null}
-      {suggestion ? (
+      <Field label="ابحث في الأبواب والمواد" value={query} onChangeText={setQuery} placeholder="مثال: الحركة أو الكسور" />
+      {query.trim() ? (
+        <View>
+          {hits.length === 0 ? <Empty icon="🔍" text="لا نتائج لهذا البحث" sub="جرّب كلمة أخرى من عنوان الباب أو اسم المادة." /> : hits.slice(0, 30).map((c) => (
+            <Pressable key={c.key} accessibilityRole="button" accessibilityLabel={`${c.ch.title}، ${c.subject}`} onPress={() => { setBookId(c.book.id); setChapterId(c.ch.id); setSem(c.ch.semester); }}>
+              <Card style={{ borderColor: styleOf(c.subject).color, borderWidth: 2 }}><Txt weight="700" size={17}>{c.ch.title}</Txt><Txt size={13} color={theme.sub}>{`${styleOf(c.subject).icon} ${c.subject}، ${c.book.title}`}</Txt></Card>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {query.trim() ? null : suggestion ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`مقترح لك: ${suggestion.title}`} onPress={() => { setBookId(suggestion.id); setSem(suggestion.chapters[0] ? suggestion.chapters[0].semester : 1); }}>
           <Card style={{ borderColor: theme.accent, borderWidth: 2 }}><Txt size={13} color={theme.sub}>مقترح لك</Txt><Txt size={18} weight="800">{suggestion.title}</Txt><Txt color={theme.sub}>{lastSubject ? `لأنك درست في ${lastSubject} مؤخراً.` : 'ابدأ به الآن.'}</Txt></Card>
         </Pressable>
       ) : null}
-      <Filters />
-      {books.filter((b) => passFilter(sumState(b).st, b.id)).map((b) => {
+      {query.trim() ? null : <Filters />}
+      {(query.trim() ? [] : books.filter((b) => passFilter(sumState(b).st, b.id))).map((b) => {
         const { d, st } = sumState(b); const col = styleOf(b.subject || b.title).color;
         return (
           <View key={b.id}>

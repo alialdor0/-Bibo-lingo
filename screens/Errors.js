@@ -7,7 +7,7 @@ import { correctText, qTitle } from '../utils/exam';
 import { errorStats, setMastered } from '../utils/errors';
 import { examFromIds, similarIds } from '../utils/build';
 import { addDays } from '../utils/dates';
-import { Back, Bar, Btn, Card, Chip, Empty, H, Row, Txt } from '../components/UI';
+import { ActionGrid, Back, Bar, Btn, Card, Chip, Collapsible, Empty, H, Row, Txt } from '../components/UI';
 
 const RANGES = [['all', 'كل الأوقات'], ['today', 'اليوم'], ['week', 'آخر 7 أيام'], ['month', 'آخر 30 يوماً']];
 const STATUS = [['open', 'لم أتقنها'], ['done', 'أتقنتها'], ['all', 'الكل']];
@@ -21,6 +21,7 @@ export default function Errors({ onBack, onStart, onOpenChapter }) {
   const [range, setRange] = useState('all');
   const [status, setStatus] = useState('open');
   const [shown, setShown] = useState({});
+  const [openF, setOpenF] = useState(false);
   const idx = qIndex(gradeId);
   const stats = errorStats(errors);
 
@@ -58,6 +59,11 @@ export default function Errors({ onBack, onStart, onOpenChapter }) {
 
       {all.length ? (
         <View>
+          <ActionGrid items={[
+            { icon: '🔁', label: 'أعد حل أخطائي', hint: `${Math.min(15, openRows.length)} سؤالاً`, primary: true, disabled: !openRows.length, onPress: retry },
+            { icon: '🧩', label: 'أسئلة مشابهة', hint: `${similarCount} سؤالاً من الأبواب نفسها`, disabled: !similarCount, onPress: similar },
+          ]} />
+          <Collapsible title="التصفية" icon="🔎" sub={`${subject === 'all' ? 'كل المواد' : subject}، ${(STATUS.find((s) => s[0] === status) || [0, ''])[1]}، ${(RANGES.find((r) => r[0] === range) || [0, ''])[1]}`} open={openF} onToggle={() => setOpenF(!openF)}>
           <H size={17}>المادة</H>
           <Row style={{ flexWrap: 'wrap' }}>
             <Chip label="كل المواد" active={subject === 'all'} onPress={() => { setSubject('all'); setChapter('all'); }} />
@@ -72,8 +78,7 @@ export default function Errors({ onBack, onStart, onOpenChapter }) {
           <Row style={{ flexWrap: 'wrap' }}>{RANGES.map(([k, l]) => <Chip key={k} label={l} active={range === k} onPress={() => setRange(k)} />)}</Row>
           <H size={17}>الحالة</H>
           <Row style={{ flexWrap: 'wrap' }}>{STATUS.map(([k, l]) => <Chip key={k} label={l} active={status === k} onPress={() => setStatus(k)} />)}</Row>
-          <Btn title={`أعد حل أخطائي (${Math.min(15, openRows.length)})`} disabled={!openRows.length} onPress={retry} />
-          <Btn title={`أسئلة مشابهة من الأبواب نفسها (${similarCount})`} kind="outline" disabled={!similarCount} onPress={similar} />
+          </Collapsible>
         </View>
       ) : null}
 

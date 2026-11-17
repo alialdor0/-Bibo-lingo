@@ -7,7 +7,7 @@ import { testSound } from '../utils/feedback';
 import { DEFAULT_ORDER, fullOrder, labelOf } from '../utils/homeLayout';
 import { pinHash } from '../utils/pin';
 import { DEFAULT_RATE, RATES, applyVoice, listArabicVoices, speakTest, ttsAvailable } from '../utils/tts';
-import { Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
+import { Back, Btn, Card, Chip, Field, H, NavRow, Row, Section, Txt } from '../components/UI';
 
 function Toggle({ label, hint, value, onChange }) {
   const { theme } = useApp();
@@ -21,7 +21,7 @@ function Toggle({ label, hint, value, onChange }) {
 const hourLabel = (h) => (h === 12 ? '12 ظهراً' : h > 12 ? `${h - 12} مساءً` : `${h} صباحاً`);
 const HOURS = { hw: [14, 15, 16, 17, 18, 19, 20], focus: [14, 15, 16, 17, 18], goal: [17, 18, 19, 20, 21] };
 
-export default function Settings({ onChangeGrade }) {
+export default function Settings({ onChangeGrade, innerBack }) {
   const { user, gradeId, activeId, settings, updateSettings, updateUser, logout, deleteStudent, importStudent, exportStudent, theme } = useApp();
   const [name, setName] = useState(user.name);
   const [school, setSchool] = useState(user.school);
@@ -40,6 +40,9 @@ export default function Settings({ onChangeGrade }) {
   const info = findGrade(gradeId);
   const changed = name.trim() !== user.name || school.trim() !== user.school || section !== user.section;
   const [voices, setVoices] = useState([]);
+  const [page, setPage] = useState(null);
+  // زر الرجوع في أندرويد يعود من القسم إلى قائمة الإعدادات أولاً.
+  useEffect(() => { if (innerBack) innerBack.current = page ? () => { setPage(null); return true; } : null; return () => { if (innerBack) innerBack.current = null; }; }, [page]);
   useEffect(() => { listSnapshots().then(setCopies); listArabicVoices().then(setVoices); }, []);
 
   const doTestSound = async () => {
@@ -86,10 +89,7 @@ export default function Settings({ onChangeGrade }) {
   const Hours = ({ list, value, field }) => <Row style={{ flexWrap: 'wrap' }}>{list.map((h) => <Chip key={h} label={hourLabel(h)} active={value === h} onPress={() => updateSettings({ [field]: h })} />)}</Row>;
   const notifOn = settings.notifications && !settings.offline;
 
-  return (
-    <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
-      <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 16 }}>الإعدادات</Txt>
-
+  const B_profile = (
       <Card>
         <Txt weight="700" size={18} style={{ marginBottom: 10 }}>الملف الشخصي</Txt>
         <Field label="الاسم" value={name} onChangeText={setName} />
@@ -98,13 +98,15 @@ export default function Settings({ onChangeGrade }) {
         <Row style={{ flexWrap: 'wrap' }}>{SECTIONS.map((s) => <Chip key={s} label={s} active={section === s} onPress={() => setSection(s)} />)}</Row>
         <Btn title="حفظ التعديلات" disabled={!changed || !name.trim() || !school.trim()} onPress={() => updateUser({ name: name.trim(), school: school.trim(), section })} />
       </Card>
-
+  );
+  const B_grade = (
       <Card>
         <Txt weight="700" size={18} style={{ marginBottom: 6 }}>المرحلة والصف</Txt>
         <Txt color={theme.sub}>{info ? `${info.grade.name} (${info.stage.name})` : ''}</Txt>
         <Btn title="تغيير المرحلة الدراسية أو الصف" kind="outline" onPress={() => Alert.alert('تغيير الصف', 'تقدمك الحالي يبقى محفوظاً في ملفك، ويمكنك العودة إلى هذا الصف لاحقاً وستجد درجاتك وملاحظاتك كما هي.', [{ text: 'إلغاء', style: 'cancel' }, { text: 'متابعة', onPress: onChangeGrade }])} />
       </Card>
-
+  );
+  const B_display = (
       <Card>
         <Txt weight="700" size={18} style={{ marginBottom: 6 }}>العرض وإمكانية الوصول</Txt>
         <Toggle label="الوضع الليلي" value={settings.darkMode} onChange={(v) => updateSettings({ darkMode: v })} />
@@ -116,7 +118,8 @@ export default function Settings({ onChangeGrade }) {
           ))}
         </Row>
       </Card>
-
+  );
+  const B_home = (
       <Card>
         <Txt weight="700" size={18} style={{ marginBottom: 6 }}>تخصيص الرئيسية</Txt>
         <Toggle label="الوضع البسيط" hint="يعرض مهمتي الآن مع قسمين فقط: إنجازي اليوم وموادي" value={!!settings.simpleHome} onChange={(v) => updateSettings({ simpleHome: v })} />
@@ -138,7 +141,8 @@ export default function Settings({ onChangeGrade }) {
           </View>
         ) : null}
       </Card>
-
+  );
+  const B_lock = (
       <Card>
         <Txt weight="700" size={18} style={{ marginBottom: 6 }}>قفل التطبيق</Txt>
         {settings.appPin ? (
@@ -156,7 +160,8 @@ export default function Settings({ onChangeGrade }) {
           </View>
         )}
       </Card>
-
+  );
+  const B_mode = (
       <Card>
         <Txt weight="700" size={18} style={{ marginBottom: 6 }}>طريقة الاختبارات الكتابية</Txt>
         <Txt color={theme.sub}>عند وجود أسئلة تحتاج كتابة في اختبار، كيف يبدأ التطبيق؟</Txt>
@@ -164,7 +169,8 @@ export default function Settings({ onChangeGrade }) {
           {[['ask', 'اسألني كل مرة'], ['all', 'كل الأسئلة دائماً'], ['nowrite', 'بدون كتابة دائماً']].map(([k, l]) => <Chip key={k} label={l} active={(settings.modePref || 'ask') === k} onPress={() => updateSettings({ modePref: k })} />)}
         </Row>
       </Card>
-
+  );
+  const B_tts = (
       <Card>
         <Txt weight="700" size={18} style={{ marginBottom: 6 }}>القراءة الصوتية</Txt>
         {ttsAvailable() ? (
@@ -183,14 +189,16 @@ export default function Settings({ onChangeGrade }) {
           </View>
         ) : <Txt color={theme.sub}>القراءة الصوتية غير متاحة في هذا الإصدار من التطبيق.</Txt>}
       </Card>
-
+  );
+  const B_sfx = (
       <Card>
-        <Txt weight="700" size={18} style={{ marginBottom: 6 }}>الصوت</Txt>
+        <Txt weight="700" size={18} style={{ marginBottom: 6 }}>المؤثرات الصوتية والاهتزاز</Txt>
         <Toggle label="المؤثرات الصوتية" hint="عند نتيجة الاختبار" value={settings.sfx} onChange={(v) => updateSettings({ sfx: v })} />
         <Btn title="جرّب الصوت" kind="outline" onPress={doTestSound} />
         <Toggle label="الاهتزاز" hint="عند الضغط على الأزرار ونتيجة الاختبار" value={settings.haptics} onChange={(v) => updateSettings({ haptics: v })} />
       </Card>
-
+  );
+  const B_notif = (
       <Card>
         <Txt weight="700" size={18} style={{ marginBottom: 6 }}>الإشعارات والتذكيرات</Txt>
         <Toggle label="الإشعارات" value={settings.notifications} onChange={(v) => updateSettings({ notifications: v, ...(v ? { offline: false } : {}) })} />
@@ -207,7 +215,8 @@ export default function Settings({ onChangeGrade }) {
           </View>
         ) : <Txt color={theme.sub}>فعّل الإشعارات لتختار أنواع التذكيرات وأوقاتها.</Txt>}
       </Card>
-
+  );
+  const B_backup = (
       <Card>
         <Txt weight="700" size={18} style={{ marginBottom: 6 }}>نسخة احتياطية</Txt>
         <Txt color={theme.sub}>احفظ نسخة من درجاتك وجواهرك وملاحظاتك ونشاطك، لتستعيدها إن حذفت التطبيق أو غيّرت الهاتف.</Txt>
@@ -236,9 +245,38 @@ export default function Settings({ onChangeGrade }) {
           </View>
         ) : <Btn title="استعادة من نسخة احتياطية" kind="outline" onPress={() => setShowRestore(true)} />}
       </Card>
+  );
 
-      <Btn title="تسجيل الخروج (بياناتي تبقى محفوظة)" kind="outline" onPress={logout} />
-      <Btn title="حذف بياناتي من هذا الجهاز" kind="outline" onPress={doDelete} />
+  const PAGES = [
+    { key: 'profile', icon: '👤', title: 'الملف الشخصي والصف', sub: `${user.name}، ${info ? info.grade.name : ''}`, blocks: [B_profile, B_grade] },
+    { key: 'display', icon: '🎨', title: 'العرض وإمكانية الوصول', sub: `${settings.darkMode ? 'ليلي' : 'نهاري'}${settings.highContrast ? '، تباين عالٍ' : ''}، الخط ${({ S: 'صغير', M: 'متوسط', L: 'كبير', XL: 'كبير جداً' })[settings.fontSize] || 'متوسط'}`, blocks: [B_display] },
+    { key: 'sound', icon: '🔊', title: 'الأصوات والقراءة', sub: `${settings.sfx ? 'المؤثرات مفعّلة' : 'المؤثرات متوقفة'}، ${ttsAvailable() ? 'القراءة الصوتية متاحة' : 'القراءة غير متاحة'}`, blocks: [B_sfx, B_tts] },
+    { key: 'notif', icon: '🔔', title: 'الإشعارات والتذكيرات', sub: settings.notifications && !settings.offline ? 'مفعّلة' : 'متوقفة', blocks: [B_notif] },
+    { key: 'learn', icon: '🧭', title: 'التعلم والرئيسية', sub: `الاختبارات الكتابية: ${({ ask: 'أسأل كل مرة', all: 'كل الأسئلة', nowrite: 'بلا كتابة' })[settings.modePref || 'ask']}${settings.simpleHome ? '، الوضع البسيط' : ''}`, blocks: [B_mode, B_home] },
+    { key: 'security', icon: '🔒', title: 'الأمان والخصوصية', sub: settings.appPin ? 'قفل التطبيق مفعّل' : 'قفل التطبيق غير مفعّل', blocks: [B_lock] },
+    { key: 'backup', icon: '💾', title: 'النسخ الاحتياطي', sub: `آخر نسخة: ${fmtWhen(settings.lastBackup)}`, blocks: [B_backup] },
+  ];
+  const cur = PAGES.find((p) => p.key === page);
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+      {cur ? (
+        <View>
+          <Back onPress={() => setPage(null)} label="رجوع إلى الإعدادات" />
+          <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 12 }}>{`${cur.icon} ${cur.title}`}</Txt>
+          {cur.blocks.map((b, k) => <View key={k}>{b}</View>)}
+        </View>
+      ) : (
+        <View>
+          <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 4 }}>الإعدادات</Txt>
+          <Txt color={theme.sub} style={{ marginBottom: 12 }}>اختر قسماً لتعدّل ما فيه.</Txt>
+          {PAGES.map((p) => <NavRow key={p.key} icon={p.icon} title={p.title} sub={p.sub} onPress={() => setPage(p.key)} />)}
+          <Section icon="👋" title="الحساب">
+            <Btn title="تسجيل الخروج (بياناتي تبقى محفوظة)" kind="outline" onPress={logout} />
+            <Btn title="حذف بياناتي من هذا الجهاز" kind="outline" onPress={doDelete} />
+          </Section>
+        </View>
+      )}
     </ScrollView>
   );
 }

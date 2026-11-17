@@ -1,17 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, BackHandler, Pressable, ScrollView, View } from 'react-native';
+import { BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { findGrade } from '../data/stages';
 import { dueLabel, daysUntil } from '../utils/dates';
 import { syncReminders } from '../utils/reminders';
-import { DEFAULT_GOAL, dayOf, goalOf, goalPercent, minutesOf, todayKey } from '../utils/activity';
+import { dayOf, goalOf, goalPercent, minutesOf, todayKey } from '../utils/activity';
 import { computeTask } from '../utils/tasks';
 import { examFromIds, withoutWriting } from '../utils/build';
 import { identityOf, overview } from '../utils/stats';
 import { BADGES } from '../utils/badges';
 import { openErrorIds } from '../utils/errors';
-import { BASE, itemsFor, nowAndNext, weekKey } from '../utils/schedule';
+import { itemsFor, nowAndNext, weekKey } from '../utils/schedule';
 import { visibleOrder } from '../utils/homeLayout';
 import { levelOf } from '../utils/level';
 import { tipOfDay } from '../utils/tips';
@@ -47,11 +47,6 @@ const TABS = [
   { id: 'profile', label: 'ملفي', icon: '👤' },
 ];
 
-const DESC = {
-  library: 'ملخصات كتب صفك مقسمة حسب الفصل الأول والفصل الثاني.',
-  exams: 'اختبارات الصفحات واختبار الفصل الكامل، مع الدرجة ومراجعة الأخطاء.',
-  notebook: 'دفترك الخاص: الأسئلة التي أخطأت فيها وملاحظاتك وبطاقاتك ورسومك.',
-};
 const MIN_GOALS = [10, 20, 30, 45]; const Q_GOALS = [5, 10, 20];
 
 export default function Home({ onChangeGrade }) {
@@ -63,6 +58,7 @@ export default function Home({ onChangeGrade }) {
   const [summary, setSummary] = useState(null); // { bookId, chapterId }
   const [libTarget, setLibTarget] = useState(null);
   const [subjectName, setSubjectName] = useState(null);
+  const [examSubject, setExamSubject] = useState(null); // مادة الاختبارات المفتوحة، تبقى بعد الرجوع من اختبار
   const [pending, setPending] = useState(null); // اختبار بانتظار اختيار طريقته
   const [nbIntent, setNbIntent] = useState(null);
   const [remStatus, setRemStatus] = useState(null);
@@ -167,7 +163,7 @@ export default function Home({ onChangeGrade }) {
   else if (tab === 'home' && sub === 'adaptive') body = <Adaptive onBack={back} onOpenChapter={openChapter} />;
   else if (tab === 'home' && sub === 'party') body = <Party onBack={back} />;
   else if (tab === 'home' && sub === 'subject' && subjectName) body = <Subject name={subjectName} onBack={back} onOpenChapter={openChapter} onStart={start} />;
-  else if (tab === 'exams') body = <Exams onStart={start} onOpenSub={(n) => { setTab('home'); setSub(n); }} />;
+  else if (tab === 'exams') body = <Exams onStart={start} subject={examSubject} setSubject={setExamSubject} onOpenSub={(n) => { setTab('home'); setSub(n); }} />;
   else if (tab === 'library') body = <Library onStart={start} target={libTarget} onTargetDone={() => setLibTarget(null)} />;
   else if (tab === 'notebook') body = <Notebook onOpenChapter={openChapter} intent={nbIntent} onIntentDone={() => setNbIntent(null)} />;
   else if (tab === 'profile') body = <Profile onChangeGrade={onChangeGrade} intent={profileIntent} onIntentDone={() => setProfileIntent(null)} />;

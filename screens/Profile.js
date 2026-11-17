@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { findGrade } from '../data/stages';
@@ -6,7 +6,7 @@ import { equippedValue } from '../data/store';
 import { bestByExam, buildPeriods, reportHtml, subjectOf, summarize } from '../utils/results';
 import { identityOf, overview } from '../utils/stats';
 import { BADGES } from '../utils/badges';
-import { Btn, Card, H, Row, Tile, Txt } from '../components/UI';
+import { ActionGrid, Btn, Card, Collapsible, H, NavRow, Row, Section, Txt } from '../components/UI';
 import ProgressDashboard from '../components/ProgressDashboard';
 import TrendChart from '../components/TrendChart';
 import { levelOf } from '../utils/level';
@@ -23,6 +23,9 @@ import Family from './Family';
 export default function Profile({ onChangeGrade, intent, onIntentDone }) {
   const { theme, user, gradeId, progress, gems, inv } = useApp();
   const [sub, setSub] = useState(null); // null | store | settings | calendar | badges | certificate | family
+  const [openDash, setOpenDash] = useState(false);
+  const [openRes, setOpenRes] = useState(false);
+  const innerBack = useRef(null); // يسمح لقسم داخل الإعدادات بالرجوع خطوة قبل مغادرتها
   useEffect(() => { if (intent === 'store' || intent === 'settings') { setSub(intent); if (onIntentDone) onIntentDone(); } }, [intent]);
   const info = findGrade(gradeId);
   const gradeName = info ? info.grade.name : '';
@@ -38,7 +41,7 @@ export default function Profile({ onChangeGrade, intent, onIntentDone }) {
   const badgeN = BADGES.filter((b) => (gp.badges || {})[b.id]).length;
 
   useEffect(() => {
-    const h = BackHandler.addEventListener('hardwareBackPress', () => { if (sub) { setSub(null); return true; } return false; });
+    const h = BackHandler.addEventListener('hardwareBackPress', () => { if (innerBack.current && innerBack.current()) return true; if (sub) { setSub(null); return true; } return false; });
     return () => h.remove();
   }, [sub]);
 
@@ -65,7 +68,7 @@ export default function Profile({ onChangeGrade, intent, onIntentDone }) {
         <Pressable accessibilityRole="button" accessibilityLabel="رجوع إلى ملفي" onPress={back} style={{ padding: 16, paddingBottom: 0, minHeight: 44 }}>
           <Txt color={theme.primary} weight="700">رجوع إلى ملفي</Txt>
         </Pressable>
-        {sub === 'store' ? <Store /> : <Settings onChangeGrade={onChangeGrade} />}
+        {sub === 'store' ? <Store /> : <Settings onChangeGrade={onChangeGrade} innerBack={innerBack} />}
       </View>
     );
   }
@@ -75,57 +78,68 @@ export default function Profile({ onChangeGrade, intent, onIntentDone }) {
       <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 12 }}>ملفي</Txt>
       <Card>
         <Txt size={22} weight="800">{`${sticker} ${user.name}`.trim()}</Txt>
-        <Txt color={theme.sub} style={{ marginTop: 4 }}>{user.school}</Txt>
-        <Txt color={theme.sub}>{`الشعبة ${user.section}، ${gradeName}`}</Txt>
-        <Txt color={theme.primary} weight="700" style={{ marginTop: 8 }}>{`الجواهر: ${gems}`}</Txt>
-        <Txt weight="700" style={{ marginTop: 6 }}>{`هويتي التعليمية: ${ident.name}`}</Txt>
-        <Txt color={theme.sub}>{ident.desc}</Txt>
-        <Txt weight="700" style={{ marginTop: 6 }}>{`مستواي: ${lv.name}`}</Txt>
+        <Txt color={theme.sub} style={{ marginTop: 2 }}>{`${user.school}، الشعبة ${user.section}، ${gradeName}`}</Txt>
+        <Txt weight="700" style={{ marginTop: 8 }}>{`مستواي: ${lv.name}`}</Txt>
         <Bar percent={lv.percent} label="التقدم إلى المستوى التالي" />
         <Txt color={theme.sub} size={13}>{lv.next ? `تبقى ${lv.toNext} نقطة جهد للوصول إلى «${lv.next.name}». النقاط تأتي من القراءة والحل والمراجعة والاستمرار.` : 'وصلت إلى أعلى مستوى.'}</Txt>
+        <Txt weight="700" style={{ marginTop: 8 }}>{`هويتي التعليمية: ${ident.name}`}</Txt>
+        <Txt color={theme.sub}>{ident.desc}</Txt>
       </Card>
-      <Tile icon="🏅" title="الشارات والإنجازات" sub={`${badgeN} من ${BADGES.length} شارة`} onPress={() => setSub('badges')} />
-      <Tile icon="🗓️" title="تقويم الالتزام" sub={`أيام متتالية الآن: ${o.streak}`} onPress={() => setSub('calendar')} />
-      <Tile icon="🎓" title="شهادات الإنجاز" sub="احفظ شهادة عند إتمام باب أو مادة أو فصل" onPress={() => setSub('certificate')} />
-      <Tile icon="👨‍👩‍👧" title="المتابعة الأسرية" sub="ملخص لولي الأمر أو المعلم برقم سري" onPress={() => setSub('family')} />
-      <Btn title="متجر المكافآت" onPress={() => setSub('store')} />
-      <Btn title="الإعدادات" kind="outline" onPress={() => setSub('settings')} />
-      <View style={{ height: 12 }} />
-      <Card>
-        <Row style={{ justifyContent: 'space-around' }}>
-          {[['المعدل', sum.avg], ['الاختبارات', sum.exams], ['الناجحة', sum.passed]].map(([l, v]) => (
-            <Txt key={l} style={{ textAlign: 'center' }} weight="700">{`${v}\n${l}`}</Txt>
-          ))}
-        </Row>
-      </Card>
-      <TrendChart results={trend} />
-      <ProgressDashboard o={o} />
-      <H>نتائجي</H>
-      {periods.length === 0 ? <Card><Txt color={theme.sub}>لا توجد نتائج بعد. أجرِ اختباراً من تبويب الاختبارات أو المكتبة.</Txt></Card> : periods.map((p) => (
-        <Card key={p.key}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Txt weight="800" size={17}>{p.label}</Txt>
-            <Txt weight="800" color={p.avg >= PASS_MARK ? theme.primary : theme.danger}>{`${p.avg} من 100`}</Txt>
+
+      <Section icon="🏅" title="إنجازاتي">
+        <ActionGrid items={[
+          { icon: '🏅', label: 'الشارات', hint: `${badgeN} من ${BADGES.length}`, onPress: () => setSub('badges') },
+          { icon: '🗓️', label: 'تقويم الالتزام', hint: `أيام متتالية: ${o.streak}`, onPress: () => setSub('calendar') },
+          { icon: '🎓', label: 'شهادات الإنجاز', hint: 'باب، مادة، فصل', onPress: () => setSub('certificate') },
+          { icon: '🛍', label: 'متجر المكافآت', hint: `${gems} جوهرة`, onPress: () => setSub('store') },
+        ]} />
+      </Section>
+
+      <Section icon="👨‍👩‍👧" title="الأسرة">
+        <NavRow icon="👨‍👩‍👧" title="المتابعة الأسرية" sub="ملخص واختبار شفهي لولي الأمر أو المعلم، برقم سري" onPress={() => setSub('family')} />
+      </Section>
+
+      <Section icon="📊" title="أرقامي">
+        <Card>
+          <Row style={{ justifyContent: 'space-around' }}>
+            {[['المعدل', sum.avg], ['الاختبارات', sum.exams], ['الناجحة', sum.passed]].map(([l, v]) => (
+              <Txt key={l} style={{ textAlign: 'center' }} weight="700">{`${v}\n${l}`}</Txt>
+            ))}
           </Row>
-          {p.items.map((r) => <Txt key={r.examId} color={theme.sub} style={{ marginTop: 4 }}>{`${subjectOf(r)}: ${r.title.replace(/^اختبار /, '')} (${r.percent})`}</Txt>)}
         </Card>
-      ))}
-      {ministerial.length ? (
-        <View>
-          <H>الامتحانات الوزارية</H>
-          {ministerial.map((r) => (
-            <Card key={r.examId}>
+        <TrendChart results={trend} />
+        <Collapsible title="تفاصيل موادي" icon="📚" sub="الإنجاز والمعدل والمراجعات لكل مادة" open={openDash} onToggle={() => setOpenDash(!openDash)}>
+          <ProgressDashboard o={o} />
+        </Collapsible>
+        <Collapsible title="نتائجي" icon="📝" sub={periods.length ? `${periods.length} فترات، ${results.length} نتائج` : 'لا نتائج بعد'} open={openRes} onToggle={() => setOpenRes(!openRes)}>
+          {periods.length === 0 ? <Card><Txt color={theme.sub}>لا توجد نتائج بعد. أجرِ اختباراً من تبويب الاختبارات أو المكتبة.</Txt></Card> : periods.map((p) => (
+            <Card key={p.key}>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Txt weight="800" size={17}>{subjectOf(r)}</Txt>
-                <Txt weight="800" color={r.percent >= PASS_MARK ? theme.primary : theme.danger}>{`${r.percent} من 100`}</Txt>
+                <Txt weight="800" size={17}>{p.label}</Txt>
+                <Txt weight="800" color={p.avg >= PASS_MARK ? theme.primary : theme.danger}>{`${p.avg} من 100`}</Txt>
               </Row>
-              <Txt color={theme.sub} style={{ marginTop: 4 }}>{`أفضل نتيجة${r.seconds ? `، الزمن ${fmtTime(r.seconds)}` : ''}`}</Txt>
+              {p.items.map((r) => <Txt key={r.examId} color={theme.sub} style={{ marginTop: 4 }}>{`${subjectOf(r)}: ${r.title.replace(/^اختبار /, '')} (${r.percent})`}</Txt>)}
             </Card>
           ))}
-        </View>
-      ) : null}
-      <Btn title="تصدير كشف الدرجات (PDF)" disabled={results.length === 0} onPress={exportPdf} />
-      <Txt size={13} color={theme.sub} style={{ marginTop: 8 }}>تُحتسب أفضل محاولة لكل اختبار. الاختبارات المخصصة والمراجعات لا تدخل في المعدل.</Txt>
+          {ministerial.length ? (
+            <View>
+              <H>الامتحانات الوزارية</H>
+              {ministerial.map((r) => (
+                <Card key={r.examId}>
+                  <Row style={{ justifyContent: 'space-between' }}>
+                    <Txt weight="800" size={17}>{subjectOf(r)}</Txt>
+                    <Txt weight="800" color={r.percent >= PASS_MARK ? theme.primary : theme.danger}>{`${r.percent} من 100`}</Txt>
+                  </Row>
+                  <Txt color={theme.sub} style={{ marginTop: 4 }}>{`أفضل نتيجة${r.seconds ? `، الزمن ${fmtTime(r.seconds)}` : ''}`}</Txt>
+                </Card>
+              ))}
+            </View>
+          ) : null}
+          <Btn title="تصدير كشف الدرجات (PDF)" disabled={results.length === 0} onPress={exportPdf} />
+          <Txt size={13} color={theme.sub} style={{ marginTop: 8 }}>تُحتسب أفضل محاولة لكل اختبار. الاختبارات المخصصة والمراجعات لا تدخل في المعدل.</Txt>
+        </Collapsible>
+      </Section>
+      <Txt size={13} color={theme.sub} style={{ marginTop: 14 }}>المتجر والإعدادات في الشريط العلوي دائماً.</Txt>
     </ScrollView>
   );
 }

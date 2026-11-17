@@ -5,7 +5,7 @@ import { equippedValue } from '../data/store';
 import { qIndex } from '../utils/qindex';
 import { KIND, LEVEL, ideaCatName, matches, mergeNotes, notesHtml, notesText, sortNotes } from '../utils/notes';
 import { Strokes } from '../components/DrawPad';
-import { Btn, Card, Chip, Empty, Field, H, Row, Txt, readableOn } from '../components/UI';
+import { ActionGrid, Btn, Card, Chip, Empty, Field, Row, Section, Txt, readableOn } from '../components/UI';
 import Draw from './Draw';
 import Ideas from './Ideas';
 import CardsReview from './CardsReview';
@@ -155,18 +155,25 @@ export default function Notebook({ onOpenChapter, intent, onIntentDone }) {
         </Card>
       ) : (
         <>
-          <Btn title="إضافة ملاحظة أو بطاقة" onPress={() => openForm(null)} />
-          <Btn title={dueNow ? `راجع بطاقات اليوم (${dueNow})` : 'لا بطاقات مستحقة اليوم'} disabled={!dueNow} onPress={() => setView('review')} />
-          <Btn title="اختبر نفسي" kind="outline" disabled={!notes.some((n) => n.level < 2 && n.kind !== 'draw')}
-            onPress={() => setQuiz({ queue: notes.filter((n) => n.level < 2 && n.kind !== 'draw').slice(0, 5).map((n) => n.id), i: 0, shown: false })} />
-          <Btn title="خطة المذاكرة" kind="outline" onPress={() => setView('plan')} />
-          <Btn title="يوميات التعلم" kind="outline" onPress={() => setView('diary')} />
-          <Btn title="إضافة رسم أو كتابة بخط اليد" kind="outline" onPress={() => { setEditDraw(null); setView('draw'); }} />
-          <Btn title="مختبر الأفكار" kind="outline" onPress={() => setView('ideas')} />
-          <Row>
-            <View style={{ flex: 1, marginHorizontal: 4 }}><Btn title="مشاركة كنص" kind="outline" disabled={!shown.length} onPress={doShare} /></View>
-            <View style={{ flex: 1, marginHorizontal: 4 }}><Btn title="تصدير PDF" kind="outline" disabled={!shown.length} onPress={doPdf} /></View>
-          </Row>
+          <ActionGrid items={[
+            { icon: '➕', label: 'ملاحظة أو بطاقة', hint: 'اكتب جديداً', primary: true, onPress: () => openForm(null) },
+            { icon: '🃏', label: 'بطاقات اليوم', hint: dueNow ? `${dueNow} مستحقة` : 'لا بطاقات مستحقة', disabled: !dueNow, onPress: () => setView('review') },
+          ]} />
+          <Section icon="🧰" title="أدوات مفكرتي">
+            <ActionGrid items={[
+              { icon: '🧠', label: 'اختبر نفسي', hint: 'بطاقات سريعة', disabled: !notes.some((n) => n.level < 2 && n.kind !== 'draw'), onPress: () => setQuiz({ queue: notes.filter((n) => n.level < 2 && n.kind !== 'draw').slice(0, 5).map((n) => n.id), i: 0, shown: false }) },
+              { icon: '📅', label: 'خطة المذاكرة', hint: 'مهام كل يوم', onPress: () => setView('plan') },
+              { icon: '📔', label: 'يوميات التعلم', hint: 'تدوينة اليوم', onPress: () => setView('diary') },
+              { icon: '✏️', label: 'رسم أو خط يد', hint: 'معادلات ومخططات', onPress: () => { setEditDraw(null); setView('draw'); } },
+              { icon: '💡', label: 'مختبر الأفكار', hint: 'أسئلة وأفكار', onPress: () => setView('ideas') },
+            ]} />
+          </Section>
+          <Section icon="📤" title="مشاركة وتصدير" hint="يشمل الملاحظات الظاهرة حسب التصفية الحالية.">
+            <ActionGrid items={[
+              { icon: '💬', label: 'مشاركة كنص', disabled: !shown.length, onPress: doShare },
+              { icon: '📄', label: 'تصدير PDF', disabled: !shown.length, onPress: doPdf },
+            ]} />
+          </Section>
         </>
       )}
 
