@@ -1,6 +1,6 @@
 // شريط الاستماع: يقرأ الطالب النص بصوت الجهاز، مع إيقاف مؤقت وسرعة، ويبلغ الشاشة بالجملة الحالية لتظلّلها وتتبعها.
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, View } from 'react-native';
+import { AccessibilityInfo, Pressable } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { DEFAULT_RATE, RATES, applyVoice, createPlayer, hasArabicVoice, ttsAvailable } from '../utils/tts';
 import { Card, Chip, Row, Txt } from './UI';

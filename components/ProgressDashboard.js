@@ -3,7 +3,7 @@ import React from 'react';
 import { View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { fmtDuration } from '../utils/activity';
-import { Bar, Card, H, Row, Txt } from './UI';
+import { Bar, Card, Row, Txt } from './UI';
 
 export default function ProgressDashboard({ o }) {
   const { theme } = useApp();
@@ -15,7 +15,6 @@ export default function ProgressDashboard({ o }) {
   const gain = gains.length ? Math.round(gains.reduce((a, b) => a + b, 0) / gains.length) : null;
   return (
     <View>
-      <H>لوحة تقدمي</H>
       <Card>
         <Row style={{ justifyContent: 'space-around' }}>
           {[[fmtDuration(o.secs), 'الوقت الإجمالي'], [`${totalLessons}/${totalChapters}`, 'الدروس المنجزة'], [String(o.reviews), 'مرات المراجعة'], [gain === null ? '—' : `${gain > 0 ? '+' : ''}${gain}`, 'معدل التحسن']].map(([v, l]) => (

@@ -8,7 +8,7 @@ import { mergeNotes } from '../utils/notes';
 import { pushRecent } from '../utils/recent';
 import { useStudyTimer } from '../utils/study';
 import { success } from '../utils/feedback';
-import { Btn, Card, Chip, Field, Row, Txt } from './UI';
+import { Back, Btn, Card, Chip, Field, Row, Txt } from './UI';
 import ListenBar from './ListenBar';
 import ReadText from './ReadText';
 import { splitSentences } from '../utils/tts';
@@ -91,6 +91,7 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
 
   return (
     <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 20 }}>
+      <Back onPress={onBack} label={backLabel} />
       <Txt size={24} weight="800" accessibilityRole="header">{ch.title}</Txt>
       <Txt color={theme.sub} style={{ marginBottom: 12 }}>{`${book.title}، الصفحات ${ch.pages[0]} إلى ${ch.pages[1]}`}</Txt>
       <ListenBar queue={queue} resetKey={key} onCurrent={onCurrent} />

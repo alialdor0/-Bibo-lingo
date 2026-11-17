@@ -197,13 +197,8 @@ function Pick({ q, answer, onChange }) {
 
 const BODY = { fill: Fill, tf: TF, def: Choice, mcq: Choice, order: Order, match: Match, self: Self, tfx: TFX, pick: Pick };
 
-const LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
-// نص السؤال للقراءة: العنوان ثم الخيارات إن وُجدت (دون الإجابة).
-const spokenText = (q) => {
-  let s = qTitle(q);
-  if ((q.type === 'mcq' || q.type === 'def') && Array.isArray(q.options)) s += `. ${q.options.map((o, i) => `${LETTERS[i]}: ${o}`).join('. ')}`;
-  return s;
-};
+// نص السؤال للقراءة: السؤال وحده دون الخيارات ودون الإجابة.
+const spokenText = (q) => qTitle(q);
 
 export default function Question({ q, answer, onChange }) {
   const { theme, settings } = useApp();

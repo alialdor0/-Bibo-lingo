@@ -101,8 +101,12 @@ export function Tile({ title, sub, icon, onPress, label, color }) {
 export function Back({ onPress, label = 'رجوع' }) {
   const { theme } = useApp();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { tap(); if (onPress) onPress(); }} style={{ paddingVertical: 8, minHeight: 44, justifyContent: 'center' }}>
-      <Txt color={theme.primary} weight="700">{label}</Txt>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { tap(); if (onPress) onPress(); }}
+      style={{ alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, marginBottom: 6, borderRadius: 22, borderWidth: 1.5, borderColor: theme.primary }}>
+      <Row style={{ alignItems: 'center' }}>
+        <Txt color={theme.primary} weight="800" style={{ marginLeft: 6 }}>→</Txt>
+        <Txt color={theme.primary} weight="700">{label}</Txt>
+      </Row>
     </Pressable>
   );
 }
@@ -145,5 +149,55 @@ export function Empty({ icon = '🌱', text, sub }) {
       <Txt weight="700" style={{ textAlign: 'center', marginTop: 4 }}>{text}</Txt>
       {sub ? <Txt color={theme.sub} style={{ textAlign: 'center', marginTop: 2 }}>{sub}</Txt> : null}
     </Card>
+  );
+}
+
+// عنوان مجموعة داخل شاشة: أيقونة وعنوان وشرح قصير، تتبعه عناصرها.
+export function Section({ icon, title, hint, children }) {
+  const { theme } = useApp();
+  return (
+    <View style={{ marginTop: 16 }}>
+      <Txt size={20} weight="800" accessibilityRole="header">{`${icon ? `${icon} ` : ''}${title}`}</Txt>
+      {hint ? <Txt size={13} color={theme.sub} style={{ marginBottom: 4 }}>{hint}</Txt> : null}
+      <View style={{ height: 8 }} />
+      {children}
+    </View>
+  );
+}
+
+// شبكة أزرار بعمودين: لكل زر أيقونة وعنوان وتلميح اختياري. primary: زر مميّز.
+export function ActionGrid({ items }) {
+  const { theme } = useApp();
+  return (
+    <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', marginHorizontal: -4 }}>
+      {items.filter(Boolean).map((it) => (
+        <Pressable key={it.label} disabled={!!it.disabled} accessibilityRole="button" accessibilityState={{ disabled: !!it.disabled }}
+          accessibilityLabel={it.hint ? `${it.label}. ${it.hint}` : it.label} onPress={() => { tap(); if (it.onPress) it.onPress(); }}
+          style={{ width: '48%', margin: '1%', minHeight: 88, borderRadius: 14, borderWidth: 1.5, borderColor: it.primary ? theme.primary : theme.border, backgroundColor: it.primary ? theme.primary : theme.card, alignItems: 'center', justifyContent: 'center', padding: 10, opacity: it.disabled ? 0.5 : 1 }}>
+          <Txt size={26} style={{ textAlign: 'center' }}>{it.icon}</Txt>
+          <Txt weight="700" size={14} color={it.primary ? theme.onPrimary : theme.text} style={{ textAlign: 'center' }}>{it.label}</Txt>
+          {it.hint ? <Txt size={12} color={it.primary ? theme.onPrimary : theme.sub} style={{ textAlign: 'center' }}>{it.hint}</Txt> : null}
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+// صف تنقل بسهم: لقوائم الإعدادات.
+export function NavRow({ icon, title, sub, onPress }) {
+  const { theme } = useApp();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${title}${sub ? `. ${sub}` : ''}`} onPress={() => { tap(); if (onPress) onPress(); }}>
+      <Card>
+        <Row>
+          <Txt size={28} style={{ marginLeft: 12 }}>{icon}</Txt>
+          <View style={{ flex: 1 }}>
+            <Txt size={18} weight="800">{title}</Txt>
+            {sub ? <Txt size={13} color={theme.sub}>{sub}</Txt> : null}
+          </View>
+          <Txt size={22} color={theme.primary}>‹</Txt>
+        </Row>
+      </Card>
+    </Pressable>
   );
 }
