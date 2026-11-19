@@ -8,6 +8,9 @@ import { daysUntil, dueLabel } from '../utils/dates';
 import { identityOf, overview } from '../utils/stats';
 import { Back, Btn, Card, Field, H, Txt } from '../components/UI';
 import Oral from './Oral';
+import ParentBrief from '../components/ParentBrief';
+import ShareProgress from './ShareProgress';
+import ImportProgress from './ImportProgress';
 
 const hashPin = (pin) => toB64(sha256(utf8(`e-school-pin:${pin}`)));
 
@@ -16,6 +19,7 @@ export default function Family({ onBack }) {
   const [pin, setPin] = useState(''); const [pin2, setPin2] = useState('');
   const [open, setOpen] = useState(false);
   const [oral, setOral] = useState(false);
+  const [view, setView] = useState(null); // share | import
   const has = !!settings.parentPin;
   const valid = /^\d{4}$/.test(pin);
 
@@ -44,6 +48,8 @@ export default function Family({ onBack }) {
   }
 
   if (oral) return <Oral onBack={() => setOral(false)} />;
+  if (view === 'share') return <ShareProgress onBack={() => setView(null)} />;
+  if (view === 'import') return <ImportProgress onBack={() => setView(null)} />;
   const gp = progress[gradeId] || {}; const o = overview(gradeId, gp); const id = identityOf(o);
   const goal = goalOf(gp); const wk = sumDays(gp.activity, 7);
   let activeDays = 0; for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() - i); const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; if (dayLevel(dayOf(gp, k), goal) > 0) activeDays += 1; }
@@ -57,10 +63,17 @@ export default function Family({ onBack }) {
       <Back onPress={onBack} label="رجوع إلى ملفي" />
       <Txt size={26} weight="800" accessibilityRole="header">متابعة الطالب</Txt>
       <Card><Txt size={20} weight="800">{user.name}</Txt><Txt color={theme.sub}>{`${user.school}، الشعبة ${user.section}`}</Txt><Txt color={theme.primary} weight="700" style={{ marginTop: 4 }}>{id.name}</Txt></Card>
+      <ParentBrief gradeId={gradeId} gp={gp} user={user} />
       <Card style={{ borderColor: theme.primary, borderWidth: 2 }}>
         <Txt weight="800" size={18}>اختبار شفهي للطالب</Txt>
         <Txt color={theme.sub}>أنت تسأل والإجابة النموذجية أمامك، والطالب يجيب بصوته دون كتابة. تُحفظ النتيجة في سجله.</Txt>
         <Btn title="ابدأ اختباراً شفهياً" onPress={() => setOral(true)} />
+      </Card>
+      <Card>
+        <Txt weight="800" size={18}>مشاركة التقدم</Txt>
+        <Txt color={theme.sub}>أرسل ملخصاً مشفراً للقراءة فقط، أو اطّلع على حزمة وصلتك.</Txt>
+        <Btn title="مشاركة تقدمي (مشفر)" kind="outline" onPress={() => setView('share')} />
+        <Btn title="استيراد حزمة تقدم" kind="outline" onPress={() => setView('import')} />
       </Card>
       <H>نشاط آخر 7 أيام</H>
       <Card>

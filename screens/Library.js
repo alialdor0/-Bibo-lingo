@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
-import { getBooks, isSampleContent, semesterExam } from '../data/books';
+import { getBooks, semesterExam } from '../data/books';
+import { contentStatusOf } from '../data/contentStatus';
 import { PDF_BOOKS, getPdfBooks } from '../data/pdfbooks';
 import { findGrade } from '../data/stages';
 import { chapterKey, qIndex } from '../utils/qindex';
@@ -15,6 +16,7 @@ import { styleOf } from '../data/subjectStyle';
 export default function Library({ onStart, target, onTargetDone }) {
   const { theme, gradeId, progress, updateProgress } = useApp();
   const books = getBooks(gradeId);
+  const cstat = contentStatusOf(gradeId);
   const [filter, setFilter] = useState('all'); // all | reading | done | fav
   const [query, setQuery] = useState('');
   const [bookId, setBookId] = useState(null);
@@ -160,7 +162,7 @@ export default function Library({ onStart, target, onTargetDone }) {
     <ScrollView contentContainerStyle={{ padding: 20 }}>
       <Back onPress={() => setSection(null)} label="رجوع إلى المكتبة" />
       <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 12 }}>الملخصات</Txt>
-      {isSampleContent(gradeId) ? <Card><Txt color={theme.sub}>الكتب الحالية نماذج تجريبية لعرض الشكل. نضع ملخصات كتب صفك لاحقاً.</Txt></Card> : null}
+      <Card style={{ borderColor: cstat.state === 'verified' ? theme.primary : theme.danger }}><Txt weight="700" color={cstat.state === 'verified' ? theme.primary : theme.danger}>{`${cstat.state === 'verified' ? '✓' : '⚠'} ${cstat.label}`}</Txt><Txt color={theme.sub} size={13}>{cstat.note}</Txt></Card>
       <Field label="ابحث في الأبواب والمواد" value={query} onChangeText={setQuery} placeholder="مثال: الحركة أو الكسور" />
       {query.trim() ? (
         <View>

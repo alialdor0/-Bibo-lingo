@@ -3,14 +3,15 @@ import React, { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { qIndex } from '../utils/qindex';
-import { correctText, qTitle } from '../utils/exam';
+import { correctText, qTitle, typeLabel } from '../utils/exam';
 import { errorStats, setMastered } from '../utils/errors';
 import { examFromIds, similarIds } from '../utils/build';
 import { addDays } from '../utils/dates';
-import { ActionGrid, Back, Bar, Btn, Card, Chip, Collapsible, Empty, H, Row, Txt } from '../components/UI';
+import { ActionGrid, Back, Bar, Btn, Card, Chip, Collapsible, Empty, H, Row, Section, Txt } from '../components/UI';
 
 const RANGES = [['all', 'كل الأوقات'], ['today', 'اليوم'], ['week', 'آخر 7 أيام'], ['month', 'آخر 30 يوماً']];
 const STATUS = [['open', 'لم أتقنها'], ['done', 'أتقنتها'], ['all', 'الكل']];
+const GROUPS = [['chapter', 'الباب'], ['type', 'نوع السؤال'], ['recent', 'الأحدث']];
 const dmy = (iso) => { const d = new Date(iso); return `${d.getDate()}/${d.getMonth() + 1}`; };
 
 export default function Errors({ onBack, onStart, onOpenChapter }) {
@@ -22,6 +23,7 @@ export default function Errors({ onBack, onStart, onOpenChapter }) {
   const [status, setStatus] = useState('open');
   const [shown, setShown] = useState({});
   const [openF, setOpenF] = useState(false);
+  const [groupBy, setGroupBy] = useState('chapter');
   const idx = qIndex(gradeId);
   const stats = errorStats(errors);
 
@@ -46,6 +48,20 @@ export default function Errors({ onBack, onStart, onOpenChapter }) {
     if (ids.length) onStart(examFromIds(gradeId, ids, 'أسئلة مشابهة لأخطائي'));
   };
   const similarCount = openRows.length ? similarIds(gradeId, openRows.map((r) => r.id), 8).length : 0;
+
+  // عدد الأخطاء المفتوحة في كل باب، لتفسير تكرار الخطأ.
+  const chCount = {}; all.forEach((r) => { if (!r.e.m && r.h.ch) { const k = `${r.h.book.id}:${r.h.ch.id}`; chCount[k] = (chCount[k] || 0) + 1; } });
+  const groups = (() => {
+    const map = {}; const order = [];
+    const keyOf = (r) => (groupBy === 'type' ? [r.h.q.type, typeLabel(r.h.q)] : groupBy === 'recent' ? ['all', 'الأحدث أولاً'] : [r.h.ch ? `${r.h.book.id}:${r.h.ch.id}` : 'x', r.h.ch ? `${r.h.subject}: ${r.h.ch.title}` : r.h.subject]);
+    rows.forEach((r) => { const [k, title] = keyOf(r); if (!map[k]) { map[k] = { key: k, title, items: [] }; order.push(k); } map[k].items.push(r); });
+    return order.map((k) => map[k]);
+  })();
+  // اختبرني بثلاثة أسئلة: السؤال نفسه وسؤالان مشابهان من الباب نفسه.
+  const triple = (id) => {
+    const extra = similarIds(gradeId, [id], 2);
+    onStart(examFromIds(gradeId, [id, ...extra], 'اختبرني بثلاثة أسئلة'));
+  };
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }}>
@@ -85,18 +101,36 @@ export default function Errors({ onBack, onStart, onOpenChapter }) {
       <H>{`${rows.length} سؤالاً`}</H>
       {all.length && !rows.length ? <Empty icon="🔍" text="لا توجد أسئلة بهذه التصفية" /> : null}
       {!all.length ? <Empty icon="🎉" text="لا أخطاء لتراجعها" sub="الأسئلة التي تخطئ فيها في أي اختبار تظهر هنا لتتقنها." /> : null}
-      {rows.map(({ id, e, h }) => (
-        <Card key={id} style={e.m ? { borderColor: theme.primary } : null}>
-          <Txt color={theme.sub} size={13}>{`${h.subject}${h.ch ? `، ${h.ch.title}` : ''}`}</Txt>
-          <Txt weight="700" size={18} style={{ marginTop: 2 }}>{qTitle(h.q)}</Txt>
-          <Txt color={theme.sub} style={{ marginTop: 4 }}>{`أخطأت ${e.w} ${e.w === 1 ? 'مرة' : e.w === 2 ? 'مرتين' : 'مرات'}، آخر مرة ${dmy(e.last)}${e.m ? '، متقن' : e.r ? `، أجبت صحيحاً ${e.r} من 2` : ''}`}</Txt>
-          {shown[id] ? <Card style={{ marginTop: 8 }}><Txt weight="700" color={theme.primary}>الإجابة الصحيحة</Txt><Txt>{correctText(h.q)}</Txt></Card> : null}
-          <Row style={{ flexWrap: 'wrap', marginTop: 6 }}>
-            <Chip label={shown[id] ? 'إخفاء الإجابة' : 'أظهر الإجابة'} onPress={() => setShown({ ...shown, [id]: !shown[id] })} />
-            <Chip label={e.m ? 'أعد فتحه' : 'تم إتقانه'} active={!e.m} onPress={() => toggle(id, !e.m)} />
-            {h.ch ? <Chip label="افتح الباب" onPress={() => onOpenChapter(h.book.id, h.ch.id)} /> : null}
-          </Row>
-        </Card>
+      {rows.length ? (
+        <View>
+          <Txt weight="700" style={{ marginTop: 4 }}>ترتيب القائمة حسب</Txt>
+          <Row style={{ flexWrap: 'wrap' }}>{GROUPS.map(([k, l]) => <Chip key={k} label={l} active={groupBy === k} onPress={() => setGroupBy(k)} />)}</Row>
+        </View>
+      ) : null}
+      {groups.map((g) => (
+        <Section key={g.key} icon={groupBy === 'type' ? '🧩' : groupBy === 'recent' ? '🕒' : '📘'} title={`${g.title} (${g.items.length})`}>
+          {g.items.map(({ id, e, h }) => {
+            const sameCh = h.ch ? (chCount[`${h.book.id}:${h.ch.id}`] || 0) : 0;
+            const reasons = [];
+            if (e.w >= 2 && !e.m) reasons.push(`تكرر خطؤك فيه ${e.w} مرات`);
+            if (sameCh >= 3 && !e.m) reasons.push(`${sameCh} أخطاء مفتوحة في الباب نفسه`);
+            return (
+              <Card key={id} style={e.m ? { borderColor: theme.primary } : null}>
+                <Txt color={theme.sub} size={13}>{`${h.subject}${h.ch ? `، ${h.ch.title}` : ''} • ${typeLabel(h.q)}`}</Txt>
+                <Txt weight="700" size={18} style={{ marginTop: 2 }}>{qTitle(h.q)}</Txt>
+                <Txt color={theme.sub} style={{ marginTop: 4 }}>{`أخطأت ${e.w} ${e.w === 1 ? 'مرة' : e.w === 2 ? 'مرتين' : 'مرات'}، آخر خطأ ${dmy(e.last)}${e.m ? `، أتقنته${e.mAt ? ` في ${dmy(e.mAt)}` : ''}` : e.r ? `، أجبت صحيحاً ${e.r} من 2` : ''}`}</Txt>
+                {reasons.length ? <Txt size={13} color={theme.danger} style={{ marginTop: 2 }}>{`لماذا يتكرر؟ ${reasons.join('، ')}`}</Txt> : null}
+                {shown[id] ? <Card style={{ marginTop: 8 }}><Txt weight="700" color={theme.primary}>الإجابة الصحيحة</Txt><Txt>{correctText(h.q)}</Txt></Card> : null}
+                <Row style={{ flexWrap: 'wrap', marginTop: 6 }}>
+                  <Chip label={shown[id] ? 'إخفاء الإجابة' : 'أظهر الإجابة'} onPress={() => setShown({ ...shown, [id]: !shown[id] })} />
+                  <Chip label={e.m ? 'أعد فتحه' : 'تم إتقانه'} active={!e.m} onPress={() => toggle(id, !e.m)} />
+                  {h.ch ? <Chip label="راجع الملخص" onPress={() => onOpenChapter(h.book.id, h.ch.id)} /> : null}
+                  <Chip label="اختبرني بثلاثة أسئلة" onPress={() => triple(id)} />
+                </Row>
+              </Card>
+            );
+          })}
+        </Section>
       ))}
       <Btn title="رجوع" kind="outline" onPress={onBack} />
     </ScrollView>

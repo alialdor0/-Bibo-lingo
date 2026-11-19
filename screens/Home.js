@@ -6,7 +6,8 @@ import { findGrade } from '../data/stages';
 import { dueLabel, daysUntil } from '../utils/dates';
 import { syncReminders } from '../utils/reminders';
 import { dayOf, goalOf, goalPercent, minutesOf, todayKey } from '../utils/activity';
-import { computeTask } from '../utils/tasks';
+import { coachPlan } from '../utils/coach';
+import CoachCard from '../components/CoachCard';
 import { examFromIds, withoutWriting } from '../utils/build';
 import { identityOf, overview } from '../utils/stats';
 import { BADGES } from '../utils/badges';
@@ -18,6 +19,7 @@ import { tipOfDay } from '../utils/tips';
 import { remainingText, statusOf, styleOf, titleText } from '../data/subjectStyle';
 import { Bar, Btn, Card, Chip, Collapsible, H, Row, Tile, Txt, readableOn } from '../components/UI';
 import Celebrate from '../components/Celebrate';
+import SaveStatus from '../components/SaveStatus';
 import { equippedValue } from '../data/store';
 import { greetingFor, homeCheer } from '../utils/cheer';
 import SummaryView from '../components/SummaryView';
@@ -36,6 +38,8 @@ import Knowledge from './Knowledge';
 import Adaptive from './Adaptive';
 import Party from './Party';
 import Subject from './Subject';
+import MinisterialReadiness from './MinisterialReadiness';
+import ActivityMission from './ActivityMission';
 import ModePick from './ModePick';
 import { GATED } from '../utils/exam';
 
@@ -50,7 +54,7 @@ const TABS = [
 const MIN_GOALS = [10, 20, 30, 45]; const Q_GOALS = [5, 10, 20];
 
 export default function Home({ onChangeGrade }) {
-  const { theme, user, gradeId, gems, progress, settings, updateProgress, grantBadges, inv, updateSettings } = useApp();
+  const { theme, user, gradeId, gems, progress, settings, updateProgress, patchGrade, grantBadges, inv, updateSettings } = useApp();
   const [profileIntent, setProfileIntent] = useState(null);
   const [tab, setTab] = useState('home');
   const [sub, setSub] = useState(null); // homework | schedule | errors | focus | custom | rescue | knowledge | adaptive | party
@@ -106,7 +110,9 @@ export default function Home({ onChangeGrade }) {
   const upcoming = homework.filter((h) => !h.done).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 3);
   const lateN = homework.filter((h) => !h.done && daysUntil(h.due) < 0).length;
   const day = dayOf(gp, todayKey()); const goal = goalOf(gp); const pct = goalPercent(day, goal);
-  const task = useMemo(() => computeTask(gradeId, gp), [gradeId, gp.homework, gp.rescue, gp.errors, gp.notes, gp.recent, gp.results, gp.seen]);
+  const plan = useMemo(() => coachPlan(gradeId, gp), [gradeId, gp.homework, gp.rescue, gp.errors, gp.notes, gp.recent, gp.results, gp.seen, gp.events, gp.coachDismiss]);
+  // «ليس الآن»: تُخفى المهمة لبقية اليوم فتظهر التالية.
+  const dismiss = (id) => patchGrade(gradeId, (g) => { const k = todayKey(); return { coachDismiss: { [k]: [...(((g.coachDismiss || {})[k]) || []), id] } }; });
   const recent = (gp.recent || []).slice(0, 3);
   const openErrors = openErrorIds(gp.errors).length;
 
@@ -162,11 +168,13 @@ export default function Home({ onChangeGrade }) {
   else if (tab === 'home' && sub === 'knowledge') body = <Knowledge onBack={back} onOpenChapter={openChapter} onStart={start} />;
   else if (tab === 'home' && sub === 'adaptive') body = <Adaptive onBack={back} onOpenChapter={openChapter} />;
   else if (tab === 'home' && sub === 'party') body = <Party onBack={back} />;
+  else if (tab === 'home' && sub === 'missions') body = <ActivityMission onBack={back} />;
+  else if (tab === 'home' && sub === 'readiness') body = <MinisterialReadiness onBack={back} onOpenChapter={openChapter} />;
   else if (tab === 'home' && sub === 'subject' && subjectName) body = <Subject name={subjectName} onBack={back} onOpenChapter={openChapter} onStart={start} />;
   else if (tab === 'exams') body = <Exams onStart={start} subject={examSubject} setSubject={setExamSubject} onOpenSub={(n) => { setTab('home'); setSub(n); }} />;
   else if (tab === 'library') body = <Library onStart={start} target={libTarget} onTargetDone={() => setLibTarget(null)} />;
   else if (tab === 'notebook') body = <Notebook onOpenChapter={openChapter} intent={nbIntent} onIntentDone={() => setNbIntent(null)} />;
-  else if (tab === 'profile') body = <Profile onChangeGrade={onChangeGrade} intent={profileIntent} onIntentDone={() => setProfileIntent(null)} />;
+  else if (tab === 'profile') body = <Profile onChangeGrade={onChangeGrade} intent={profileIntent} onIntentDone={() => setProfileIntent(null)} onOpenSub={(n) => { setTab('home'); setSub(n); }} />;
   else {
     const SEC = {
       goal: (
@@ -270,6 +278,8 @@ export default function Home({ onChangeGrade }) {
           <Tile icon="⏱️" title="جلسة التركيز" sub="مؤقت مذاكرة بهدف وملخص" onPress={() => setSub('focus')} />
           <Tile icon="🧩" title="اختبار مخصص" sub="اختر المادة والأبواب والعدد والصعوبة" onPress={() => setSub('custom')} />
           <Tile icon="📈" title="الاختبار المتكيف" sub="تتغير صعوبته بحسب أدائك" onPress={() => setSub('adaptive')} />
+          <Tile icon="🔬" title="مختبر البيت" sub="أنشطة عملية بأدوات منزلية" onPress={() => setSub('missions')} />
+          <Tile icon="🧭" title="خريطة الجاهزية" sub="أين تقف في كل باب ومادة" onPress={() => setSub('readiness')} />
           <Tile icon="🗺️" title="خريطة المعرفة" sub="كيف ترتبط دروسك ببعضها" onPress={() => setSub('knowledge')} />
           <Tile icon="👥" title="الاختبار الجماعي" sub="أكثر من طالب على جهاز واحد" onPress={() => setSub('party')} />
           {gp.rescue ? <Tile icon="🛟" title="مسار تحسين الدرجة" sub={`${gp.rescue.subject}: ${(gp.rescue.steps || []).filter(Boolean).length} من 3 خطوات`} onPress={() => setSub('rescue')} /> : null}
@@ -285,6 +295,7 @@ export default function Home({ onChangeGrade }) {
           <Txt color={onCover} style={{ marginTop: 6 }}>{`🦉 ${homeCheer({ pct, streak: o.streak })}`}</Txt>
         </View>
 
+        <SaveStatus onlyError />
         {newBadges.length ? (
           <Celebrate><Card style={{ borderColor: theme.accent, borderWidth: 2 }}>
             <View accessible accessibilityLiveRegion="polite">
@@ -295,12 +306,7 @@ export default function Home({ onChangeGrade }) {
           </Card></Celebrate>
         ) : null}
 
-        <Card style={{ borderColor: theme.primary, borderWidth: 2 }}>
-          <Txt size={13} color={theme.sub}>مهمتي الآن</Txt>
-          <Txt size={20} weight="800" style={{ marginTop: 2 }}>{`${task.icon} ${task.title}`}</Txt>
-          <Txt color={theme.sub} style={{ marginTop: 4 }}>{task.body}</Txt>
-          <Btn title={task.cta} onPress={() => doTask(task.action)} />
-        </Card>
+        <CoachCard plan={plan} onDo={doTask} onDismiss={dismiss} />
 
         {visibleOrder(settings).map((k) => SEC[k] || null)}
         {settings.simpleHome ? <Txt size={13} color={theme.sub} style={{ marginTop: 8 }}>أنت في «الوضع البسيط». يمكنك إيقافه وتخصيص الرئيسية من الإعدادات.</Txt> : null}

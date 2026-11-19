@@ -4,7 +4,9 @@ import { useApp } from '../context/AppContext';
 import { GATED, PASS_MARK, correctText, fmtTime, gradeExam, gradeQuestion, isAnswered, isComplete, qTitle } from '../utils/exam';
 import { mergeNotes } from '../utils/notes';
 import { applyDetails } from '../utils/errors';
-import { isOfficial } from '../utils/build';
+import { isOfficialKind } from '../utils/examPolicy';
+import { appendEvents, makeEvent } from '../utils/learningEvents';
+import { lookupQ } from '../utils/qindex';
 import { addTo, todayKey } from '../utils/activity';
 import { fail, success } from '../utils/feedback';
 import Question from '../components/Questions';
@@ -58,7 +60,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenRescue, ini
     const r = gradeExam(exam, answers);
     if (r.percent >= PASS_MARK) success(); else fail();
     const nowIso = new Date().toISOString();
-    const official = isOfficial(exam.kind);
+    const official = isOfficialKind(exam.kind);
     const old = (progress[gradeId] && progress[gradeId].results) || [];
     // الجواهر لاختبارات المنهج فقط: أول محاولة 2 + درجتك÷10، وفي الإعادة تُكسب فقط عند تحسّن الدرجة.
     const prev = old.filter((x) => x.examId === exam.id).map((x) => x.percent);
@@ -73,6 +75,10 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenRescue, ini
       const seen = { ...(gp.seen || {}) }; qs.forEach((x) => { seen[x.id] = 1; });
       const out = {
         notes: mergeNotes(gp.notes || [], wrongNotes), errors: er.errors, seen,
+        events: appendEvents(gp.events, [
+          ...r.details.map((d) => { const h = lookupQ(gradeId, d.q.id); return makeEvent('question_answered', { s: exam.subject, c: h && h.ch ? `${h.book.id}:${h.ch.id}` : undefined, q: d.q.id, f: d.fraction }); }),
+          makeEvent('exam_finished', { s: exam.subject, n: r.percent }),
+        ]),
         activity: addTo(gp.activity, todayKey(), { secs: credited, questions: nQ, correct }),
         subjTime: { ...(gp.subjTime || {}), [exam.subject]: ((gp.subjTime || {})[exam.subject] || 0) + credited },
         results: [...(gp.results || []), {

@@ -2,14 +2,14 @@
 import React, { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { useApp } from '../context/AppContext';
-import { dueCards, rateCard } from '../utils/srs';
+import { dueCards, dueInfo, rateCard } from '../utils/srs';
 import { addDays, ymd } from '../utils/dates';
 import { success } from '../utils/feedback';
 import { Back, Bar, Btn, Card, Txt } from '../components/UI';
 
 const SESSION = 10;
 export default function CardsReview({ onBack }) {
-  const { theme, gradeId, progress, patchGrade, logActivity } = useApp();
+  const { theme, gradeId, progress, patchGrade, logActivity, recordEvents } = useApp();
   const notes = (progress[gradeId] && progress[gradeId].notes) || [];
   const [queue] = useState(() => dueCards(notes).slice(0, SESSION).map((n) => n.id));
   const [i, setI] = useState(0);
@@ -22,6 +22,7 @@ export default function CardsReview({ onBack }) {
     if (n) {
       patchGrade(gradeId, (g) => ({ notes: (g.notes || []).map((x) => (x.id === n.id ? rateCard(x, grade) : x)) }));
       logActivity(gradeId, { questions: 1, correct: grade === 'easy' ? 1 : 0 });
+      recordEvents(gradeId, [{ type: 'card_reviewed', s: n.subject, f: grade === 'easy' ? 1 : grade === 'hard' ? 0.5 : 0 }]);
     }
     setStat({ ...stat, [grade]: stat[grade] + 1 });
     setShown(false); setI(i + 1);
@@ -59,6 +60,7 @@ export default function CardsReview({ onBack }) {
       <Card>
         <Txt color={theme.sub} size={13}>{n.kind === 'definition' ? 'ما التعريف؟' : 'السؤال'}</Txt>
         <Txt size={21} weight="800" style={{ marginTop: 4 }}>{n.title}</Txt>
+        <Txt size={13} color={theme.sub} style={{ marginTop: 4 }}>{`لماذا الآن؟ ${dueInfo(n).reason}`}</Txt>
         {shown ? <Txt size={18} style={{ marginTop: 10 }} color={theme.primary}>{n.body}</Txt> : <Txt color={theme.sub} style={{ marginTop: 10 }}>قل الجواب بصوتك أولاً، ثم اكشفه.</Txt>}
       </Card>
       {!shown ? <Btn title="أظهر الجواب" onPress={() => setShown(true)} /> : (

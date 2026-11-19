@@ -8,7 +8,7 @@ import { fmtDuration } from '../utils/activity';
 import { cancelFocusEnd, scheduleFocusEnd } from '../utils/reminders';
 import { newId } from '../utils/profiles';
 import { success } from '../utils/feedback';
-import { Back, Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
+import { Back, Btn, Card, Chip, Collapsible, Field, H, Row, Section, Txt } from '../components/UI';
 
 const DURATIONS = [10, 15, 25, 45];
 const ACH = [['yes', 'حققت هدفي'], ['part', 'حققت جزءاً منه'], ['no', 'لم أحققه']];
@@ -16,7 +16,7 @@ const ACH_TEXT = { yes: 'تحقق الهدف', part: 'تحقق جزء من ال�
 const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.max(0, sec % 60)).padStart(2, '0')}`;
 
 export default function Focus({ onBack }) {
-  const { theme, gradeId, progress, patchGrade, logActivity, settings } = useApp();
+  const { theme, gradeId, progress, patchGrade, logActivity, recordEvents, settings } = useApp();
   const gp = progress[gradeId] || {};
   const idx = qIndex(gradeId);
   const subjectList = [...new Set([...idx.subjects, ...SUBJECTS])];
@@ -25,6 +25,7 @@ export default function Focus({ onBack }) {
 
   const [subject, setSubject] = useState(idx.subjects[0] || SUBJECTS[0]);
   const [chapterKey, setChapterKey] = useState(null);
+  const [openLessons, setOpenLessons] = useState(false);
   const [mins, setMins] = useState(25);
   const [goal, setGoal] = useState('');
   const [phase, setPhase] = useState(active ? 'running' : 'setup'); // setup | running | summary
@@ -94,7 +95,7 @@ export default function Focus({ onBack }) {
     const c = done.chapterKey ? idx.chapters.find((x) => x.key === done.chapterKey) : null;
     const entry = { id: newId(), date: new Date().toISOString(), subject: done.subject, chapterTitle: c ? c.ch.title : '', planned: done.planned, mins: done.mins, goal: done.goal, achieved, note: note.trim() };
     patchGrade(gradeId, (g) => ({ sessions: [...(g.sessions || []), entry].slice(-200) }));
-    if (done.mins >= 1) logActivity(gradeId, { secs: done.mins * 60, sessions: done.mins >= 5 ? 1 : 0 }, done.subject);
+    if (done.mins >= 1) { logActivity(gradeId, { secs: done.mins * 60, sessions: done.mins >= 5 ? 1 : 0 }, done.subject); recordEvents(gradeId, [{ type: 'focus_completed', s: done.subject, n: done.mins * 60 }]); }
     session.current = null; setDone(null); setAchieved(null); setNote(''); setGoal(''); setPhase('setup');
   };
 
@@ -142,20 +143,21 @@ export default function Focus({ onBack }) {
       <Back onPress={onBack} label="رجوع إلى الرئيسية" />
       <Txt size={26} weight="800" accessibilityRole="header">جلسة التركيز</Txt>
       <Txt color={theme.sub} style={{ marginBottom: 8 }}>{`${sessions.length} جلسات محفوظة، مجموعها ${fmtDuration(totalMins * 60)}.`}</Txt>
-      <H size={17}>المادة</H>
-      <Row style={{ flexWrap: 'wrap' }}>{subjectList.map((s) => <Chip key={s} label={s} active={subject === s} onPress={() => { setSubject(s); setChapterKey(null); }} />)}</Row>
-      {chapters.length ? (
-        <View>
-          <H size={17}>الدرس (اختياري)</H>
-          <Row style={{ flexWrap: 'wrap' }}>
-            <Chip label="بلا درس محدد" active={!chapterKey} onPress={() => setChapterKey(null)} />
-            {chapters.map((c) => <Chip key={c.key} label={c.ch.title} active={chapterKey === c.key} onPress={() => setChapterKey(c.key)} />)}
-          </Row>
-        </View>
-      ) : null}
-      <H size={17}>مدة الجلسة</H>
-      <Row style={{ flexWrap: 'wrap' }}>{DURATIONS.map((m) => <Chip key={m} label={`${m} دقيقة`} active={mins === m} onPress={() => setMins(m)} />)}</Row>
-      <Field label="هدف الجلسة (اختياري)" value={goal} onChangeText={setGoal} placeholder="مثال: أحل خمس مسائل عن الكسور" />
+      <Section icon="📖" title="ماذا ستدرس؟">
+        <Row style={{ flexWrap: 'wrap' }}>{subjectList.map((s) => <Chip key={s} label={s} active={subject === s} onPress={() => { setSubject(s); setChapterKey(null); }} />)}</Row>
+        {chapters.length ? (
+          <Collapsible title="الدرس (اختياري)" icon="🔖" sub={chapterKey ? (chapters.find((c) => c.key === chapterKey) || { ch: { title: '' } }).ch.title : 'بلا درس محدد'} open={openLessons} onToggle={() => setOpenLessons(!openLessons)}>
+            <Row style={{ flexWrap: 'wrap' }}>
+              <Chip label="بلا درس محدد" active={!chapterKey} onPress={() => setChapterKey(null)} />
+              {chapters.map((c) => <Chip key={c.key} label={c.ch.title} active={chapterKey === c.key} onPress={() => setChapterKey(c.key)} />)}
+            </Row>
+          </Collapsible>
+        ) : null}
+      </Section>
+      <Section icon="⏱️" title="المدة والهدف">
+        <Row style={{ flexWrap: 'wrap' }}>{DURATIONS.map((m) => <Chip key={m} label={`${m} دقيقة`} active={mins === m} onPress={() => setMins(m)} />)}</Row>
+        <Field label="هدف الجلسة (اختياري)" value={goal} onChangeText={setGoal} placeholder="مثال: أحل خمس مسائل عن الكسور" />
+      </Section>
       <Btn title={`ابدأ الجلسة (${mins} دقيقة)`} onPress={start} />
       {sessions.length ? <H>آخر جلساتي</H> : null}
       {[...sessions].reverse().slice(0, 5).map((s) => (
