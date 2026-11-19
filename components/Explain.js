@@ -4,10 +4,12 @@ import { View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { explain } from '../utils/explain';
 import { Btn, Card, Chip, Row, Txt } from './UI';
+import MicroLesson from './MicroLesson';
 
 export default function Explain({ q, answer, onOpenChapter, startOpen = false }) {
   const { theme, gradeId } = useApp();
   const [open, setOpen] = useState(startOpen);
+  const [micro, setMicro] = useState(false);
   if (!open) return <Row style={{ marginTop: 6 }}><Chip label="اشرح لي" onPress={() => setOpen(true)} /></Row>;
   const e = explain(gradeId, q, answer);
   return (
@@ -18,7 +20,11 @@ export default function Explain({ q, answer, onOpenChapter, startOpen = false })
       {e.ok ? <View style={{ marginBottom: 6 }}><Txt weight="700" color={theme.primary}>{e.ok}</Txt></View> : null}
       {e.wrong ? <View style={{ marginBottom: 6 }}><Txt weight="700" color={theme.danger}>{e.fraction > 0 ? 'ما نقص في إجابتك' : 'سبب الخطأ'}</Txt><Txt>{e.wrong}</Txt></View> : null}
       {e.chapter && onOpenChapter ? <Btn title={`راجع: ${e.chapter.title}`} kind="outline" onPress={() => onOpenChapter(e.chapter.bookId, e.chapter.chapterId)} /> : null}
-      <Row><Chip label="إخفاء الشرح" onPress={() => setOpen(false)} /></Row>
+      <Row style={{ flexWrap: 'wrap' }}>
+        <Chip label={micro ? 'إخفاء الدرس المصغر' : 'درس مصغر'} active={micro} onPress={() => setMicro(!micro)} />
+        <Chip label="إخفاء الشرح" onPress={() => setOpen(false)} />
+      </Row>
+      {micro ? <MicroLesson q={q} answer={answer} onOpenChapter={onOpenChapter} /> : null}
     </Card>
   );
 }

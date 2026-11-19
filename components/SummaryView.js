@@ -17,7 +17,7 @@ import { allQuestions } from '../utils/build';
 import { gradeQuestion, isAnswered, correctText } from '../utils/exam';
 
 export default function SummaryView({ bookId, chapterId, onBack, onStart, backLabel = 'رجوع' }) {
-  const { theme, gradeId, progress, patchGrade, logActivity, updateProgress } = useApp();
+  const { theme, gradeId, progress, patchGrade, logActivity, updateProgress, recordEvents } = useApp();
   const hit = findChapter(gradeId, chapterKey(bookId, chapterId));
   const gp = progress[gradeId] || {};
   const key = chapterKey(bookId, chapterId);
@@ -45,6 +45,7 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
   // عند الفتح: يُحسب كمرة قراءة، ويُحفظ في «آخر ما فتحته».
   useEffect(() => {
     if (!hit) return;
+    recordEvents(gradeId, [{ type: 'chapter_opened', s: hit.subject, c: key }]);
     patchGrade(gradeId, (g) => ({
       reads: { ...(g.reads || {}), [key]: ((g.reads || {})[key] || 0) + 1 },
       recent: pushRecent(g.recent, { key: `s:${key}`, kind: 'summary', bookId, chapterId, title: hit.ch.title, sub: hit.subject, done: !!(g.doneChapters || {})[key] }),
