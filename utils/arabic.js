@@ -1,51 +1,60 @@
-// أدوات النص العربي والإنجليزي المستخدمة في التحقق من الإجابات والملاحظات.
+// أدوات مقارنة كتابة الطالب بالإجابة النموذجية، كلمة كلمة.
+// نتجاهل التشكيل وعلامات الترقيم، ونبقي الهمزات والتاء المربوطة كما هي لأنها من الإملاء.
+const MARKS = /[\u064B-\u0652\u0670\u0640]/g;
+const PUNCT = /[،؛؟.,:;!?"'’‘“”«»()[\]{}\-–—_…*﴿﴾/\\]/g;
+const NUMERIC = /^[0-9\u0660-\u0669]+$/;
 
-/**
- * تقسيم النص إلى كلمات مع تجاهل المسافات الزائدة.
- * تُستخدم للتحقق من الحد الأدنى لعدد كلمات ملاحظة الطالب.
- */
-export function wordsOf(value = '') {
-  return String(value ?? '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+// الإنجليزية: لا تفرّق الكلمة بين الحروف الكبيرة والصغيرة (She = she).
+export const cleanWord = (w) => String(w).replace(MARKS, '').replace(PUNCT, '').toLowerCase();
+
+// هل النص إنجليزي في أغلبه؟ لتحديد اتجاه العرض وأداء القراءة الصوتية.
+export const isLatin = (s) => {
+  const t = String(s || '');
+  const lat = (t.match(/[A-Za-z]/g) || []).length; const ar = (t.match(/[\u0600-\u06FF]/g) || []).length;
+  return lat > 0 && lat > ar;
+};
+
+// كلمات النص: نحذف الأرقام والحرف الواحد (مثل أ، ب، ١) لأنها ترقيم لا إجابة.
+export const wordsOf = (s) => String(s || '').split(/\s+/).map(cleanWord).filter((w) => w.length > 1 && !NUMERIC.test(w));
+
+// أقل عدد كلمات يكتبه الطالب قبل أن تظهر له الإجابة النموذجية.
+export const minWords = (model) => Math.min(3, Math.max(1, wordsOf(model).length));
+
+const lastIsOpen = (raw) => raw !== '' && !/\s$/.test(raw);
+
+// إجابة بالصياغة الحرة: الكلمة صحيحة إذا وردت في الإجابة النموذجية بأي موضع.
+export function checkOwn(typed, model) {
+  const set = new Set(wordsOf(model));
+  const list = [...set];
+  const raw = String(typed || '');
+  const toks = wordsOf(raw);
+  return toks.map((w, i) => {
+    if (set.has(w)) return { w, s: 'ok' };
+    if (i === toks.length - 1 && lastIsOpen(raw) && list.some((m) => m.startsWith(w))) return { w, s: 'typing' };
+    return { w, s: 'bad' };
+  });
 }
 
-/**
- * التحقق مما إذا كان النص إنجليزيًا/لاتينيًا أساسًا.
- */
-export function isLatin(value = '') {
-  const text = String(value ?? '');
-  return /[A-Za-z]/.test(text) && !/[\u0600-\u06FF]/.test(text);
+// تمرين نسخ الإجابة النموذجية: الكلمة صحيحة إذا طابقت الكلمة التي في موضعها.
+export function checkCopy(typed, model) {
+  const m = wordsOf(model);
+  const raw = String(typed || '');
+  const toks = wordsOf(raw);
+  return toks.map((w, i) => {
+    const exp = m[i];
+    if (exp === undefined) return { w, s: 'bad' };
+    if (w === exp) return { w, s: 'ok' };
+    if (i === toks.length - 1 && lastIsOpen(raw) && exp.startsWith(w)) return { w, s: 'typing' };
+    return { w, s: 'bad' };
+  });
 }
 
-/**
- * حساب نسبة تطابق نصين، وتُرجع قيمة بين 0 و1.
- */
-export function copyAccuracy(expected = '', actual = '') {
-  const a = String(expected ?? '').trim();
-  const b = String(actual ?? '').trim();
-
-  if (!a && !b) return 1;
-  if (!a || !b) return 0;
-  if (a === b) return 1;
-
-  const rows = a.length + 1;
-  const cols = b.length + 1;
-  const dp = Array.from({ length: rows }, () => Array(cols).fill(0));
-
-  for (let i = 0; i < rows; i++) dp[i][0] = i;
-  for (let j = 0; j < cols; j++) dp[0][j] = j;
-
-  for (let i = 1; i < rows; i++) {
-    for (let j = 1; j < cols; j++) {
-      dp[i][j] = Math.min(
-        dp[i - 1][j] + 1,
-        dp[i][j - 1] + 1,
-        dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
-      );
-    }
-  }
-
-  return Math.max(0, 1 - dp[a.length][b.length] / Math.max(a.length, b.length));
+// نسبة الكلمات التي كتبت صحيحة في موضعها من الإجابة النموذجية (من 0 إلى 1).
+export function copyAccuracy(typed, model) {
+  const m = wordsOf(model);
+  if (!m.length) return 1;
+  const t = wordsOf(typed);
+  let ok = 0;
+  m.forEach((w, i) => { if (t[i] === w) ok += 1; });
+  return ok / m.length;
 }
