@@ -85,9 +85,17 @@ jobs:
           ls data/pdfbooks 2>/dev/null
           echo "الحجم الكلي للكتب المحوّلة:"
           du -sh data/pdfbooks 2>/dev/null
-      - run: npm install
-      - run: npx expo install expo-speech
-      - run: npx expo install --fix
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci || npm install; else npm install; fi
+      - name: Align Expo packages
+        run: |
+          npm ls expo-speech expo-asset > /dev/null 2>&1 || npx expo install expo-speech expo-asset
+          npx expo install --fix
+      - name: Unit tests
+        run: npm test
+      - name: Validate content
+        run: npm run validate:content
       - run: eas update --channel preview --message "Auto update from GitHub Actions" --non-interactive
       - name: Report book conversion failure
         if: always() && steps.convert.outcome == 'failure'
