@@ -72,3 +72,4 @@ ${subjects.length ? `<table><tr><th>المادة</th>${head}<th>المعدل</th
 <p class="info">المعدل العام: <b>${total.avg}</b> &nbsp; الاختبارات المنجزة: <b>${total.exams}</b> &nbsp; الناجحة: <b>${total.passed}</b></p>
 <p class="note">تُحتسب أفضل محاولة لكل اختبار.</p></body></html>`;
 }
+
