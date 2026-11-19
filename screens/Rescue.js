@@ -5,6 +5,8 @@ import { useApp } from '../context/AppContext';
 import { findChapter } from '../utils/qindex';
 import { examFromIds, makeExam, similarIds } from '../utils/build';
 import { lookupQ } from '../utils/qindex';
+import { addDays, ymd } from '../utils/dates';
+import { todayKey } from '../utils/activity';
 import { Back, Btn, Card, Chip, H, Row, Txt } from '../components/UI';
 
 export default function Rescue({ onBack, onStart, onOpenChapter }) {
@@ -46,6 +48,15 @@ export default function Rescue({ onBack, onStart, onOpenChapter }) {
     const qs = examFromIds(gradeId, ids, `اختبار قصير: ${r.subject}`, 'rescue').questions;
     onStart({ ...makeExam({ title: `اختبار قصير: ${r.subject}`, kind: 'rescue', subject: r.subject, questions: qs }), rescueStep: 3 });
   };
+  // أقرب خطوة لم تتم، وتنفيذها بزر واحد.
+  const nextStep = !step1 ? 1 : !step2 ? 2 : !step3 ? 3 : 0;
+  const startNext = () => {
+    if (nextStep === 1) { const c = chapters.find((x) => !reviewed[x.key]) || chapters[0]; if (c) onOpenChapter(c.book.id, c.ch.id); }
+    else if (nextStep === 2) practice();
+    else if (nextStep === 3) retest();
+  };
+  const later = () => { patchGrade(gradeId, (g) => ({ rescue: { ...g.rescue, postponedUntil: ymd(addDays(new Date(), 1)) } })); onBack(); };
+  const postponed = r.postponedUntil && r.postponedUntil > todayKey();
   const clear = () => Alert.alert('إنهاء المسار', 'سيُحذف هذا المسار من القائمة.', [
     { text: 'رجوع', style: 'cancel' }, { text: 'إنهاء', onPress: () => { patchGrade(gradeId, () => ({ rescue: null })); onBack(); } },
   ]);
@@ -61,11 +72,19 @@ export default function Rescue({ onBack, onStart, onOpenChapter }) {
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }}>
       <Back onPress={onBack} label="رجوع إلى الرئيسية" />
-      <Txt size={26} weight="800" accessibilityRole="header">مسار تحسين الدرجة</Txt>
+      <Txt size={26} weight="800" accessibilityRole="header">لنثبت هذا الباب</Txt>
       <Card>
         <Txt weight="700">{r.examTitle}</Txt>
-        <Txt color={theme.sub} style={{ marginTop: 4 }}>{`درجتك: ${r.startPercent} من 100. هذه نقطة بداية، لا حكم نهائي.`}</Txt>
+        <Txt color={theme.sub} style={{ marginTop: 4 }}>{`نتيجتك السابقة ${r.startPercent} من 100. هي نقطة بداية فقط.`}</Txt>
       </Card>
+      {nextStep ? (
+        <Card style={{ borderColor: theme.accent, borderWidth: 2 }}>
+          <Txt weight="800">{`الخطوة التالية: ${['', 'راجع نقاط ضعفك', 'تدريب قصير', 'اختبار قصير'][nextStep]}`}</Txt>
+          {postponed ? <Txt color={theme.sub} size={13}>{`أجّلت هذا المسار إلى ${r.postponedUntil}. تستطيع البدء متى شئت.`}</Txt> : null}
+          <Btn title="أبدأ الآن" onPress={startNext} />
+          <Btn title="لاحقاً" kind="outline" onPress={later} />
+        </Card>
+      ) : <Card><Txt weight="700" color={theme.primary}>أنهيت الخطوات الثلاث. أحسنت.</Txt></Card>}
 
       <Step n={1} title="راجع نقاط ضعفك" done={step1}>
         {chapters.length === 0 ? <Txt color={theme.sub}>لا توجد أبواب محددة.</Txt> : chapters.map((c) => (

@@ -6,6 +6,8 @@ import { addSnapshot, deleteSnapshot, fmtWhen, listSnapshots, makeBackupText, pa
 import { testSound } from '../utils/feedback';
 import { DEFAULT_ORDER, fullOrder, labelOf } from '../utils/homeLayout';
 import { pinHash } from '../utils/pin';
+import SaveStatus from '../components/SaveStatus';
+import ContentManager from '../components/ContentManager';
 import { DEFAULT_RATE, RATES, applyVoice, listArabicVoices, speakTest, ttsAvailable } from '../utils/tts';
 import { Back, Btn, Card, Chip, Field, H, NavRow, Row, Section, Txt } from '../components/UI';
 
@@ -27,6 +29,7 @@ export default function Settings({ onChangeGrade, innerBack }) {
   const [school, setSchool] = useState(user.school);
   const [section, setSection] = useState(user.section);
   const [pw, setPw] = useState('');
+  const [encrypt, setEncrypt] = useState(true); // التشفير هو الخيار الموصى به
   const [busy, setBusy] = useState(false);
   const [restore, setRestore] = useState('');
   const [restorePw, setRestorePw] = useState('');
@@ -50,17 +53,24 @@ export default function Settings({ onChangeGrade, innerBack }) {
     Alert.alert('تجربة الصوت', err ? `تعذر تشغيل الصوت: ${err}` : 'تم تشغيل الصوت. إن لم تسمعه فارفع صوت الجهاز.');
   };
   const markBackup = () => updateSettings({ lastBackup: new Date().toISOString() });
-  const doExport = () => {
+  const runExport = () => {
     const p = exportStudent(); if (!p) return;
     setBusy(true);
     setTimeout(async () => {
       try {
-        const text = makeBackupText(p, pw.trim() || null);
+        const text = makeBackupText(p, encrypt ? pw.trim() : null);
         await Share.share({ message: text, title: 'نسخة احتياطية من بياناتي' });
         setCopies(await addSnapshot(p)); markBackup();
       } catch (e) { Alert.alert('تعذر التصدير', 'حاول مرة أخرى.'); }
       setBusy(false);
     }, 60);
+  };
+  const doExport = () => {
+    if (encrypt) return runExport();
+    // نسخة بلا كلمة مرور: نص مقروء لكل من يصل إليه، فنطلب تأكيداً صريحاً.
+    Alert.alert('نسخة غير مشفرة', 'ستكون النسخة نصاً مقروءاً يرى فيه أي شخص يصل إليه اسمك ودرجاتك وملاحظاتك. هل تريد المتابعة دون كلمة مرور؟', [
+      { text: 'إلغاء', style: 'cancel' }, { text: 'تصدير غير مشفر', style: 'destructive', onPress: runExport },
+    ]);
   };
   const doLocal = async () => { const p = exportStudent(); if (!p) return; setCopies(await addSnapshot(p)); markBackup(); Alert.alert('تم', 'حُفظت نسخة على هذا الجهاز.'); };
 
@@ -221,9 +231,14 @@ export default function Settings({ onChangeGrade, innerBack }) {
         <Txt weight="700" size={18} style={{ marginBottom: 6 }}>نسخة احتياطية</Txt>
         <Txt color={theme.sub}>احفظ نسخة من درجاتك وجواهرك وملاحظاتك ونشاطك، لتستعيدها إن حذفت التطبيق أو غيّرت الهاتف.</Txt>
         <Txt weight="700" style={{ marginTop: 8 }}>{`آخر نسخة: ${fmtWhen(settings.lastBackup)}`}</Txt>
-        <Field label="كلمة مرور للنسخة (اختياري)" value={pw} onChangeText={setPw} secureTextEntry placeholder="اتركها فارغة لنسخة غير مشفرة" />
-        <Txt size={13} color={theme.sub}>{pw.trim() ? 'ستُشفَّر النسخة بكلمة المرور. لا يمكن استعادتها دون الكلمة، فاحفظها جيداً.' : 'بلا كلمة مرور تُصدَّر النسخة نصاً مقروءاً.'}</Txt>
-        <Btn title={busy ? 'جارٍ التجهيز...' : 'تصدير نسخة احتياطية'} disabled={busy} onPress={doExport} />
+        <Toggle label="تشفير النسخة بكلمة مرور (موصى به)" hint="تحمي خصوصيتك إن وصلت النسخة إلى شخص آخر" value={encrypt} onChange={setEncrypt} />
+        {encrypt ? (
+          <View>
+            <Field label="كلمة مرور النسخة (6 أحرف فأكثر)" value={pw} onChangeText={setPw} secureTextEntry />
+            <Txt size={13} color={theme.danger}>كلمة المرور لا يمكن استعادتها. إن نسيتها فلن تستطيع فتح النسخة أبداً، فاكتبها في مكان آمن.</Txt>
+          </View>
+        ) : <Txt size={13} color={theme.danger}>تنبيه: النسخة بلا كلمة مرور نص مقروء. لا ترسلها إلا لمن تثق به.</Txt>}
+        <Btn title={busy ? 'جارٍ التجهيز...' : 'تصدير نسخة احتياطية'} disabled={busy || (encrypt && pw.trim().length < 6)} onPress={doExport} />
         <Btn title="حفظ نسخة على هذا الجهاز الآن" kind="outline" onPress={doLocal} />
         <Toggle label="نسخ تلقائي على الجهاز" hint="مرة كل يوم تقريباً عند فتح التطبيق، وتُحفظ آخر 5 نسخ" value={settings.autoBackup} onChange={(v) => updateSettings({ autoBackup: v })} />
         {copies.length ? <H size={17}>النسخ المحفوظة على الجهاز</H> : null}
@@ -254,6 +269,7 @@ export default function Settings({ onChangeGrade, innerBack }) {
     { key: 'notif', icon: '🔔', title: 'الإشعارات والتذكيرات', sub: settings.notifications && !settings.offline ? 'مفعّلة' : 'متوقفة', blocks: [B_notif] },
     { key: 'learn', icon: '🧭', title: 'التعلم والرئيسية', sub: `الاختبارات الكتابية: ${({ ask: 'أسأل كل مرة', all: 'كل الأسئلة', nowrite: 'بلا كتابة' })[settings.modePref || 'ask']}${settings.simpleHome ? '، الوضع البسيط' : ''}`, blocks: [B_mode, B_home] },
     { key: 'security', icon: '🔒', title: 'الأمان والخصوصية', sub: settings.appPin ? 'قفل التطبيق مفعّل' : 'قفل التطبيق غير مفعّل', blocks: [B_lock] },
+    { key: 'content', icon: '📦', title: 'المحتوى والعمل دون اتصال', sub: 'ما هو مضمَّن وجاهز دون إنترنت', blocks: [<ContentManager key="cm" />] },
     { key: 'backup', icon: '💾', title: 'النسخ الاحتياطي', sub: `آخر نسخة: ${fmtWhen(settings.lastBackup)}`, blocks: [B_backup] },
   ];
   const cur = PAGES.find((p) => p.key === page);
@@ -269,9 +285,10 @@ export default function Settings({ onChangeGrade, innerBack }) {
       ) : (
         <View>
           <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 4 }}>الإعدادات</Txt>
-          <Txt color={theme.sub} style={{ marginBottom: 12 }}>اختر قسماً لتعدّل ما فيه.</Txt>
+          <Txt color={theme.sub} style={{ marginBottom: 4 }}>اختر قسماً لتعدّل ما فيه.</Txt>
+          <View style={{ marginBottom: 12 }}><SaveStatus /></View>
           {PAGES.map((p) => <NavRow key={p.key} icon={p.icon} title={p.title} sub={p.sub} onPress={() => setPage(p.key)} />)}
-          <Section icon="👋" title="الحساب">
+          <Section icon="👋" title="ملف الطالب على هذا الجهاز">
             <Btn title="تسجيل الخروج (بياناتي تبقى محفوظة)" kind="outline" onPress={logout} />
             <Btn title="حذف بياناتي من هذا الجهاز" kind="outline" onPress={doDelete} />
           </Section>

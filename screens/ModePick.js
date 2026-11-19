@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { GATED } from '../utils/exam';
-import { isOfficial } from '../utils/build';
+import { isOfficialKind } from '../utils/examPolicy';
 import { Back, Btn, Card, Chip, Row, Txt } from '../components/UI';
 
 export default function ModePick({ exam, onChoose, onBack }) {
@@ -24,7 +24,7 @@ export default function ModePick({ exam, onChoose, onBack }) {
       </Card>
       <Card>
         <Txt size={18} weight="800">بدون كتابة</Txt>
-        <Txt color={theme.sub}>{`${total - written} سؤالاً: اختيار من متعدد، صح وخطأ، ترتيب، وصل، وإكمال كلمة.${isOfficial(exam.kind) ? ' لا تدخل نتيجته في معدلك الرسمي.' : ''}`}</Txt>
+        <Txt color={theme.sub}>{`${total - written} سؤالاً: اختيار من متعدد، صح وخطأ، ترتيب، وصل، وإكمال كلمة.${isOfficialKind(exam.kind) ? ' لا تدخل نتيجته في معدلك الرسمي.' : ''}`}</Txt>
         <Btn title="ابدأ بلا كتابة" kind="outline" disabled={total - written === 0} onPress={() => choose('nowrite')} />
       </Card>
       <Row><Chip label={remember ? '✓ تذكّر اختياري ولا تسألني مرة أخرى' : 'تذكّر اختياري ولا تسألني مرة أخرى'} active={remember} onPress={() => setRemember(!remember)} /></Row>

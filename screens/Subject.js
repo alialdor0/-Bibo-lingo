@@ -10,6 +10,7 @@ import { buildCustom, examFromIds } from '../utils/build';
 import { fmtDuration } from '../utils/activity';
 import JourneyPath from '../components/JourneyPath';
 import { remainingText, statusOf, styleOf, titleText } from '../data/subjectStyle';
+import { contentStatusOf } from '../data/contentStatus';
 import { Back, Bar, Btn, Card, Chip, H, Row, Txt } from '../components/UI';
 
 export default function Subject({ name, onBack, onOpenChapter, onStart }) {
@@ -30,6 +31,7 @@ export default function Subject({ name, onBack, onOpenChapter, onStart }) {
       <Back onPress={onBack} label="رجوع إلى الرئيسية" />
       <Txt size={26} weight="800" accessibilityRole="header">{`${styleOf(name).icon} ${name}`}</Txt>
       <Txt weight="700" color={styleOf(name).color}>{`${statusOf(s)}، ${titleText(s)}`}</Txt>
+      {contentStatusOf(gradeId).state === 'partial' ? <Txt color={theme.danger} size={13}>{`⚠ ${contentStatusOf(gradeId).label}`}</Txt> : null}
       <Card style={{ borderColor: styleOf(name).color, borderWidth: 2 }}>
         <Txt weight="700">{`أنجزت ${s.doneChapters} من ${s.chapters} وحدات (${s.coverage}٪)`}</Txt>
         <Bar percent={s.coverage} label={`إنجاز ${name}`} />

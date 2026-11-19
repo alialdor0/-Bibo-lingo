@@ -12,7 +12,7 @@ import CardsReview from './CardsReview';
 import Plan from './Plan';
 import Diary from './Diary';
 import { styleOf } from '../data/subjectStyle';
-import { dueCards } from '../utils/srs';
+import { dueCards, dueInfo } from '../utils/srs';
 
 const FILTERS = [['all', 'الكل'], ['l0', 'جديدة'], ['l1', 'قيد التعلم'], ['l2', 'متقنة'], ['fav', 'المفضلة'], ['pin', 'المثبتة'], ['need', 'أحتاج أن أفهم'], ['card', 'بطاقات'], ['draw', 'رسوم'], ['task', 'مهام مراجعة']];
 const NEW_KINDS = [['note', 'ملاحظة'], ['card', 'بطاقة سؤال وجواب'], ['need', 'أحتاج أن أفهم']];
@@ -189,6 +189,7 @@ export default function Notebook({ onOpenChapter, intent, onIntentDone }) {
           ) : <Txt style={{ marginTop: 4, marginBottom: 8 }}>{n.kind === 'card' ? `ج: ${n.body}` : n.body}</Txt>}
           {n.kind === 'draw' && n.alt ? <Txt color={theme.sub}>{n.alt}</Txt> : null}
           {n.task && !n.task.done ? <Txt color={theme.primary} weight="700">مهمة مراجعة قائمة</Txt> : null}
+          {(n.kind === 'card' || n.kind === 'definition') && dueInfo(n).due ? <Txt size={13} color={theme.sub}>{`مستحقة للمراجعة: ${dueInfo(n).reason}`}</Txt> : null}
           <Row style={{ flexWrap: 'wrap' }}>
             {n.kind !== 'draw' ? <Chip label={LEVEL[n.level]} active={n.level === 2} onPress={() => patch(n.id, { level: (n.level + 1) % 3 })} /> : null}
             <Chip label={n.fav ? 'مفضلة' : 'تفضيل'} active={n.fav} onPress={() => patch(n.id, { fav: !n.fav })} />

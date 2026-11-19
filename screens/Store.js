@@ -3,7 +3,7 @@ import { Alert, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { CATS, COLLECTIONS, SEASONS, STORE_ITEMS, currentSeason, findItem, itemState } from '../data/store';
 import { findBadge } from '../utils/badges';
-import { isOfficial } from '../utils/build';
+import { isOfficialKind } from '../utils/examPolicy';
 import { success } from '../utils/feedback';
 import { Btn, Card, Chip, H, Row, Txt } from '../components/UI';
 
@@ -17,7 +17,7 @@ export default function Store() {
   const gp = progress[gradeId] || {};
   const owned = inv.owned || []; const eq = inv.equipped || {};
   const month = new Date().getMonth() + 1;
-  const passedSubjects = useMemo(() => [...new Set((gp.results || []).filter((r) => isOfficial(r.kind) || r.kind === 'pages' || r.kind === 'semester').filter((r) => r.percent >= 50).map((r) => r.subject))], [gp.results]);
+  const passedSubjects = useMemo(() => [...new Set((gp.results || []).filter((r) => isOfficialKind(r.kind)).filter((r) => r.percent >= 50).map((r) => r.subject))], [gp.results]);
   const ctx = { owned, gems, badges: gp.badges || {}, passedSubjects, month, badgeName: (id) => (findBadge(id) || {}).name || id };
   const season = SEASONS[currentSeason(month)];
 

@@ -10,7 +10,7 @@ import { ActionGrid, Btn, Card, Collapsible, H, NavRow, Row, Section, Txt } from
 import ProgressDashboard from '../components/ProgressDashboard';
 import TrendChart from '../components/TrendChart';
 import { levelOf } from '../utils/level';
-import { OFFICIAL } from '../utils/results';
+import { countsInAverage } from '../utils/examPolicy';
 import { Bar } from '../components/UI';
 import { PASS_MARK, fmtTime } from '../utils/exam';
 import Store from './Store';
@@ -20,7 +20,7 @@ import Badges from './Badges';
 import Certificate from './Certificate';
 import Family from './Family';
 
-export default function Profile({ onChangeGrade, intent, onIntentDone }) {
+export default function Profile({ onChangeGrade, intent, onIntentDone, onOpenSub }) {
   const { theme, user, gradeId, progress, gems, inv } = useApp();
   const [sub, setSub] = useState(null); // null | store | settings | calendar | badges | certificate | family
   const [openDash, setOpenDash] = useState(false);
@@ -37,7 +37,7 @@ export default function Profile({ onChangeGrade, intent, onIntentDone }) {
   const sticker = equippedValue(inv, 'sticker', '');
   const o = overview(gradeId, gp); const ident = identityOf(o);
   const lv = levelOf(o);
-  const trend = results.filter((r) => OFFICIAL.includes(r.kind)).sort((a, b) => a.date.localeCompare(b.date));
+  const trend = results.filter(countsInAverage).sort((a, b) => a.date.localeCompare(b.date));
   const badgeN = BADGES.filter((b) => (gp.badges || {})[b.id]).length;
 
   useEffect(() => {
@@ -100,6 +100,7 @@ export default function Profile({ onChangeGrade, intent, onIntentDone }) {
       </Section>
 
       <Section icon="📊" title="أرقامي">
+        {onOpenSub ? <NavRow icon="🧭" title="خريطة الجاهزية" sub="مؤشر متابعة لكل مادة وباب" onPress={() => onOpenSub('readiness')} /> : null}
         <Card>
           <Row style={{ justifyContent: 'space-around' }}>
             {[['المعدل', sum.avg], ['الاختبارات', sum.exams], ['الناجحة', sum.passed]].map(([l, v]) => (

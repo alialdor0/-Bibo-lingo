@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { STAGES } from '../data/stages';
 import { STAGE_ENCOURAGE, STAGE_STYLE } from '../data/subjectStyle';
+import { contentStatusOf } from '../data/contentStatus';
 import { Btn, Card, Txt } from '../components/UI';
 
 // mode='stage': اختيار المرحلة. mode='grade': اختيار الصف داخل المرحلة.
@@ -30,7 +31,12 @@ export default function Pick({ mode, stageId, canBack, onBack, onStage, onGrade 
                   <Txt size={22} weight="800">{`المرحلة ${it.name}`}</Txt>
                   <Txt color={theme.sub}>{`${STAGE_STYLE[it.id].tag}: ${STAGE_STYLE[it.id].line}`}</Txt>
                 </View>
-              ) : <Txt size={20} weight="700">{it.name}</Txt>}
+              ) : (
+                <View>
+                  <Txt size={20} weight="700">{it.name}</Txt>
+                  {mode === 'grade' ? <Txt size={13} weight="700" color={contentStatusOf(it.id).state === 'verified' ? theme.primary : theme.danger}>{`${contentStatusOf(it.id).state === 'verified' ? '✓' : '⚠'} ${contentStatusOf(it.id).label}`}</Txt> : null}
+                </View>
+              )}
             </Card>
           </Pressable>
         ))}
