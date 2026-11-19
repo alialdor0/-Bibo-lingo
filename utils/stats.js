@@ -3,7 +3,7 @@ import { bestByExam } from './results';
 import { qIndex } from './qindex';
 import { errorStats } from './errors';
 import { bestStreak, streakOf, sumDays, totalSecs } from './activity';
-import { isOfficial } from './build';
+import { isOfficialKind } from './examPolicy';
 
 const mean = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
 
@@ -26,7 +26,7 @@ export function subjectStats(gradeId, gp) {
   return idx.subjects.map((name) => {
     const chs = idx.chapters.filter((c) => c.subject === name);
     const doneN = chs.filter((c) => cp[c.key].done).length;
-    const mine = results.filter((r) => r.subject === name && isOfficial(r.kind));
+    const mine = results.filter((r) => r.subject === name && isOfficialKind(r.kind));
     const best = bestByExam(mine);
     const byExam = {};
     mine.forEach((r) => { (byExam[r.examId] = byExam[r.examId] || []).push(r); });
