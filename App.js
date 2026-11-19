@@ -3,6 +3,7 @@ import { AppState, BackHandler, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AppProvider, useApp } from './context/AppContext';
+import { SettingsProvider } from './context/SettingsContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import Login from './screens/Login';
 import Pick from './screens/Pick';
@@ -62,9 +63,11 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <ErrorBoundary>
+        <SettingsProvider>
         <AppProvider>
           <Root />
         </AppProvider>
+        </SettingsProvider>
       </ErrorBoundary>
     </SafeAreaProvider>
   );
