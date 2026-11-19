@@ -1,5 +1,5 @@
 // تصحيح الأسئلة وحساب الدرجات.
-import { copyAccuracy, minWords, wordsOf } from './arabic.js';
+import { copyAccuracy, minWords, wordsOf } from './arabic';
 export const PASS_MARK = 50;
 export const PRACTICE_PASS = 0.8;
 // الأسئلة الكتابية: لا ينتقل الطالب إلى السؤال التالي قبل إكمال الإجابة.
@@ -20,6 +20,7 @@ export const qTitle = (q) => (q.type === 'def' ? `ما تعريف: ${q.term}؟` 
 const norm = (s) => {
   let x = String(s || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[إأآٱ]/g, 'ا');
   x = x.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+  x = x.replace(/[\u2019\u2018]/g, "'").replace(/[\u201C\u201D]/g, '"');
   x = x.replace(/[\u2212\u2013\u2014\u2011]/g, '-').replace(/\u066B/g, '.').replace(/\u00D7/g, 'x').replace(/\s+/g, ' ').trim();
   if (!/[\u0600-\u06FF]/.test(x)) x = x.replace(/\s+/g, '').toLowerCase();
   return x;
@@ -147,4 +148,3 @@ export function isComplete(q, a) {
   }
   return q.items.filter((it) => isComplete(it, a[it.id])).length >= q.need;
 }
-
