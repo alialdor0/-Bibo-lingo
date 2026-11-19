@@ -2,15 +2,18 @@
 // لا يحتاج اتصالاً ولا ذكاءً اصطناعياً: الفكرة تُستخرج بمطابقة كلمات السؤال مع أقسام وتعريفات ملخص الباب.
 import { answerText, correctText, gradeQuestion, isAnswered, qTitle } from './exam';
 import { lookupQ, qIndex } from './qindex';
+import { EXPLANATIONS } from '../data/explanationCatalog';
+import { similarIds } from './build';
 
 const STOP = new Set(['هذا', 'هذه', 'ذلك', 'التي', 'الذي', 'الذين', 'على', 'إلى', 'الى', 'عن', 'من', 'في', 'هي', 'هو', 'ما', 'ماذا', 'كيف', 'لماذا', 'علل', 'عرف', 'اذكر', 'اكتب', 'أكمل', 'اكمل', 'أي', 'اي', 'كل', 'بين', 'عند', 'التالية', 'الآتية', 'الاتية', 'صح', 'خطأ', 'خطا', 'ثم', 'أو', 'او', 'لا', 'أن', 'ان', 'إن', 'كان', 'يكون', 'تكون', 'ذات', 'ذو', 'قد', 'مع', 'بعد', 'قبل', 'حتى', 'لكن', 'غير']);
+const STOP_EN = new Set(['the', 'and', 'with', 'are', 'was', 'were', 'for', 'you', 'his', 'her', 'they', 'this', 'that', 'have', 'has', 'had', 'from', 'what', 'which', 'who', 'how', 'why', 'when', 'where', 'will', 'would', 'can', 'not', 'she', 'him', 'them', 'our', 'your', 'its', 'but', 'all', 'any', 'one', 'two', 'make', 'put', 'write', 'choose', 'complete', 'sentence', 'words', 'word', 'which', 'correct', 'wrong', 'true', 'false']);
 const MARKS = /[\u064B-\u0652\u0670\u0640]/g;
 const norm = (s) => String(s || '').replace(MARKS, '').replace(/[إأآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
 const toks = (s) => {
   const out = new Set();
   norm(s).split(/[^\u0600-\u06FFa-zA-Z0-9]+/).forEach((w) => {
     let x = w.replace(/^(وال|بال|كال|فال|لل|ال)/, '');
-    if (x.length >= 3 && !STOP.has(x)) out.add(x);
+    if (x.length >= 3 && !STOP.has(x) && !STOP_EN.has(x.toLowerCase())) out.add(x.toLowerCase());
   });
   return out;
 };
@@ -66,3 +69,35 @@ export function explain(gradeId, q, answer) {
 
 export const hasChapter = (gradeId, q) => !!(lookupQ(gradeId, q.id) && lookupQ(gradeId, q.id).ch);
 export const allSubjects = (gradeId) => qIndex(gradeId).subjects;
+
+// جملة مثال من ملخص الباب نفسه (تحتوي «مثال» أو «مثل»)، الأقرب إلى كلمات السؤال. لا نخترع أمثلة.
+function findExample(gradeId, q) {
+  const hit = lookupQ(gradeId, q.id); const sum = hit && hit.ch && hit.ch.summary; if (!sum) return null;
+  const qt = new Set([...toks(qTitle(q)), ...toks(correctText(q))]);
+  let best = null; let bs = 0;
+  const scan = (text) => String(text || '').split(/(?<=[.؟!۔])\s+|\n+/).forEach((s) => {
+    const x = s.trim(); if (x.length < 12 || !/(مثال|مثل|for example|e\.g\.|example)/i.test(x)) return;
+    const sc = overlap(qt, toks(x)); if (sc > bs) { bs = sc; best = x; }
+  });
+  (sum.sections || []).forEach((x) => scan(x.body));
+  (sum.definitions || []).forEach((d) => scan(d.def));
+  return best && bs >= 1 ? { text: best.length > 260 ? `${best.slice(0, 257)}...` : best, reviewed: false } : null;
+}
+
+// الشرح متعدد الطبقات: شرح مبسط، مثال، خطأ شائع، سؤال فحص، ومصدر الباب.
+// reviewed=true يعني أن الطبقة من الكتالوج المراجع يدوياً، وfalse تعني مستخرجة آلياً من ملخص الباب.
+export function explainLayers(gradeId, q, answer) {
+  const base = explain(gradeId, q, answer);
+  const cat = EXPLANATIONS[q.id] && EXPLANATIONS[q.id].reviewed ? EXPLANATIONS[q.id] : null;
+  const simple = cat && cat.simple ? { text: cat.simple, reviewed: true } : base.idea ? { title: base.idea.title, text: base.idea.text, reviewed: false } : null;
+  const example = cat && cat.example ? { text: cat.example, reviewed: true } : findExample(gradeId, q);
+  const mistake = cat && cat.commonMistake ? { text: cat.commonMistake, reviewed: true }
+    : (answer !== undefined && isAnswered(answer) && base.fraction < 1 && base.wrong ? { text: base.wrong, reviewed: false } : null);
+  let check = null;
+  try {
+    const ids = similarIds(gradeId, [q.id], 6);
+    const hitQ = ids.map((id) => lookupQ(gradeId, id)).filter(Boolean).map((h) => h.q).find((x) => ['tf', 'mcq', 'def', 'fill'].includes(x.type));
+    check = hitQ || null;
+  } catch (e) { check = null; }
+  return { simple, example, commonMistake: mistake, checkQuestion: check, source: base.chapter, right: base.right };
+}

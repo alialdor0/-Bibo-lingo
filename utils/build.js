@@ -2,6 +2,7 @@
 import { PASS_MARK } from './exam';
 import { difficultyOf, lookupQ, qIndex, seenSet } from './qindex';
 import { openErrorIds } from './errors';
+import { isOfficialKind } from './examPolicy';
 
 export const minutesForN = (n) => Math.max(3, Math.round(n * 1.5));
 
@@ -57,7 +58,6 @@ export function buildCustom(gradeId, gp, opts) {
   return { ok: picked.length > 0, available: pool.length, exam: makeExam({ title: `اختبار مخصص: ${subject}`, kind: 'custom', subject, questions: picked, minutes: timer ? minutesForN(picked.length) : 0 }) };
 }
 
-export const isOfficial = (kind) => kind === 'pages' || kind === 'semester' || kind === 'ministerial';
 export const LOW_SCORE = 60;
 export const isLow = (percent) => percent < LOW_SCORE;
 export const passed = (percent) => percent >= PASS_MARK;
@@ -65,7 +65,7 @@ export const passed = (percent) => percent >= PASS_MARK;
 // نسخة من الاختبار بلا أسئلة كتابية: معرّف جديد حتى لا تختلط نتيجته بنتيجة الاختبار الكامل، ولا تدخل المعدل الرسمي.
 export function withoutWriting(exam, gated) {
   const qs = exam.questions.filter((q) => !gated.includes(q.type));
-  return { ...exam, id: `${exam.id}-nw-${Date.now().toString(36)}`, title: `${exam.title} (بدون كتابة)`, kind: isOfficial(exam.kind) ? 'custom' : exam.kind, questions: qs };
+  return { ...exam, id: `${exam.id}-nw-${Date.now().toString(36)}`, title: `${exam.title} (بدون كتابة)`, kind: isOfficialKind(exam.kind) ? 'custom' : exam.kind, questions: qs };
 }
 
 // اختبار تحدي: 10 أسئلة موقوتة تجمع أخطاءً لم تُتقن بعد وأسئلة أصعب من مواد مختلفة.
