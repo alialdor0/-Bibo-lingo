@@ -1,5 +1,5 @@
 // تصحيح الأسئلة وحساب الدرجات.
-import { copyAccuracy, minWords, wordsOf } from './arabic';
+import { copyAccuracy, minWords, wordsOf } from './arabic.js';
 export const PASS_MARK = 50;
 export const PRACTICE_PASS = 0.8;
 // الأسئلة الكتابية: لا ينتقل الطالب إلى السؤال التالي قبل إكمال الإجابة.
@@ -147,3 +147,4 @@ export function isComplete(q, a) {
   }
   return q.items.filter((it) => isComplete(it, a[it.id])).length >= q.need;
 }
+
