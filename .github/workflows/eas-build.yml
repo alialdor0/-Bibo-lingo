@@ -1,6 +1,5 @@
 name: EAS Build
 
-
 on:
   workflow_dispatch:
     inputs:
@@ -23,6 +22,13 @@ on:
           - preview
           - production
 
+env:
+  # يجب أن تطابق القيم نفسها في eas-update.yml
+  BOOK_GRADES: "m2,m1,m3,p5,p6"
+  TEXT_ONLY_GRADES: "m1,m3,p5,p6"
+  # يجعل EAS يرفع كل الملفات المولّدة (data/pdfbooks) حتى لو لم تُحفظ في git
+  EAS_NO_VCS: "1"
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -41,11 +47,63 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
+      # ---------- تحويل كتب PDF (كان ناقصاً في هذا الملف) ----------
+      - name: Restore converted books
+        id: books-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: data/pdfbooks
+          key: books-v9-${{ hashFiles('books/**', 'tools/**', '.github/workflows/eas-update.yml') }}
+          restore-keys: |
+            books-v9-
+
+      - name: Convert books from PDF
+        if: steps.books-cache.outputs.cache-hit != 'true'
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          echo "== ملفات PDF في books:"
+          find books -name '*.pdf' | head -80
+          n_pdf=$(find books -name '*.pdf' | wc -l)
+          if [ "$n_pdf" -eq 0 ]; then echo "::error::لا توجد ملفات PDF داخل books/<الصف>/"; exit 1; fi
+          sudo apt-get update -y
+          sudo apt-get install -y poppler-utils python3-pil python3-venv tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install pdfminer.six pytesseract
+          "$RUNNER_TEMP/venv/bin/python" tools/build_books.py
+
+      - name: Save converted books
+        if: steps.books-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: data/pdfbooks
+          key: books-v9-${{ hashFiles('books/**', 'tools/**', '.github/workflows/eas-update.yml') }}
+
+      - name: Ensure book registry is valid and not empty
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          root = 'data/pdfbooks'
+          os.makedirs(root, exist_ok=True)
+          ids = sorted(d for d in os.listdir(root) if os.path.isfile(os.path.join(root, d, 'book.json')) and os.path.isfile(os.path.join(root, d, 'index.js')))
+          L = ['export const PDF_BOOKS = [];', 'let b;']
+          for i in ids: L.append("try { b = require('./%s'); if (b && b.default) PDF_BOOKS.push(b.default); } catch (e) {}" % i)
+          L += ['', "export const getPdfBooks = (gradeId) => PDF_BOOKS.filter((b) => b.grades === 'all' || b.grades.includes(gradeId));", '']
+          open(root + '/index.js', 'w', encoding='utf-8').write('\n'.join(L))
+          print('الكتب في السجل:', ids)
+          if not ids:
+              print('::error::لم يُحوَّل أي كتاب، لن يُبنى التطبيق بلا كتب PDF')
+              sys.exit(1)
+          PY
+          du -sh data/pdfbooks
+
+      # ---------- بقية الخطوات كما كانت ----------
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then npm ci || npm install; else npm install; fi
           npm ls expo-speech expo-asset > /dev/null 2>&1 || npx expo install expo-speech expo-asset
           npx expo install --fix
+
       - name: Unit tests and content validation
         run: |
           npm test
