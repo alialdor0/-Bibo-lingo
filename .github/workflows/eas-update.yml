@@ -37,7 +37,6 @@ jobs:
       - name: Convert books from PDF
         id: convert
         if: steps.books-cache.outputs.cache-hit != 'true'
-        continue-on-error: true
         env:
           PYTHONUTF8: "1"
         run: |
@@ -63,8 +62,7 @@ jobs:
         with:
           path: data/pdfbooks
           key: books-v9-${{ hashFiles('books/**', 'tools/**', '.github/workflows/eas-update.yml') }}
-      - name: Ensure book registry is valid
-        if: always()
+      - name: Ensure book registry is valid and not empty
         run: |
           python3 - <<'PY'
           import os
@@ -76,9 +74,11 @@ jobs:
           L += ['', "export const getPdfBooks = (gradeId) => PDF_BOOKS.filter((b) => b.grades === 'all' || b.grades.includes(gradeId));", '']
           open(root + '/index.js', 'w', encoding='utf-8').write('\n'.join(L))
           print('الكتب في السجل:', ids)
+          if not ids:
+              print('::error::لم يُحوَّل أي كتاب، لن يُنشر تحديث بلا كتب PDF')
+              raise SystemExit(1)
           PY
       - name: Books summary
-        if: always()
         run: |
           echo "ملفات PDF في المستودع: $(find books -name '*.pdf' 2>/dev/null | wc -l)"
           echo "المجلدات المحوّلة:"
@@ -86,19 +86,9 @@ jobs:
           echo "الحجم الكلي للكتب المحوّلة:"
           du -sh data/pdfbooks 2>/dev/null
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then npm ci || npm install; else npm install; fi
-      - name: Align Expo packages
-        run: |
-          npm ls expo-speech expo-asset > /dev/null 2>&1 || npx expo install expo-speech expo-asset
-          npx expo install --fix
+        run: npm ci
       - name: Unit tests
         run: npm test
       - name: Validate content
         run: npm run validate:content
       - run: eas update --channel preview --message "Auto update from GitHub Actions" --non-interactive
-      - name: Report book conversion failure
-        if: always() && steps.convert.outcome == 'failure'
-        run: |
-          echo "::error::فشل تحويل الكتب. افتح الخطوة Convert books from PDF لمعرفة السبب."
-          exit 1
