@@ -2,7 +2,7 @@
 import { isSampleContent } from './books';
 
 export const VERIFIED = { state: 'verified', label: 'محتوى متحقق منه', note: 'كتب هذا الصف وأسئلتها وملخصاتها مكتملة.' };
-export const PARTIAL = { state: 'partial', label: 'محتوى تجريبي قيد الإكمال', note: 'ما تراه نماذج لعرض الشكل، وسيُستبدل بكتب هذا الصف وأسئلتها.' };
+export const PARTIAL = { state: 'partial', label: 'نسخة تجريبية غير مكتملة', note: 'أسئلة هذا الصف نماذج لعرض الشكل وليست من منهجه، وستُستبدل بأسئلة كتبه. لا تعتمد عليها في دراستك.' };
 
 // الصفوف المتحقق منها صراحة. غيرها يُحدَّد بحسب وجود كتب فعلية أو نماذج تجريبية.
 export const CONTENT_STATUS = { m2: VERIFIED };
