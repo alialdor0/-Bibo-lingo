@@ -1,37 +1,45 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { AccessibilityInfo, Alert, Pressable, Text, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { Btn, Card, Field, Txt } from './UI';
+import AnswerBlock from './AnswerBlock';
+import { speakNow } from '../utils/speak';
+import { FILL_PENALTY, HINT_COST, hintsExhausted, nextHint, penaltyOf } from '../utils/hints';
 import { PRACTICE_PASS, isComplete, qTitle, shuffledIndices, typeLabel } from '../utils/exam';
 import { lookupQ } from '../utils/qindex';
 import { mergeNotes } from '../utils/notes';
 import { DEFAULT_RATE, speakOnce, stopSpeaking, ttsAvailable } from '../utils/tts';
-import { checkCopy, checkOwn, copyAccuracy, minWords, wordsOf } from '../utils/arabic';
+import { checkCopy, checkOwn, copyAccuracy, isLatin, minWords, wordsOf } from '../utils/arabic';
 
-function Opt({ label, selected, onPress, disabled }) {
-  const { theme } = useApp();
+// read: عند الضغط تُقرأ الإجابة المختارة وحدها (بصوت قارئ الشاشة إن كان مفعلاً، وإلا بالقراءة الصوتية)، ويمكن إيقافها من الإعدادات.
+function Opt({ label, selected, onPress, disabled, read }) {
+  const { theme, settings } = useApp();
+  const press = () => {
+    if (onPress) onPress();
+    if (read && settings.readAnswers !== false) speakNow(label, settings.voiceRate || DEFAULT_RATE);
+  };
   return (
     <Pressable
       accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!selected, disabled: !!disabled }}
-      disabled={disabled} onPress={onPress}
+      disabled={disabled} onPress={onPress ? press : undefined}
       style={{ borderWidth: 1.5, borderColor: selected ? theme.primary : theme.border, backgroundColor: selected ? theme.primary : theme.card, borderRadius: 12, padding: 14, marginBottom: 10, opacity: disabled ? 0.45 : 1 }}>
       <Txt color={selected ? theme.onPrimary : theme.text} weight={selected ? '700' : '400'}>{label}</Txt>
     </Pressable>
   );
 }
 
-const Fill = ({ answer, onChange }) => <Field label="إجابتك" value={answer || ''} onChangeText={onChange} placeholder="اكتب الإجابة" />;
+const Fill = ({ q, answer, onChange }) => <Field label="إجابتك" value={answer || ''} onChangeText={onChange} placeholder="اكتب الإجابة" latin={isLatin(q.answer)} autoCapitalize="none" />;
 
 const TF = ({ answer, onChange }) => (
   <View>
-    <Opt label="صح" selected={answer === true} onPress={() => onChange(true)} />
-    <Opt label="خطأ" selected={answer === false} onPress={() => onChange(false)} />
+    <Opt read label="صح" selected={answer === true} onPress={() => onChange(true)} />
+    <Opt read label="خطأ" selected={answer === false} onPress={() => onChange(false)} />
   </View>
 );
 
 function Choice({ q, answer, onChange }) {
   const order = useMemo(() => shuffledIndices(q.options.length, q.id), [q.id]);
-  return <View>{order.map((i) => <Opt key={i} label={q.options[i]} selected={answer === i} onPress={() => onChange(i)} />)}</View>;
+  return <View>{order.map((i) => <Opt read key={i} label={q.options[i]} selected={answer === i} onPress={() => onChange(i)} />)}</View>;
 }
 
 function Order({ q, answer, onChange }) {
@@ -43,9 +51,9 @@ function Order({ q, answer, onChange }) {
       <Txt weight="700" style={{ marginBottom: 8 }}>ترتيبك</Txt>
       {chosen.length === 0
         ? <Txt color={theme.sub} style={{ marginBottom: 8 }}>اضغط العناصر بالترتيب الصحيح. اضغط عنصراً مرتباً لإزالته.</Txt>
-        : chosen.map((i, n) => <Opt key={i} selected label={`${n + 1}. ${q.items[i]}`} onPress={() => onChange(chosen.filter((x) => x !== i))} />)}
+        : chosen.map((i, n) => <Opt read key={i} selected label={`${n + 1}. ${q.items[i]}`} onPress={() => onChange(chosen.filter((x) => x !== i))} />)}
       <Txt weight="700" style={{ marginTop: 10, marginBottom: 8 }}>العناصر</Txt>
-      {shown.filter((i) => !chosen.includes(i)).map((i) => <Opt key={i} label={q.items[i]} onPress={() => onChange([...chosen, i])} />)}
+      {shown.filter((i) => !chosen.includes(i)).map((i) => <Opt read key={i} label={q.items[i]} onPress={() => onChange([...chosen, i])} />)}
     </View>
   );
 }
@@ -67,10 +75,10 @@ function Match({ q, answer, onChange }) {
     <View>
       <Txt weight="700" style={{ marginBottom: 8 }}>اختر عنصراً ثم اختر ما يناسبه</Txt>
       {q.pairs.map((p, i) => (
-        <Opt key={i} selected={sel === i} label={a[i] !== undefined ? `${p[0]} ← ${q.pairs[a[i]][1]}` : p[0]} onPress={() => setSel(sel === i ? null : i)} />
+        <Opt read key={i} selected={sel === i} label={a[i] !== undefined ? `${p[0]} ← ${q.pairs[a[i]][1]}` : p[0]} onPress={() => setSel(sel === i ? null : i)} />
       ))}
       <Txt weight="700" color={theme.text} style={{ marginTop: 10, marginBottom: 8 }}>الخيارات</Txt>
-      {rights.map((r) => <Opt key={r} label={q.pairs[r][1]} disabled={sel === null} onPress={() => assign(r)} />)}
+      {rights.map((r) => <Opt read key={r} label={q.pairs[r][1]} disabled={sel === null} onPress={() => assign(r)} />)}
     </View>
   );
 }
@@ -111,30 +119,58 @@ function SaveCard({ q, model }) {
 
 // كتلة الكتابة بحقل واحد: يكتب الطالب إجابته، وعند 3 كلمات يطلب النموذج، فيظهر النموذج ويُفرَّغ الحقل نفسه
 // لينقل الطالب الإجابة النموذجية إليه (تمرين غير مباشر)، ثم يقيّم إجابته الأولى. الأسئلة الحرة لا تُنقل.
+// قبل ظهور النموذج يستطيع الطالب الاستعانة بتلميح (الكلمة التالية تُكتب في الحقل عنه، ويُخصم 10٪)،
+// أو تعبئة الإجابة كاملة (يُخصم 50٪ من درجة السؤال)، ويُسجَّل ذلك عليه ويظهر في نتيجته.
 function Writing({ q, model, answer, onChange, free, label, need }) {
   const { theme } = useApp();
   const a = answer || {};
   const shown = !!a.shown;
+  const filled = !!a.filled;
   const typedWords = wordsOf(shown ? a.orig : a.text).length;
   const ready = typedWords >= need;
   const acc = copyAccuracy(a.text, model);
-  const passed = shown && (free || acc >= PRACTICE_PASS);
+  const passed = shown && (free || filled || acc >= PRACTICE_PASS);
+  const pct = Math.round(penaltyOf(a) * 100);
+  const canAssist = !free && !shown;
   const reveal = () => onChange({ ...a, shown: true, orig: a.text || '', text: free ? a.text : '' });
+  const hint = () => {
+    const h = nextHint(a.text, model);
+    if (!h) return;
+    const hints = (a.hints || 0) + 1;
+    onChange({ ...a, text: h.text, hints });
+    try { AccessibilityInfo.announceForAccessibility(`أُضيفت الكلمة: ${h.word}. الخصم الحالي ${Math.round(penaltyOf({ hints }) * 100)} بالمئة`); } catch (e) {}
+  };
+  const fill = () => Alert.alert('تعبئة الإجابة', `ستُكتب الإجابة النموذجية في الحقل، ويُخصم ${Math.round(FILL_PENALTY * 100)}٪ من درجة هذا السؤال، ويُسجَّل ذلك في نتيجتك. هل تريد المتابعة؟`, [
+    { text: 'إلغاء', style: 'cancel' },
+    { text: 'عبّئ الإجابة', style: 'destructive', onPress: () => onChange({ ...a, text: model, orig: model, shown: true, filled: true, rate: 1 }) },
+  ]);
   return (
     <View>
       {shown ? (
         <Card>
-          <Txt weight="700" color={theme.primary} style={{ marginBottom: 4 }}>{free ? 'الإجابة النموذجية' : 'الإجابة النموذجية: انقلها إلى الحقل أدناه'}</Txt>
-          <Txt>{model}</Txt>
+          <AnswerBlock q={q} title="الإجابة النموذجية" text={model} />
+          {!free && !filled ? <Txt color={theme.sub} style={{ marginTop: 4 }}>انقل الإجابة النموذجية إلى الحقل أدناه.</Txt> : null}
         </Card>
       ) : null}
-      <Field label={shown && !free ? 'انقل الإجابة النموذجية إلى هنا' : label} value={a.text || ''} multiline
+      <Field label={shown && !free ? 'الإجابة النموذجية في الحقل' : label} value={a.text || ''} multiline latin={isLatin(model)}
         placeholder={shown && !free ? 'اكتب الإجابة النموذجية هنا' : 'اكتب إجابتك هنا'} onChangeText={(text) => onChange({ ...a, text })} />
+      {filled || a.hints ? (
+        <View accessible accessibilityLiveRegion="polite">
+          <Txt size={14} weight="700" color={theme.danger}>{filled ? `سُجّلت تعبئة الإجابة. خُصم ${pct}٪ من درجة هذا السؤال.` : `استعنت بـ ${a.hints} من التلميحات. الخصم من درجة هذا السؤال: ${pct}٪.`}</Txt>
+        </View>
+      ) : null}
       {!shown ? (
         <View>
           {free ? <Txt size={14} color={theme.sub}>{`عدد كلماتك: ${wordsOf(a.text).length}`}</Txt> : <Marks items={checkOwn(a.text, model)} own />}
           <Btn title="أظهر الإجابة النموذجية" disabled={!ready} onPress={reveal} />
           {!ready ? <Txt size={14} color={theme.sub} style={{ marginTop: 6 }}>{`اكتب ${need} ${need > 2 && need <= 10 ? 'كلمات' : 'كلمة'} على الأقل لتظهر الإجابة النموذجية. كتبت ${typedWords}.`}</Txt> : null}
+          {canAssist ? (
+            <View style={{ marginTop: 6 }}>
+              <Btn title={`تلميح: أضف الكلمة التالية (خصم ${Math.round(HINT_COST * 100)}٪)`} kind="outline" disabled={hintsExhausted(a.text, model)} onPress={hint} />
+              <Btn title={`عبّئ الإجابة كاملة (خصم ${Math.round(FILL_PENALTY * 100)}٪)`} kind="outline" onPress={fill} />
+              <Txt size={13} color={theme.sub}>{`كل تلميح يكتب لك الكلمة التالية من الإجابة النموذجية. لا يزيد الخصم عن ${Math.round(FILL_PENALTY * 100)}٪.`}</Txt>
+            </View>
+          ) : null}
         </View>
       ) : free ? null : (
         <View>
@@ -146,10 +182,14 @@ function Writing({ q, model, answer, onChange, free, label, need }) {
       )}
       {passed ? (
         <View>
-          <Txt weight="700" style={{ marginVertical: 8 }}>قيّم إجابتك الأولى بصدق لتنتقل إلى السؤال التالي</Txt>
-          <Opt label="إجابتي صحيحة" selected={a.rate === 1} onPress={() => onChange({ ...a, rate: 1 })} />
-          <Opt label="إجابتي ناقصة" selected={a.rate === 0.5} onPress={() => onChange({ ...a, rate: 0.5 })} />
-          <Opt label="إجابتي خاطئة" selected={a.rate === 0} onPress={() => onChange({ ...a, rate: 0 })} />
+          {filled ? null : (
+            <View>
+              <Txt weight="700" style={{ marginVertical: 8 }}>قيّم إجابتك الأولى بصدق لتنتقل إلى السؤال التالي</Txt>
+              <Opt label="إجابتي صحيحة" selected={a.rate === 1} onPress={() => onChange({ ...a, rate: 1 })} />
+              <Opt label="إجابتي ناقصة" selected={a.rate === 0.5} onPress={() => onChange({ ...a, rate: 0.5 })} />
+              <Opt label="إجابتي خاطئة" selected={a.rate === 0} onPress={() => onChange({ ...a, rate: 0 })} />
+            </View>
+          )}
           <SaveCard q={q} model={model} />
         </View>
       ) : null}
@@ -166,8 +206,8 @@ function TFX({ q, answer, onChange }) {
   const needFix = a.v === false && !q.answer;
   return (
     <View>
-      <Opt label="صح" selected={a.v === true} onPress={() => onChange({ ...a, v: true })} />
-      <Opt label="خطأ" selected={a.v === false} onPress={() => onChange({ ...a, v: false })} />
+      <Opt read label="صح" selected={a.v === true} onPress={() => onChange({ ...a, v: true })} />
+      <Opt read label="خطأ" selected={a.v === false} onPress={() => onChange({ ...a, v: false })} />
       {needFix ? <Writing q={q} model={q.fix} answer={a} onChange={onChange} free={false} label="اكتب الصواب" need={minWords(q.fix)} /> : null}
     </View>
   );
