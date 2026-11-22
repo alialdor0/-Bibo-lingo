@@ -39,6 +39,9 @@ import Adaptive from './Adaptive';
 import Party from './Party';
 import Subject from './Subject';
 import MinisterialReadiness from './MinisterialReadiness';
+import { getPdfBooks } from '../data/pdfbooks';
+import { buildHighlightExam } from '../utils/highlightExam';
+import { pdfWithData } from '../utils/highlightExamUI';
 import ActivityMission from './ActivityMission';
 import ModePick from './ModePick';
 import { GATED } from '../utils/exam';
@@ -110,7 +113,8 @@ export default function Home({ onChangeGrade }) {
   const upcoming = homework.filter((h) => !h.done).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 3);
   const lateN = homework.filter((h) => !h.done && daysUntil(h.due) < 0).length;
   const day = dayOf(gp, todayKey()); const goal = goalOf(gp); const pct = goalPercent(day, goal);
-  const plan = useMemo(() => coachPlan(gradeId, gp), [gradeId, gp.homework, gp.rescue, gp.errors, gp.notes, gp.recent, gp.results, gp.seen, gp.events, gp.coachDismiss]);
+  const pdfBooks = useMemo(() => getPdfBooks(gradeId), [gradeId]);
+  const plan = useMemo(() => coachPlan(gradeId, gp, new Date(), { pdfBooks }), [gradeId, pdfBooks, gp.homework, gp.rescue, gp.errors, gp.notes, gp.recent, gp.results, gp.seen, gp.events, gp.coachDismiss, gp.highlights, gp.textMarks, gp.highlightExamAt]);
   // «ليس الآن»: تُخفى المهمة لبقية اليوم فتظهر التالية.
   const dismiss = (id) => patchGrade(gradeId, (g) => { const k = todayKey(); return { coachDismiss: { [k]: [...(((g.coachDismiss || {})[k]) || []), id] } }; });
   const recent = (gp.recent || []).slice(0, 3);
@@ -124,6 +128,7 @@ export default function Home({ onChangeGrade }) {
   // إن كان في الاختبار أسئلة كتابية: يسأل التطبيق عن الطريقة (إلا إذا اختار الطالب «لا تسألني»).
   const start = (ex) => {
     setSummary(null);
+    if (ex.origin === 'highlights') patchGrade(gradeId, () => ({ highlightExamAt: new Date().toISOString() }));
     const gated = ex.questions.some((q) => GATED.includes(q.type));
     const pref = settings.modePref || 'ask';
     if (!gated || ex.rescueStep) return setRun(ex);
@@ -131,6 +136,8 @@ export default function Home({ onChangeGrade }) {
     setPending(ex);
   };
   const openChapter = (bookId, chapterId) => { setRun(null); setSummary({ bookId, chapterId }); };
+  // فتح صفحة من كتاب PDF (من نتيجة اختبار التظليلات).
+  const openPage = (bookId, page) => { setRun(null); setLibTarget({ kind: 'reader', bookId, page }); go('library'); };
   const openItem = (it) => {
     if (it.kind === 'summary') openChapter(it.bookId, it.chapterId);
     else { setLibTarget({ kind: 'reader', bookId: it.bookId, page: it.page }); go('library'); }
@@ -141,6 +148,10 @@ export default function Home({ onChangeGrade }) {
     else if (a.type === 'review') start(examFromIds(gradeId, a.ids, 'مراجعة أخطائي'));
     else if (a.type === 'notes') go('notebook');
     else if (a.type === 'cards') { setNbIntent('review'); go('notebook'); }
+    else if (a.type === 'highlights') {
+      const meta = pdfBooks.find((b) => b.id === a.pdfBookId);
+      if (meta) pdfWithData(meta).then((full) => { const r = buildHighlightExam(gradeId, gp, full, { scope: 'book', spread: 1, count: 10 }); if (r.ok) start(r.exam); else go('library'); });
+    }
     else if (a.type === 'continue') openItem(a.item);
     else if (a.type === 'chapter') openChapter(a.bookId, a.chapterId);
     else if (a.type === 'quiz') start(examFromIds(gradeId, a.ids, 'مجموعة أسئلة قصيرة'));
@@ -157,7 +168,7 @@ export default function Home({ onChangeGrade }) {
 
   let body;
   if (pending) body = <ModePick exam={pending} onBack={() => setPending(null)} onChoose={(m) => { const ex = pending; setPending(null); launch(ex, m); }} />;
-  else if (run) body = <ExamRun key={run.id} exam={run} onExit={() => setRun(null)} onOpenChapter={openChapter} onOpenRescue={() => { setRun(null); setTab('home'); setSub('rescue'); }} />;
+  else if (run) body = <ExamRun key={run.id} exam={run} onExit={() => setRun(null)} onOpenChapter={openChapter} onOpenPage={openPage} onOpenRescue={() => { setRun(null); setTab('home'); setSub('rescue'); }} />;
   else if (summary) body = <SummaryView key={`${summary.bookId}:${summary.chapterId}`} bookId={summary.bookId} chapterId={summary.chapterId} onBack={() => setSummary(null)} onStart={start} />;
   else if (tab === 'home' && sub === 'homework') body = <Homework onBack={back} remStatus={remStatus} />;
   else if (tab === 'home' && sub === 'schedule') body = <Schedule onBack={back} onGoHomework={() => setSub('homework')} />;

@@ -14,7 +14,7 @@ import Explain from '../components/Explain';
 import { Btn, Card, Chip, Row, Txt } from '../components/UI';
 import ExamResult from './ExamResult';
 
-export default function ExamRun({ exam, onExit, onOpenChapter, onOpenRescue, initialAnswers, finishAtOnce, elapsedSecs }) {
+export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpenRescue, initialAnswers, finishAtOnce, elapsedSecs }) {
   const { theme, gradeId, progress, patchGrade, settings, updateSettings } = useApp();
   const [flags, setFlags] = useState({});
   const [navOpen, setNavOpen] = useState(false);
@@ -124,7 +124,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenRescue, ini
   };
 
   if (result) {
-    return <ExamResult exam={exam} result={result} answers={answers} onExit={onExit} onOpenChapter={onOpenChapter} onOpenRescue={onOpenRescue}
+    return <ExamResult exam={exam} result={result} answers={answers} onExit={onExit} onOpenChapter={onOpenChapter} onOpenPage={onOpenPage} onOpenRescue={onOpenRescue}
       onRetry={exam.kind === 'oral' ? null : () => { saved.current = false; endAt.current = Date.now() + (exam.minutes || 0) * 60000; startedAt.current = Date.now(); setLeft(timed ? exam.minutes * 60 : null); setAnswers({}); setChecked({}); setIdx(0); setResult(null); }} />;
   }
   const last = idx === qs.length - 1;

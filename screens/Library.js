@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BackHandler, Pressable, ScrollView, View } from 'react-native';
+import { Alert, BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { getBooks, semesterExam } from '../data/books';
 import { contentStatusOf } from '../data/contentStatus';
@@ -11,6 +11,8 @@ import Reader from './Reader';
 import SummaryView from '../components/SummaryView';
 import { Back, Bar, Btn, Card, Chip, Empty, Field, Row, Txt } from '../components/UI';
 import { styleOf } from '../data/subjectStyle';
+import { buildHighlightExam, highlightIndex } from '../utils/highlightExam';
+import { pdfWithData } from '../utils/highlightExamUI';
 
 // target: { kind: 'summary', bookId, chapterId } أو { kind: 'reader', bookId, page } يفتحها الرئيسية من «متابعة» أو من روابط الدروس.
 export default function Library({ onStart, target, onTargetDone }) {
@@ -57,6 +59,13 @@ export default function Library({ onStart, target, onTargetDone }) {
   PDF_BOOKS.forEach((b) => (Array.isArray(b.grades) ? b.grades : []).forEach((g) => { byGrade[g] = (byGrade[g] || 0) + 1; }));
   const summary = Object.keys(byGrade).map((g) => { const i = findGrade(g); return `${i ? i.grade.name : g}: ${byGrade[g]}`; }).join('، ');
   const hl = gp.highlights || {};
+  // اختبار من تظليلات كتاب (من قائمة الكتب مباشرة).
+  const quizHighlights = async (meta) => {
+    const full = await pdfWithData(meta);
+    const r = buildHighlightExam(gradeId, gp, full, { scope: 'book', spread: 1, count: 10 });
+    if (!r.ok) return Alert.alert('لا يمكن بناء الاختبار', r.message);
+    onStart(r.exam);
+  };
   const cp = chapterProgress(gradeId, gp);
   const recent = gp.recent || [];
   const fav = gp.favBooks || {};
@@ -87,7 +96,7 @@ export default function Library({ onStart, target, onTargetDone }) {
   // الكتب
   if (section === 'books') {
     const open = pdfBooks.find((b) => b.id === reading);
-    if (open) return <Reader book={open} startPage={startPage} onClose={() => { setReading(null); setStartPage(1); }} />;
+    if (open) return <Reader book={open} startPage={startPage} onStartExam={onStart} onClose={() => { setReading(null); setStartPage(1); }} />;
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
         <Back onPress={() => setSection(null)} label="رجوع إلى المكتبة" />
@@ -108,8 +117,11 @@ export default function Library({ onStart, target, onTargetDone }) {
                 <Txt size={20} weight="700">{b.title}</Txt>
                 <Txt color={theme.sub} style={{ marginTop: 4 }}>{`${b.subject ? `${b.subject}، ` : ''}${total} صفحة`}</Txt>
                 {last ? <View2 pct={last.pct || 0} text={`متابعة من ${last.sub}`} /> : null}
-                {n ? <Txt color={theme.primary} style={{ marginTop: 4 }}>{`تظليلات في ${n} صفحات`}</Txt> : null}
-                <Row><Chip label={fav[b.id] ? '★ في المفضلة' : '☆ أضف إلى المفضلة'} active={!!fav[b.id]} onPress={() => toggleFav(b.id)} /></Row>
+                {highlightIndex(gp, b).length ? <Txt color={theme.primary} style={{ marginTop: 4 }}>{`تظليلات في ${highlightIndex(gp, b).length} صفحات`}</Txt> : null}
+                <Row style={{ flexWrap: 'wrap' }}>
+                  <Chip label={fav[b.id] ? '★ في المفضلة' : '☆ أضف إلى المفضلة'} active={!!fav[b.id]} onPress={() => toggleFav(b.id)} />
+                  {highlightIndex(gp, b).length ? <Chip label="اختبرني على تظليلاتي" onPress={() => quizHighlights(b)} /> : null}
+                </Row>
               </Card>
             </Pressable>
           );

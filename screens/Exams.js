@@ -12,6 +12,9 @@ import { summarize } from '../utils/results';
 import { buildChallenge } from '../utils/build';
 import { openErrorIds } from '../utils/errors';
 import { ActionGrid, Back, Bar, Btn, Card, Chip, Collapsible, Empty, Row, Section, Txt } from '../components/UI';
+import { getPdfBooks } from '../data/pdfbooks';
+import { buildHighlightExam, highlightIndex } from '../utils/highlightExam';
+import { pdfWithData } from '../utils/highlightExamUI';
 
 const subjectOf = (ex) => ex.subject || 'مواد أخرى';
 const stateOf = (last) => (!last ? ['○', 'لم تحل بعد'] : last.percent >= 60 ? ['✓', 'ناجح'] : ['⚠', 'تحتاج إلى مراجعة']);
@@ -68,6 +71,14 @@ export default function Exams({ onStart, onOpenSub, subject: subjectProp, setSub
   const openErr = openErrorIds(gp.errors).length;
   const sum = summarize(results);
   const doneAll = exams.filter((ex) => lastOf(ex)).length;
+  // كتب فيها تظليلات، لاختبار الطالب على ما ظلله.
+  const hlBooks = getPdfBooks(gradeId).map((b) => ({ b, n: highlightIndex(gp, b).length })).filter((x) => x.n > 0);
+  const quizHighlights = async (meta) => {
+    const full = await pdfWithData(meta);
+    const r = buildHighlightExam(gradeId, gp, full, { scope: 'book', spread: 1, count: 10 });
+    if (!r.ok) return Alert.alert('لا يمكن بناء الاختبار', r.message);
+    onStart(r.exam);
+  };
   const startMinisterial = (b) => {
     const ex = buildMinisterialExam(gradeId, b);
     Alert.alert('بدء الامتحان', `مدته ${ex.minutes} دقيقة ولا يتوقف المؤقت. هل أنت مستعد؟`, [{ text: 'لاحقاً', style: 'cancel' }, { text: 'ابدأ', onPress: () => onStart(ex) }]);
@@ -156,6 +167,18 @@ export default function Exams({ onStart, onOpenSub, subject: subjectProp, setSub
           { icon: '📈', label: 'اختبار متكيف', hint: 'تتغير صعوبته', onPress: () => onOpenSub && onOpenSub('adaptive') },
         ]} />
       </Section>
+
+      {hlBooks.length ? (
+        <Section icon="🖍️" title="اختبار من تظليلاتي" hint="أسئلة مرتبطة بالصفحات والأسطر التي ظللتها في كتبك.">
+          {hlBooks.map(({ b, n }) => (
+            <Card key={b.id}>
+              <Txt weight="700">{b.title}</Txt>
+              <Txt size={13} color={theme.sub}>{`ظللت ${n} صفحات`}</Txt>
+              <Btn title="اختبرني على تظليلاتي" onPress={() => quizHighlights(b)} />
+            </Card>
+          ))}
+        </Section>
+      ) : null}
 
       {mBooks.length ? (
         <Section icon="🏛️" title="الامتحان الوزاري">

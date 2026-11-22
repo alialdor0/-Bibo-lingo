@@ -12,7 +12,7 @@ import { Btn, Card, Row, Txt } from '../components/UI';
 
 const tomorrowKey = () => ymd(addDays(new Date(), 1));
 
-export default function ExamResult({ exam, result, answers, onRetry, onExit, onOpenChapter, onOpenRescue }) {
+export default function ExamResult({ exam, result, answers, onRetry, onExit, onOpenChapter, onOpenPage, onOpenRescue }) {
   const { theme, gradeId, patchGrade } = useApp();
   const [laterDone, setLaterDone] = useState(false);
   const pass = result.percent >= PASS_MARK;
@@ -85,6 +85,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
           <Txt color={theme.danger} style={{ marginTop: 6 }}>{`${q.type === 'self' || q.type === 'tfx' ? 'مراجعة إجابتك' : 'إجابتك'}: ${answerText(q, answers[q.id])}`}</Txt>
           <Txt color={theme.primary} style={{ marginTop: 4 }}>{`الإجابة الصحيحة: ${correctText(q)}`}</Txt>
           <Explain q={q} answer={answers[q.id]} onOpenChapter={onOpenChapter} />
+          {exam && exam.pageOf && exam.pageOf[q.id] && onOpenPage ? <Btn title="افتح صفحة الكتاب لهذا السؤال" kind="outline" onPress={() => onOpenPage(exam.source.pdfBookId, exam.pageOf[q.id])} /> : null}
         </Card>
       ))}
       {onRetry ? <Btn title={exam && exam.minutes ? 'إعادة الامتحان' : 'إعادة الاختبار'} onPress={onRetry} /> : null}

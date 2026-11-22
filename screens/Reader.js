@@ -9,11 +9,12 @@ import { pushRecent } from '../utils/recent';
 import { useStudyTimer } from '../utils/study';
 import ListenBar from '../components/ListenBar';
 import { splitSentences } from '../utils/tts';
-import { Btn, Card, Chip, Field, Row, Txt } from '../components/UI';
+import { Btn, Card, Chip, Field, Row, Section, Txt } from '../components/UI';
+import { SPREADS, buildHighlightExam, highlightIndex, markKey } from '../utils/highlightExam';
 
 const COLORS = { y: ['أصفر', 'rgba(255,214,0,0.42)'], g: ['أخضر', 'rgba(76,175,80,0.42)'], p: ['وردي', 'rgba(244,114,182,0.45)'] };
 
-export default function Reader({ book: bookMeta, onClose, startPage }) {
+export default function Reader({ book: bookMeta, onClose, startPage, onStartExam }) {
   // الكتب بلا صور (نص فقط) تُفتح على نص الصفحة مباشرة، والنص الكامل يُحمَّل عند الفتح
   const hasImages = !!(bookMeta.images && bookMeta.images.length);
   const [data, setData] = useState(bookMeta.text ? { text: bookMeta.text, blocks: bookMeta.blocks } : null);
@@ -38,6 +39,9 @@ export default function Reader({ book: bookMeta, onClose, startPage }) {
   const [autoplay, setAutoplay] = useState(0);
   const textScroll = useRef(null); const blockY = useRef({});
   const [mode, setMode] = useState('view'); // view | mark | erase
+  const [textMark, setTextMark] = useState(false); // وضع تظليل الأسطر في نص الصفحة
+  const [spread, setSpread] = useState(1);
+  const [qCount, setQCount] = useState(10);
   const [color, setColor] = useState('y');
   const [panel, setPanel] = useState(null); // null | search | toc | marks
   const [query, setQuery] = useState('');
@@ -74,6 +78,44 @@ export default function Reader({ book: bookMeta, onClose, startPage }) {
     if (list.length) next[pg] = list; else delete next[pg];
     updateProgress(gradeId, { highlights: { ...old, [book.id]: next } });
   };
+
+  // تظليل الأسطر في وضع نص الصفحة (يعمل مع قارئ الشاشة): textMarks[كتاب][صفحة] = ["كتلة:سطر"]
+  const allText = (progress[gradeId] && progress[gradeId].textMarks && progress[gradeId].textMarks[book.id]) || {};
+  const tmarks = allText[page] || [];
+  const saveTextMarks = (pg, list) => {
+    const old = (progress[gradeId] && progress[gradeId].textMarks) || {};
+    const next = { ...(old[book.id] || {}) };
+    if (list.length) next[pg] = list; else delete next[pg];
+    updateProgress(gradeId, { textMarks: { ...old, [book.id]: next } });
+  };
+  const toggleTextMark = (kk, blockK, wide) => {
+    if (wide) { const has = tmarks.some((m) => String(m).startsWith(`${blockK}:`)); saveTextMarks(page, has ? tmarks.filter((m) => !String(m).startsWith(`${blockK}:`)) : [...tmarks, kk]); }
+    else saveTextMarks(page, tmarks.includes(kk) ? tmarks.filter((m) => m !== kk) : [...tmarks, kk]);
+  };
+  // يغلّف سطراً أو فقرة: يظهر مظللاً، وفي وضع التظليل يصير زراً بحالة «مظلل» لقارئ الشاشة.
+  const wrapMark = (kk, blockK, text, node, wide = false) => {
+    const on = wide ? tmarks.some((m) => String(m).startsWith(`${blockK}:`)) : tmarks.includes(kk);
+    const bg = on ? { backgroundColor: 'rgba(255,214,0,0.42)', borderRadius: 6 } : null;
+    if (!textMark) return on ? <View key={`m${kk}`} style={bg}>{node}</View> : node;
+    return (
+      <Pressable key={`m${kk}`} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${text}. ${on ? 'مظلل' : 'غير مظلل'}`}
+        accessibilityHint="اضغط لتظليل هذا السطر أو إلغاء تظليله" onPress={() => toggleTextMark(kk, blockK, wide)} style={[bg, { minHeight: 44, justifyContent: 'center', borderWidth: on ? 0 : 1, borderColor: theme.border, borderRadius: 6, marginBottom: 4 }]}>
+        {node}
+      </Pressable>
+    );
+  };
+  const gpNow = progress[gradeId] || {};
+  const hIdx = highlightIndex(gpNow, book);
+  const hasHere = hIdx.find((h) => h.page === page);
+  const startHExam = (scope) => {
+    const r = buildHighlightExam(gradeId, gpNow, book, { scope, page, spread, count: qCount });
+    if (!r.ok) return Alert.alert('لا يمكن بناء الاختبار', r.message);
+    const extra = [r.info.fallback ? 'لم نجد أسئلة تطابق كلمات الأسطر، فاستعملنا أسئلة الصفحة.' : '', r.info.uncovered.length ? `لا أسئلة قريبة من الصفحات: ${r.info.uncovered.join('، ')}.` : ''].filter(Boolean).join(' ');
+    patchGrade(gradeId, () => ({ highlightExamAt: new Date().toISOString() }));
+    const go = () => onStartExam(r.exam);
+    if (extra) Alert.alert(`${r.exam.questions.length} سؤالاً`, extra, [{ text: 'ابدأ', onPress: go }, { text: 'إلغاء', style: 'cancel' }]); else go();
+  };
+  const preview = useMemo(() => buildHighlightExam(gradeId, gpNow, book, { scope: 'book', spread, count: 0 }), [gradeId, gpNow.highlights, gpNow.textMarks, book, spread]);
 
   // مراجع للقيم الحالية داخل مستجيب اللمس
   const live = useRef({});
@@ -159,11 +201,31 @@ export default function Reader({ book: bookMeta, onClose, startPage }) {
             <Card style={{ marginRight: ((t.level || 1) - 1) * 16 }}><Txt weight={(t.level || 1) === 1 ? '800' : '700'}>{t.title}</Txt><Txt color={theme.sub}>{label(t.page)}</Txt></Card>
           </Pressable>
         )) : <Card><Txt color={theme.sub}>لا يوجد فهرس لهذا الكتاب. استخدم البحث برقم الصفحة أو بالموضوع.</Txt></Card>) : null}
-        {panel === 'marks' ? (Object.keys(allMarks).length ? Object.keys(allMarks).map(Number).sort((a, b) => a - b).map((p) => (
-          <Pressable key={p} accessibilityRole="button" accessibilityLabel={`${label(p)}، ${allMarks[p].length} تظليل`} onPress={() => go(p)}>
-            <Card><Txt weight="700">{label(p)}</Txt><Txt color={theme.sub}>{`${allMarks[p].length} تظليل`}</Txt></Card>
-          </Pressable>
-        )) : <Card><Txt color={theme.sub}>لم تظلل شيئاً بعد. اختر «تظليل» ثم اسحب بإصبعك فوق الجزء المهم.</Txt></Card>) : null}
+        {panel === 'marks' ? (
+          <View>
+            {hIdx.length && onStartExam ? (
+              <Section icon="📝" title="اختبار من تظليلاتي" hint="تُختار الأسئلة المرتبطة بالصفحات والأسطر التي ظللتها.">
+                <Card>
+                  <Txt weight="700">{preview.ok ? `المتاح ${preview.exam.questions.length} سؤالاً من ${hIdx.length} صفحات مظللة` : preview.message}</Txt>
+                  {preview.info && preview.info.pages.length ? <Txt size={13} color={theme.sub}>{`أرقام الصفحات المطبوعة المظللة: ${preview.info.pages.slice(0, 12).join('، ')}. إن لم تطابق أرقام كتابك فأخبرنا ليُضبط الربط.`}</Txt> : null}
+                  <Txt size={13} color={theme.sub}>مدى البحث حول الصفحة المظللة:</Txt>
+                  <Row style={{ flexWrap: 'wrap' }}>{SPREADS.map(([k, l]) => <Chip key={k} label={l} active={spread === k} onPress={() => setSpread(k)} />)}</Row>
+                  <Txt size={13} color={theme.sub}>عدد الأسئلة:</Txt>
+                  <Row style={{ flexWrap: 'wrap' }}>{[5, 10, 15, 0].map((n) => <Chip key={n} label={n === 0 ? 'كل المتاح' : String(n)} active={qCount === n} onPress={() => setQCount(n)} />)}</Row>
+                  <Btn title="اختبرني على كل تظليلاتي" disabled={!preview.ok} onPress={() => startHExam('book')} />
+                  <Btn title="اختبرني على تظليلات هذه الصفحة" kind="outline" disabled={!hasHere} onPress={() => startHExam('page')} />
+                  <Btn title="اختبرني على الأسطر المظللة في هذه الصفحة" kind="outline" disabled={!hasHere || !hasHere.lines} onPress={() => startHExam('lines')} />
+                  <Txt size={12} color={theme.sub}>تحديد السطر من تظليل الصورة تقريبي. للدقة الكاملة ظلّل الأسطر في «نص الصفحة».</Txt>
+                </Card>
+              </Section>
+            ) : null}
+            {hIdx.length ? hIdx.map((h) => (
+              <Pressable key={h.page} accessibilityRole="button" accessibilityLabel={`${label(h.page)}، ${h.rects} تظليل، ${h.lines} سطر`} onPress={() => go(h.page)}>
+                <Card><Txt weight="700">{label(h.page)}</Txt><Txt color={theme.sub}>{`${h.rects} تظليل على الصورة، ${h.lines} سطر مظلل`}</Txt></Card>
+              </Pressable>
+            )) : <Card><Txt color={theme.sub}>لم تظلل شيئاً بعد. على الصورة: اختر «تظليل» ثم اسحب بإصبعك. وفي «نص الصفحة»: اختر «تظليل الأسطر» واضغط على السطر.</Txt></Card>}
+          </View>
+        ) : null}
         <Btn title="رجوع إلى الصفحة" kind="outline" onPress={() => setPanel(null)} />
       </ScrollView>
     );
@@ -179,6 +241,7 @@ export default function Reader({ book: bookMeta, onClose, startPage }) {
       <View style={{ paddingHorizontal: 12, paddingTop: 8 }}>
         <Row style={{ flexWrap: 'wrap' }}>
           {hasImages ? <Chip label={textMode ? 'عرض الصورة' : 'نص الصفحة'} active={textMode} onPress={() => setTextMode(!textMode)} /> : null}
+          {textMode ? <Chip label={textMark ? '✓ وضع تظليل الأسطر' : 'تظليل الأسطر'} active={textMark} onPress={() => setTextMark(!textMark)} /> : null}
           {textMode ? null : <Chip label="تصفح" active={mode === 'view'} onPress={() => setMode('view')} />}
           {textMode ? null : <Chip label="تظليل" active={mode === 'mark'} onPress={() => setMode('mark')} />}
           {textMode ? null : <Chip label="ممحاة" active={mode === 'erase'} onPress={() => setMode('erase')} />}
@@ -190,6 +253,7 @@ export default function Reader({ book: bookMeta, onClose, startPage }) {
           <Row style={{ flexWrap: 'wrap' }}>{Object.keys(COLORS).map((k) => <Chip key={k} label={COLORS[k][0]} active={color === k} onPress={() => setColor(k)} />)}</Row>
         ) : null}
         {!textMode && mode === 'erase' ? <Txt size={13} color={theme.sub}>اضغط على أي تظليل لحذفه.</Txt> : null}
+        {textMode && textMark ? <Txt size={13} color={theme.sub}>اضغط على أي سطر لتظليله، واضغط عليه مرة أخرى لإلغاء تظليله. حدّد ما تريد أن تُختبر فيه.</Txt> : null}
       </View>
       {textMode ? (
         <ScrollView ref={textScroll} contentContainerStyle={{ padding: 16, paddingBottom: 28 }}>
@@ -211,13 +275,13 @@ export default function Reader({ book: bookMeta, onClose, startPage }) {
             if (t === 'n') return <Txt key={k} accessibilityLanguage="ar" color={theme.sub} size={base - 3} style={{ marginTop: 8, marginBottom: 4 }}>{txt}</Txt>;
             if (lineMode && (t === 'p' || t === 'l' || t === 'd')) {
               const parts = splitLines(txt);
-              return parts.map((ln, j) => (
+              return parts.map((ln, j) => wrapMark(markKey(k, j), k, ln, (
                 <Txt key={`${k}-${j}`} selectable accessibilityLanguage="ar" size={t === 'd' ? base - 1 : base}
                   style={{ marginBottom: j === parts.length - 1 ? 12 : 3, paddingRight: t === 'l' ? 12 : 0, lineHeight: Math.round(scale(base) * 1.75), ...(t === 'd' ? { paddingHorizontal: 10, borderRightWidth: 3, borderRightColor: theme.accent } : {}) }}>{ln}</Txt>
-              ));
+              )));
             }
-            if (t === 'd') return <Txt key={k} accessibilityLanguage="ar" size={base - 1} style={{ marginBottom: 6, lineHeight: Math.round(scale(base - 1) * 1.7), paddingHorizontal: 10, borderRightWidth: 3, borderRightColor: theme.accent }}>{txt}</Txt>;
-            return <Txt key={k} selectable accessibilityLanguage="ar" size={base} style={{ marginBottom: t === 'l' ? 6 : 12, paddingRight: t === 'l' ? 12 : 0, textAlign: 'justify', lineHeight: Math.round(scale(base) * 1.8) }}>{txt}</Txt>;
+            if (t === 'd') return wrapMark(markKey(k, 'a'), k, txt, <Txt key={k} accessibilityLanguage="ar" size={base - 1} style={{ marginBottom: 6, lineHeight: Math.round(scale(base - 1) * 1.7), paddingHorizontal: 10, borderRightWidth: 3, borderRightColor: theme.accent }}>{txt}</Txt>, true);
+            return wrapMark(markKey(k, 'a'), k, txt, <Txt key={k} selectable accessibilityLanguage="ar" size={base} style={{ marginBottom: t === 'l' ? 6 : 12, paddingRight: t === 'l' ? 12 : 0, textAlign: 'justify', lineHeight: Math.round(scale(base) * 1.8) }}>{txt}</Txt>, true);
           })()}</View>) : (
             <Card><Txt accessibilityLanguage="ar">{!data ? (dataFailed ? 'تعذر تحميل نص الكتاب. تحقق من الاتصال وأعد المحاولة.' : 'جارٍ تحميل نص الكتاب...') : `لا يتوفر نص لهذه الصفحة، فهي صورة أو رسم.${hasImages ? ' اضغط عرض الصورة لرؤيتها.' : ''}`}</Txt></Card>
           )}
