@@ -9,7 +9,7 @@ const STOP = new Set(['هذا', 'هذه', 'ذلك', 'التي', 'الذي', 'ا�
 const STOP_EN = new Set(['the', 'and', 'with', 'are', 'was', 'were', 'for', 'you', 'his', 'her', 'they', 'this', 'that', 'have', 'has', 'had', 'from', 'what', 'which', 'who', 'how', 'why', 'when', 'where', 'will', 'would', 'can', 'not', 'she', 'him', 'them', 'our', 'your', 'its', 'but', 'all', 'any', 'one', 'two', 'make', 'put', 'write', 'choose', 'complete', 'sentence', 'words', 'word', 'which', 'correct', 'wrong', 'true', 'false']);
 const MARKS = /[\u064B-\u0652\u0670\u0640]/g;
 const norm = (s) => String(s || '').replace(MARKS, '').replace(/[إأآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
-const toks = (s) => {
+export const toks = (s) => {
   const out = new Set();
   norm(s).split(/[^\u0600-\u06FFa-zA-Z0-9]+/).forEach((w) => {
     let x = w.replace(/^(وال|بال|كال|فال|لل|ال)/, '');
@@ -17,7 +17,7 @@ const toks = (s) => {
   });
   return out;
 };
-const overlap = (a, b) => { let n = 0; a.forEach((x) => { if (b.has(x)) n += 1; }); return n; };
+export const overlap = (a, b) => { let n = 0; a.forEach((x) => { if (b.has(x)) n += 1; }); return n; };
 
 function bestSentence(body, qt) {
   const parts = String(body || '').split(/(?<=[.؟!۔])\s+|\n+/).map((x) => x.trim()).filter((x) => x.length > 12);

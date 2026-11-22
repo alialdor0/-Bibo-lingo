@@ -8,13 +8,14 @@ import { chapterProgress } from './stats';
 import { qIndex } from './qindex';
 import { unseenIds } from './build';
 import { daysSince, lastTouchByChapter } from './learningEvents';
+import { buildHighlightExam, highlightIndex } from './highlightExam';
 
 const RANK = { high: 0, medium: 1, later: 2 };
 export const PRIORITY_LABEL = { high: 'أولوية عالية', medium: 'أولوية متوسطة', later: 'يمكن لاحقاً' };
 
 const task = (id, priority, p) => ({ id, priority, ...p });
 
-export function coachCandidates(gradeId, gp, now = new Date()) {
+export function coachCandidates(gradeId, gp, now = new Date(), ctx = {}) {
   const out = []; const idx = qIndex(gradeId); const today = todayKey(now); const nowMs = now.getTime();
   const errors = gp.errors || {}; const open = openErrorIds(errors);
   const touch = lastTouchByChapter(gp.events);
@@ -58,6 +59,15 @@ export function coachCandidates(gradeId, gp, now = new Date()) {
   // 6) مهمة مراجعة من المفكرة
   const noteTask = (gp.notes || []).find((n) => n.task && !n.task.done);
   if (noteTask) out.push(task('notes', 'medium', { icon: '📝', minutes: 5, title: 'مهمة مراجعة من مفكرتك', body: noteTask.title, why: 'حوّلتها بنفسك إلى مهمة', cta: 'افتح مفكرتي', action: { type: 'notes' } }));
+  // 6b) اختبار على التظليلات: إن ظلل الطالب صفحات ولم يُختبر عليها منذ 3 أيام فأكثر
+  const sinceHl = gp.highlightExamAt ? daysSince(new Date(gp.highlightExamAt).getTime(), nowMs) : null;
+  if (sinceHl === null || sinceHl >= 3) {
+    for (const pdf of (ctx.pdfBooks || [])) {
+      const n = highlightIndex(gp, pdf).length; if (!n) continue;
+      const r = buildHighlightExam(gradeId, gp, pdf, { scope: 'book', spread: 1, count: 10 });
+      if (r.ok) { out.push(task(`hl:${pdf.id}`, 'medium', { icon: '🖍️', minutes: 8, title: `اختبر نفسك على تظليلاتك في ${pdf.title}`, body: `${n} صفحات مظللة`, why: sinceHl === null ? 'ظللت هذه الصفحات ولم تُختبر عليها بعد' : `مرّت ${sinceHl} أيام على آخر اختبار من تظليلاتك`, cta: 'ابدأ', action: { type: 'highlights', pdfBookId: pdf.id } })); break; }
+    }
+  }
   // 7) متابعة القراءة
   const cont = (gp.recent || []).find((x) => !x.done);
   if (cont) out.push(task('continue', 'later', { icon: '📖', minutes: 10, title: 'تابع من حيث توقفت', body: `${cont.title}${cont.sub ? `، ${cont.sub}` : ''}`, why: 'أنهِ ما بدأته قبل أن تفتح موضوعاً جديداً', cta: 'تابع', action: { type: 'continue', item: cont } }));
@@ -73,8 +83,8 @@ export function coachCandidates(gradeId, gp, now = new Date()) {
 }
 
 // الخطة: مهمة رئيسية وبديلان، بعد استبعاد ما أجّله الطالب اليوم («ليس الآن»).
-export function coachPlan(gradeId, gp, now = new Date()) {
+export function coachPlan(gradeId, gp, now = new Date(), ctx = {}) {
   const dismissed = new Set(((gp.coachDismiss || {})[todayKey(now)]) || []);
-  const list = coachCandidates(gradeId, gp, now).filter((t) => !dismissed.has(t.id));
+  const list = coachCandidates(gradeId, gp, now, ctx).filter((t) => !dismissed.has(t.id));
   return { primary: list[0] || null, others: list.slice(1, 3), total: list.length };
 }
