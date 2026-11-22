@@ -6,6 +6,8 @@ import { isLow } from '../utils/build';
 import { addDays, ymd } from '../utils/dates';
 import { lookupQ } from '../utils/qindex';
 import Explain from '../components/Explain';
+import AnswerBlock from '../components/AnswerBlock';
+import { assistSummary } from '../utils/hints';
 import Celebrate from '../components/Celebrate';
 import { resultCheer } from '../utils/cheer';
 import { Btn, Card, Row, Txt } from '../components/UI';
@@ -19,6 +21,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
   const wrong = result.details.filter((d) => d.fraction < 1);
   const full = result.details.length - wrong.length;
   const report = chapterReport(result.details);
+  const assist = assistSummary(result.details, answers);
   const weak = report.filter((c) => c.percent < WEAK_BELOW);
   const canRescue = isLow(result.percent) && exam && exam.kind !== 'rescue' && exam.kind !== 'oral' && !exam.rescueStep && wrong.length > 0;
   const rescueDone = exam && exam.rescueStep === 3;
@@ -50,6 +53,9 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
       </Celebrate>
       {(exam && exam.kind === 'oral') || result.details.some((d) => d.q && d.q.type === 'self') ? (
         <Card><Txt color={theme.sub} size={14}>هذه النتيجة للتدريب فقط وليست درجة مدرسية رسمية، لأن بعض الأسئلة قيّمتها بنفسك أو قيّمها ولي أمرك.</Txt></Card>
+      ) : null}
+      {assist.questions ? (
+        <Card><Txt color={theme.danger} size={14} accessibilityLiveRegion="polite">{`استعنت بالتلميحات أو تعبئة الإجابة في ${assist.questions} من الأسئلة${assist.hints ? ` (تلميحات: ${assist.hints})` : ''}${assist.filled ? ` (تعبئة كاملة: ${assist.filled})` : ''}. خُصم ذلك من درجتك.`}</Txt></Card>
       ) : null}
       {rescueDone ? <Card><Txt weight="700">انتهى الاختبار القصير. افتح «مسار تحسين الدرجة» لترى مقدار تحسنك.</Txt></Card> : null}
       {canRescue ? (
@@ -86,7 +92,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
         <Card key={q.id}>
           <Txt weight="700">{qTitle(q)}</Txt>
           <Txt color={theme.danger} style={{ marginTop: 6 }}>{`${q.type === 'self' || q.type === 'tfx' ? 'مراجعة إجابتك' : 'إجابتك'}: ${answerText(q, answers[q.id])}`}</Txt>
-          <Txt color={theme.primary} style={{ marginTop: 4 }}>{`الإجابة الصحيحة: ${correctText(q)}`}</Txt>
+          <AnswerBlock q={q} answer={answers[q.id]} text={correctText(q)} style={{ marginTop: 4 }} />
           <Explain q={q} answer={answers[q.id]} onOpenChapter={onOpenChapter} />
           {exam && exam.pageOf && exam.pageOf[q.id] && onOpenPage ? <Btn title="افتح صفحة الكتاب لهذا السؤال" kind="outline" onPress={() => onOpenPage(exam.source.pdfBookId, exam.pageOf[q.id])} /> : null}
         </Card>

@@ -7,6 +7,7 @@ import { allQuestions } from '../utils/build';
 import { qIndex } from '../utils/qindex';
 import { correctText, qTitle } from '../utils/exam';
 import { Back, Bar, Btn, Card, Chip, H, Row, Txt } from '../components/UI';
+import AnswerBlock from '../components/AnswerBlock';
 import ExamRun from './ExamRun';
 
 const COUNTS = [5, 10, 20, 30, 0]; // 0 = كل الأسئلة المتاحة
@@ -116,7 +117,7 @@ export default function Oral({ onBack }) {
       </Card>
       {!reveal ? <Btn title="أظهر الإجابة النموذجية (لولي الأمر)" onPress={() => setReveal(true)} /> : (
         <>
-          <Card><Txt weight="700" color={theme.primary}>الإجابة النموذجية</Txt><Txt>{correctText(q)}</Txt></Card>
+          <Card><AnswerBlock q={q} title="الإجابة النموذجية" text={correctText(q)} /></Card>
           <Txt weight="700" style={{ marginVertical: 6 }}>كيف كانت إجابة الطالب؟</Txt>
           <Btn title={full ? 'أجاب صحيحاً' : 'صحيحة'} onPress={() => rate(q, 1)} />
           {full ? null : <Btn title="ناقصة" kind="outline" onPress={() => rate(q, 0.5)} />}

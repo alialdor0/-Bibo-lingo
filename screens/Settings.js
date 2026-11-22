@@ -194,6 +194,12 @@ export default function Settings({ onChangeGrade, innerBack }) {
               {voices.slice(0, 8).map((v) => <Chip key={v.id} label={`${v.name}${String(v.quality) === 'Enhanced' ? ' (محسّن)' : ''}`} active={settings.voiceId === v.id} onPress={() => { updateSettings({ voiceId: v.id }); applyVoice(v.id); }} />)}
             </Row>
             {voices.length === 0 ? <Txt size={13} color={theme.sub}>لم يُعثر على أصوات عربية. ثبّت صوتاً من إعدادات الجهاز.</Txt> : null}
+            <Txt weight="700" style={{ marginTop: 8, marginBottom: 6 }}>قراءة الإجابة عند الضغط عليها</Txt>
+            <Row style={{ flexWrap: 'wrap' }}>
+              <Chip label="مفعّلة" active={settings.readAnswers !== false} onPress={() => updateSettings({ readAnswers: true })} />
+              <Chip label="متوقفة" active={settings.readAnswers === false} onPress={() => updateSettings({ readAnswers: false })} />
+            </Row>
+            <Txt size={13} color={theme.sub}>عند الضغط على خيار الإجابة أو على الإجابة الصحيحة تُقرأ بصوت عالٍ، ثم يُقرأ شرحها بعد الإجابة الصحيحة. مع قارئ الشاشة يتكلم قارئ الشاشة نفسه.</Txt>
             <Btn title="جرّب القراءة" kind="outline" onPress={() => { if (!speakTest(settings.voiceRate || DEFAULT_RATE)) Alert.alert('تعذر التشغيل', 'لم تعمل القراءة الصوتية على هذا الجهاز.'); }} />
             <Txt size={13} color={theme.sub}>للحصول على صوت أقرب إلى الإنسان نزّل صوتاً «محسّناً»: إعدادات الجهاز، إمكانية الوصول، المحتوى المنطوق، الأصوات، العربية.</Txt>
           </View>

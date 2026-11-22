@@ -7,6 +7,7 @@ import { correctText, qTitle, typeLabel } from '../utils/exam';
 import { errorStats, setMastered } from '../utils/errors';
 import { examFromIds, similarIds } from '../utils/build';
 import { addDays } from '../utils/dates';
+import AnswerBlock from '../components/AnswerBlock';
 import { ActionGrid, Back, Bar, Btn, Card, Chip, Collapsible, Empty, H, Row, Section, Txt } from '../components/UI';
 
 const RANGES = [['all', 'كل الأوقات'], ['today', 'اليوم'], ['week', 'آخر 7 أيام'], ['month', 'آخر 30 يوماً']];
@@ -120,7 +121,7 @@ export default function Errors({ onBack, onStart, onOpenChapter }) {
                 <Txt weight="700" size={18} style={{ marginTop: 2 }}>{qTitle(h.q)}</Txt>
                 <Txt color={theme.sub} style={{ marginTop: 4 }}>{`أخطأت ${e.w} ${e.w === 1 ? 'مرة' : e.w === 2 ? 'مرتين' : 'مرات'}، آخر خطأ ${dmy(e.last)}${e.m ? `، أتقنته${e.mAt ? ` في ${dmy(e.mAt)}` : ''}` : e.r ? `، أجبت صحيحاً ${e.r} من 2` : ''}`}</Txt>
                 {reasons.length ? <Txt size={13} color={theme.danger} style={{ marginTop: 2 }}>{`لماذا يتكرر؟ ${reasons.join('، ')}`}</Txt> : null}
-                {shown[id] ? <Card style={{ marginTop: 8 }}><Txt weight="700" color={theme.primary}>الإجابة الصحيحة</Txt><Txt>{correctText(h.q)}</Txt></Card> : null}
+                {shown[id] ? <Card style={{ marginTop: 8 }}><AnswerBlock q={h.q} text={correctText(h.q)} /></Card> : null}
                 <Row style={{ flexWrap: 'wrap', marginTop: 6 }}>
                   <Chip label={shown[id] ? 'إخفاء الإجابة' : 'أظهر الإجابة'} onPress={() => setShown({ ...shown, [id]: !shown[id] })} />
                   <Chip label={e.m ? 'أعد فتحه' : 'تم إتقانه'} active={!e.m} onPress={() => toggle(id, !e.m)} />

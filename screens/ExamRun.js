@@ -11,6 +11,7 @@ import { addTo, todayKey } from '../utils/activity';
 import { fail, success } from '../utils/feedback';
 import Question from '../components/Questions';
 import Explain from '../components/Explain';
+import AnswerBlock from '../components/AnswerBlock';
 import { Btn, Card, Chip, Row, Txt } from '../components/UI';
 import ExamResult from './ExamResult';
 
@@ -171,7 +172,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
             <View accessible accessibilityLiveRegion="polite">
               <Card style={{ borderColor: mark === 'ok' ? theme.primary : theme.danger, borderWidth: 2 }}>
                 <Txt size={20} weight="800" color={mark === 'ok' ? theme.primary : theme.danger}>{mark === 'ok' ? '✓ إجابة صحيحة' : '✗ إجابة خاطئة'}</Txt>
-                {mark === 'bad' ? <Txt style={{ marginTop: 6 }}>{`الإجابة الصحيحة: ${correctText(q)}`}</Txt> : null}
+                {mark === 'bad' ? <AnswerBlock q={q} answer={answers[q.id]} text={correctText(q)} style={{ marginTop: 6 }} /> : null}
               </Card>
             </View>
             <Explain q={q} answer={answers[q.id]} onOpenChapter={null} />
