@@ -17,6 +17,50 @@ const S = (kind, pg, text, model, why) => ({ ...sf(kind, pg, text, model), why: 
 const MT = (pg, text, pairs, why) => ({ ...mt(pg, text, pairs), why: ref(pg, why) });
 const OD = (pg, text, items, why) => ({ ...od(pg, text, items), why: ref(pg, why) });
 
+// مرحلة ابتدائية: لا نطلب كتابة. تُحوَّل أسئلة الكتابة إلى «اختر التعريف الصحيح» أو «اختر الإجابة الصحيحة» أو «رتّب أجزاء الإجابة المتفرقة».
+const strip = (s) => s.replace(/\s*\(تكفي[^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+const clip = (s, n = 120) => {
+  s = strip(s);
+  if (s.length <= n) return s;
+  const cut = s.slice(0, n);
+  const k = Math.max(cut.lastIndexOf('،'), cut.lastIndexOf('.'));
+  const e = k > 50 ? k : cut.lastIndexOf(' ');
+  return cut.slice(0, e).replace(/[،.\s]+$/, '') + '.';
+};
+const chunks = (s) => {
+  const w = strip(s).replace(/[.]+$/, '').split(' ');
+  const k = w.length <= 9 ? 3 : w.length <= 14 ? 4 : 5;
+  const size = Math.ceil(w.length / k);
+  const out = [];
+  for (let i = 0; i < w.length; i += size) out.push(w.slice(i, i + size).join(' '));
+  return out;
+};
+const termOf = (t) => t.replace(/[؟?]+$/, '').replace(/^(ما المقصود بـ?|ما معنى|ما هو|ما هي|ما|عرّف)\s+/, '').trim();
+const simp = (list) => {
+  const selves = list.filter((q) => q.type === 'self');
+  let n = 0;
+  return list.map((q) => {
+    if (q.type !== 'self') return q;
+    const idx = n++;
+    const own = clip(q.model);
+    const pool = selves.filter((o) => o !== q).map((o) => ({ m: clip(o.model), same: o.kind === q.kind })).filter((o) => o.m !== own);
+    pool.sort((a, b) => (a.same === b.same ? Math.abs(a.m.length - own.length) - Math.abs(b.m.length - own.length) : a.same ? -1 : 1));
+    const uniq = [...new Set(pool.map((o) => o.m))].slice(0, 3);
+    if (uniq.length < 3) return q;
+    const wc = strip(q.model).split(' ').length;
+    const ch = chunks(q.model);
+    if (idx % 3 === 1 && wc <= 20 && ch.length >= 3 && new Set(ch).size === ch.length) {
+      return { ...od(q.pageRef, `رتّب أجزاء الإجابة بالترتيب الصحيح: ${q.text}`, ch), why: q.why };
+    }
+    const term = termOf(q.text);
+    if (q.kind === 'define' && term.length <= 40 && !term.includes('؟')) {
+      return { type: 'def', pageRef: q.pageRef, term, options: [own, ...uniq], answer: 0, why: q.why };
+    }
+    return { ...mc(q.pageRef, `اختر الإجابة الصحيحة: ${q.text}`, [own, ...uniq], 0), why: q.why };
+  });
+};
+
+
 // الوحدة 1، الدرس 1: سورة الملك (الآيات 1 إلى 6) (ص 3 إلى 8)
 const C1 = [
     S('why', 6, 'لماذا سُميت هذه السورة سورة الملك؟', 'لأنها تتحدث عن ملك الله تعالى للسماء والشمس والقمر والإنسان والحيوان، وكل ما يحدث في العالم من مطر وعواصف وغير ذلك، يسيّره بقدرته ورحمته.', 'الملك هنا يعني ملك الله وقدرته على كل شيء.'),
@@ -351,13 +395,13 @@ export const P5_ISL = {
     { id: 'c25', semester: 2, title: 'الوحدة 5، الدرس 5: من الآداب الإسلامية (ابنتنا الجميلة المؤدبة: الحياء)', pages: [93, 95] },
   ],
   questions: [
-    ...assign(1, C1), ...assign(2, C2), ...assign(3, C3), ...assign(4, C4),
-    ...assign(5, C5), ...assign(6, C6), ...assign(7, C7), ...assign(8, C8),
-    ...assign(9, C9), ...assign(10, C10), ...assign(11, C11), ...assign(12, C12),
-    ...assign(13, C13), ...assign(14, C14), ...assign(15, C15), ...assign(16, C16),
-    ...assign(17, C17), ...assign(18, C18), ...assign(19, C19), ...assign(20, C20),
-    ...assign(21, C21), ...assign(22, C22), ...assign(23, C23), ...assign(24, C24),
-    ...assign(25, C25),
+    ...assign(1, simp(C1)), ...assign(2, simp(C2)), ...assign(3, simp(C3)), ...assign(4, simp(C4)),
+    ...assign(5, simp(C5)), ...assign(6, simp(C6)), ...assign(7, simp(C7)), ...assign(8, simp(C8)),
+    ...assign(9, simp(C9)), ...assign(10, simp(C10)), ...assign(11, simp(C11)), ...assign(12, simp(C12)),
+    ...assign(13, simp(C13)), ...assign(14, simp(C14)), ...assign(15, simp(C15)), ...assign(16, simp(C16)),
+    ...assign(17, simp(C17)), ...assign(18, simp(C18)), ...assign(19, simp(C19)), ...assign(20, simp(C20)),
+    ...assign(21, simp(C21)), ...assign(22, simp(C22)), ...assign(23, simp(C23)), ...assign(24, simp(C24)),
+    ...assign(25, simp(C25)),
   ],
 };
 
