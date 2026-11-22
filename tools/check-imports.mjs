@@ -5,12 +5,13 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SKIP = new Set(['node_modules', '.git', 'assets', 'books', '__pycache__', '.github']);
+const SKIP = new Set(['node_modules', '.git', 'assets', '__pycache__', '.github']);
+const SKIP_ROOT = new Set(['books']); // مجلد كتب PDF في جذر المشروع فقط، وليس data/books
 const EXTS = ['', '.js', '.mjs', '.json', '/index.js'];
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
-    if (SKIP.has(name)) continue;
+    if (SKIP.has(name) || (dir === root && SKIP_ROOT.has(name))) continue;
     const p = join(dir, name); const s = statSync(p);
     if (s.isDirectory()) walk(p, out);
     else if (/\.(js|mjs)$/.test(name)) out.push(p);
