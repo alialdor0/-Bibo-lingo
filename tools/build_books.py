@@ -161,6 +161,8 @@ for bid, (pdf, grade, title, side) in wanted.items():
         print('بلا تغيير:', bid, title); continue
     try:
         meta_base = {'id': bid, 'title': side.get('title', title), 'subject': side.get('subject', title), 'grades': [grade]}
+        if side.get('contentBookId'):  # يربط الكتاب بكتاب أسئلته صراحة (اختياري) لاختبار التظليلات
+            meta_base['contentBookId'] = side['contentBookId']
         n, sheets = convert(pdf, out, meta_base, side, text_only=(grade in TEXT_ONLY))
         open(sf, 'w', encoding='utf-8').write(stamp)
         print(f'تم: {bid} {title} -> {n} صفحة، {sheets} ورقة')
