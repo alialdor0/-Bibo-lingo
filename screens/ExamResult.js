@@ -48,6 +48,9 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
         <Txt weight="700" style={{ textAlign: 'center', marginTop: 8 }}>{`🦉 ${resultCheer(result.percent)}`}</Txt>
       </Card>
       </Celebrate>
+      {(exam && exam.kind === 'oral') || result.details.some((d) => d.q && d.q.type === 'self') ? (
+        <Card><Txt color={theme.sub} size={14}>هذه النتيجة للتدريب فقط وليست درجة مدرسية رسمية، لأن بعض الأسئلة قيّمتها بنفسك أو قيّمها ولي أمرك.</Txt></Card>
+      ) : null}
       {rescueDone ? <Card><Txt weight="700">انتهى الاختبار القصير. افتح «مسار تحسين الدرجة» لترى مقدار تحسنك.</Txt></Card> : null}
       {canRescue ? (
         <Card style={{ borderColor: theme.accent, borderWidth: 2 }}>
