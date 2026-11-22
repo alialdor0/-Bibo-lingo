@@ -99,10 +99,7 @@ jobs:
 
       # ---------- بقية الخطوات كما كانت ----------
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then npm ci || npm install; else npm install; fi
-          npm ls expo-speech expo-asset > /dev/null 2>&1 || npx expo install expo-speech expo-asset
-          npx expo install --fix
+        run: npm ci
 
       - name: Unit tests and content validation
         run: |
