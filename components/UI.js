@@ -2,11 +2,15 @@ import React, { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Animated, Pressable, Text, TextInput, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { tap } from '../utils/feedback';
+import { isLatin } from '../utils/arabic';
 
 export function Txt({ size = 16, weight = '400', color, style, children, ...p }) {
   const { theme, scale } = useApp();
+  // نص إنجليزي في أغلبه: يُعرض من اليسار إلى اليمين حتى لا تختلط علامات الترقيم.
+  const plain = typeof children === 'string' ? children : (Array.isArray(children) && children.every((c) => typeof c === 'string' || typeof c === 'number') ? children.join('') : null);
+  const ltr = plain !== null && isLatin(plain);
   return (
-    <Text {...p} style={[{ fontSize: scale(size), fontWeight: weight, color: color || theme.text, textAlign: 'right', writingDirection: 'rtl' }, style]}>
+    <Text {...p} style={[{ fontSize: scale(size), fontWeight: weight, color: color || theme.text, textAlign: ltr ? 'left' : 'right', writingDirection: ltr ? 'ltr' : 'rtl' }, style]}>
       {children}
     </Text>
   );
@@ -32,25 +36,28 @@ export function Btn({ title, onPress, kind = 'primary', disabled }) {
   );
 }
 
-export function Chip({ label, active, onPress }) {
+export function Chip({ label, active, onPress, a11yLabel }) {
   const { theme } = useApp();
   return (
     <Pressable
-      accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!active }} onPress={() => { tap(); if (onPress) onPress(); }}
+      accessibilityRole="button" accessibilityLabel={a11yLabel || label} accessibilityState={{ selected: !!active }} onPress={() => { tap(); if (onPress) onPress(); }}
       style={{ minWidth: 52, minHeight: 44, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1.5, borderColor: active ? theme.primary : theme.border, backgroundColor: active ? theme.primary : theme.card, marginLeft: 8, marginBottom: 8, alignItems: 'center' }}>
       <Txt weight="700" color={active ? theme.onPrimary : theme.text} style={{ textAlign: 'center' }}>{label}</Txt>
     </Pressable>
   );
 }
 
-export function Field({ label, ...p }) {
+export function Field({ label, latin, ...p }) {
   const { theme, scale } = useApp();
+  // حقل الإجابة الإنجليزية يُكتب من اليسار. يُحدَّد بخاصية latin أو مما كُتب فيه.
+  const ltr = latin !== undefined ? latin : isLatin(p.value);
   return (
     <View style={{ marginBottom: 14 }}>
       <Txt weight="700" style={{ marginBottom: 6 }}>{label}</Txt>
       <TextInput
         {...p} accessibilityLabel={label} placeholderTextColor={theme.sub}
-        style={{ borderWidth: 1.5, borderColor: theme.border, backgroundColor: theme.card, color: theme.text, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: scale(16), textAlign: 'right', writingDirection: 'rtl' }}
+        style={{ borderWidth: 1.5, borderColor: theme.border, backgroundColor: theme.card, color: theme.text, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: scale(16), textAlign: ltr ? 'left' : 'right', writingDirection: ltr ? 'ltr' : 'rtl' }}
+        autoCapitalize="none" autoCorrect={ltr ? p.autoCorrect : false}
       />
     </View>
   );
