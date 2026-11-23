@@ -3,11 +3,19 @@ export const DEFAULT_SETTINGS = {
   darkMode: false, highContrast: false, fontSize: 'M', sfx: true, haptics: true, notifications: true, offline: false,
   // الإشعارات: كل نوع يعمل ويتوقف على حدة، وأوقات التذكير بالساعة (من 0 إلى 23).
   notifHomework: true, notifExam: true, notifFocus: false, notifGoal: false, notifHour: 17, notifFocusHour: 16, notifGoalHour: 19,
-  autoBackup: false, lastBackup: null, parentPin: '', hideTimer: false, modePref: 'ask', simpleHome: false, voiceRate: 1.15, voiceId: '', readAnswers: true, homeOpen: {}, homeHidden: {}, homeOrder: null, appPin: '',
+  autoBackup: false, lastBackup: null, parentPin: '', hideTimer: false, modePref: 'ask', simpleHome: false, voiceRate: 1.15, voiceId: '', readAnswers: true, homeOpen: {}, homeHidden: {}, homeOrder: null, appPin: '', studentPins: {},
 };
 export const blankProfile = () => ({ user: null, gradeId: null, gems: 0, inv: { owned: [], equipped: {}, log: [] }, progress: {} });
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-export const userKey = (u) => [u.name, u.school, u.section].map((x) => String(x).trim().replace(/\s+/g, ' ').toLowerCase()).join('|');
+// مفتاح تعرّف الطالب: يتجاهل الفروق الإملائية الشائعة (أحمد/احمد، مدرسة/مدرسه، التشكيل، الأرقام الهندية)
+// حتى لا يُنشأ ملف ثانٍ فيظن الطالب أن بياناته ضاعت.
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+export const normPart = (x) => String(x == null ? '' : x)
+  .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+  .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+  .replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)))
+  .trim().replace(/\s+/g, ' ').toLowerCase();
+export const userKey = (u) => [u.name, u.school, u.section].map(normPart).join('|');
 
 export function normalizeProfile(p) {
   const b = blankProfile();
