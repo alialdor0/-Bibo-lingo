@@ -5,7 +5,9 @@ import { SECTIONS, findGrade } from '../data/stages';
 import { addSnapshot, deleteSnapshot, fmtWhen, listSnapshots, makeBackupText, parseBackup, previewOf, readBackupText } from '../utils/backup';
 import { testSound } from '../utils/feedback';
 import { DEFAULT_ORDER, fullOrder, labelOf } from '../utils/homeLayout';
-import { pinHash } from '../utils/pin';
+import { clearPinFor, movePinFor, pinHash, setPinFor, studentPinHash } from '../utils/pin';
+import { userKey } from '../utils/profiles';
+import PolicyText from '../components/PolicyText';
 import { SUPPORT_EMAIL, supportMailto, supportReport } from '../utils/support';
 import appJson from '../app.json';
 import SaveStatus from '../components/SaveStatus';
@@ -48,6 +50,7 @@ export default function Settings({ onChangeGrade, innerBack }) {
   const [showRestore, setShowRestore] = useState(false);
   const [copies, setCopies] = useState([]);
   const [pin1, setPin1] = useState(''); const [pin2, setPin2] = useState(''); const [pinOld, setPinOld] = useState('');
+  const [sp1, setSp1] = useState(''); const [sp2, setSp2] = useState(''); const [spOld, setSpOld] = useState('');
   const order = fullOrder(settings);
   const move = (k, d) => { const a = [...order]; const i = a.indexOf(k); const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; updateSettings({ homeOrder: a }); };
   const toggleHide = (k) => updateSettings({ homeHidden: { ...(settings.homeHidden || {}), [k]: !(settings.homeHidden || {})[k] } });
@@ -105,7 +108,7 @@ export default function Settings({ onChangeGrade, innerBack }) {
   };
   const restoreCopy = (c) => { const d = parseBackup(c.text); if (d) confirmRestore(d); else Alert.alert('نسخة تالفة', 'تعذرت قراءة هذه النسخة.'); };
   const doDelete = () => Alert.alert('حذف بياناتي', 'سيُحذف كل شيء عن هذا الطالب من الجهاز: الدرجات والجواهر والملاحظات والتظليلات. لا يمكن التراجع.', [
-    { text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => deleteStudent(activeId) },
+    { text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => { updateSettings({ studentPins: clearPinFor(settings.studentPins, userKey(user)) }); deleteStudent(activeId); } },
   ]);
   const Hours = ({ list, value, field }) => <Row style={{ flexWrap: 'wrap' }}>{list.map((h) => <Chip key={h} label={hourLabel(h)} active={value === h} onPress={() => updateSettings({ [field]: h })} />)}</Row>;
   const notifOn = settings.notifications && !settings.offline;
@@ -117,7 +120,7 @@ export default function Settings({ onChangeGrade, innerBack }) {
         <Field label="المدرسة" value={school} onChangeText={setSchool} />
         <Txt weight="700" style={{ marginBottom: 8 }}>الشعبة</Txt>
         <Row style={{ flexWrap: 'wrap' }}>{SECTIONS.map((s) => <Chip key={s} label={s} active={section === s} onPress={() => setSection(s)} />)}</Row>
-        <Btn title="حفظ التعديلات" disabled={!changed || !name.trim() || !school.trim()} onPress={() => updateUser({ name: name.trim(), school: school.trim(), section })} />
+        <Btn title="حفظ التعديلات" disabled={!changed || !name.trim() || !school.trim()} onPress={() => { const next = { name: name.trim(), school: school.trim(), section }; const a = userKey(user); const b = userKey(next); if (a !== b) updateSettings({ studentPins: movePinFor(settings.studentPins, a, b) }); updateUser(next); }} />
       </Card>
   );
   const B_grade = (
@@ -178,6 +181,27 @@ export default function Settings({ onChangeGrade, innerBack }) {
             <Field label="الرقم السري" value={pin1} onChangeText={setPin1} keyboardType="number-pad" secureTextEntry maxLength={4} />
             <Field label="أعد كتابة الرقم" value={pin2} onChangeText={setPin2} keyboardType="number-pad" secureTextEntry maxLength={4} />
             <Btn title="تفعيل القفل" disabled={!/^\d{4}$/.test(pin1) || pin1 !== pin2} onPress={() => { updateSettings({ appPin: pinHash('app', pin1) }); setPin1(''); setPin2(''); }} />
+          </View>
+        )}
+      </Card>
+  );
+  const myKey = userKey(user);
+  const myPin = (settings.studentPins || {})[myKey];
+  const B_studentLock = (
+      <Card>
+        <Txt weight="700" size={18} style={{ marginBottom: 6 }}>رقم سري لملفي</Txt>
+        {myPin ? (
+          <View>
+            <Txt color={theme.primary} weight="700">ملفك محمي. يُطلب الرقم عند الدخول إلى ملفك من شاشة الدخول.</Txt>
+            <Field label="اكتب الرقم الحالي لإلغاء الحماية" value={spOld} onChangeText={setSpOld} keyboardType="number-pad" secureTextEntry maxLength={4} />
+            <Btn title="إلغاء حماية ملفي" kind="outline" disabled={spOld.length !== 4} onPress={() => { if (studentPinHash(spOld) === myPin) { updateSettings({ studentPins: clearPinFor(settings.studentPins, myKey) }); setSpOld(''); } else Alert.alert('رقم خاطئ', 'تحقق من الرقم وأعد المحاولة.'); }} />
+          </View>
+        ) : (
+          <View>
+            <Txt color={theme.sub}>رقم من 4 أرقام يمنع غيرك من الدخول إلى ملفك على هذا الجهاز. إن نسيته فتحتاج إلى حذف الملف والبدء من جديد، فاحتفظ بنسخة احتياطية.</Txt>
+            <Field label="الرقم السري للملف" value={sp1} onChangeText={setSp1} keyboardType="number-pad" secureTextEntry maxLength={4} />
+            <Field label="أعد كتابة الرقم" value={sp2} onChangeText={setSp2} keyboardType="number-pad" secureTextEntry maxLength={4} />
+            <Btn title="حماية ملفي" disabled={!/^\d{4}$/.test(sp1) || sp1 !== sp2} onPress={() => { updateSettings({ studentPins: setPinFor(settings.studentPins, myKey, studentPinHash(sp1)) }); setSp1(''); setSp2(''); }} />
           </View>
         )}
       </Card>
@@ -285,8 +309,9 @@ export default function Settings({ onChangeGrade, innerBack }) {
     { key: 'sound', icon: '🔊', title: 'الأصوات والقراءة', sub: `${settings.sfx ? 'المؤثرات مفعّلة' : 'المؤثرات متوقفة'}، ${ttsAvailable() ? 'القراءة الصوتية متاحة' : 'القراءة غير متاحة'}`, blocks: [B_sfx, B_tts] },
     { key: 'notif', icon: '🔔', title: 'الإشعارات والتذكيرات', sub: settings.notifications && !settings.offline ? 'مفعّلة' : 'متوقفة', blocks: [B_notif] },
     { key: 'learn', icon: '🧭', title: 'التعلم والرئيسية', sub: `الاختبارات الكتابية: ${({ ask: 'أسأل كل مرة', all: 'كل الأسئلة', nowrite: 'بلا كتابة' })[settings.modePref || 'ask']}${settings.simpleHome ? '، الوضع البسيط' : ''}`, blocks: [B_mode, B_home] },
-    { key: 'security', icon: '🔒', title: 'الأمان والخصوصية', sub: settings.appPin ? 'قفل التطبيق مفعّل' : 'قفل التطبيق غير مفعّل', blocks: [B_lock] },
+    { key: 'security', icon: '🔒', title: 'الأمان والخصوصية', sub: `${settings.appPin ? 'قفل التطبيق مفعّل' : 'قفل التطبيق غير مفعّل'}، ${myPin ? 'ملفك محمي' : 'ملفك غير محمي'}`, blocks: [B_lock, B_studentLock] },
     { key: 'content', icon: '📦', title: 'المحتوى والعمل دون اتصال', sub: 'ما هو مضمَّن وجاهز دون إنترنت', blocks: [<ContentManager key="cm" />] },
+    { key: 'privacy', icon: '📄', title: 'سياسة الخصوصية وشروط الاستخدام', sub: 'ما يحفظه التطبيق وما لا يرسله', blocks: [<PolicyText key="pt" />] },
     { key: 'backup', icon: '💾', title: 'النسخ الاحتياطي', sub: `آخر نسخة: ${fmtWhen(settings.lastBackup)}`, blocks: [B_backup] },
   ];
   const cur = PAGES.find((p) => p.key === page);
