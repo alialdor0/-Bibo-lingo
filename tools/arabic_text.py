@@ -295,3 +295,24 @@ def _post(t):
     t = t.replace('االله', 'الله')
     t = NOTE_RUN.sub(lambda m: m.group(0).split(']')[0] + ']\n', t)
     return t
+
+
+# ---- جودة النص المستخرج ----
+# عندما تتباعد حروف الكلمة في السطر (تمطيط أو ضبط عرض) قد تُقسَّم الكلمة إلى حروف مفردة أو قطع.
+# مقياس بسيط: نسبة الكلمات ذات الحرف الواحد، ومتوسط طول الكلمة. النص العربي السليم قليل الحروف المفردة.
+_AR_WORD = re.compile(r'[\u0621-\u064A]+')
+_ALLOWED_SINGLE = set('وأبتثجحخدذرزسشصضطظعغفقكلمنهي')   # حروف الترقيم الهجائي مثل (أ) (ب) تُحتسب قليلة
+
+def text_quality(text):
+    """يرجع (درجة، عدد الكلمات): كلما صغرت الدرجة كان النص أنظف. 0 تعني سليماً."""
+    words = _AR_WORD.findall(text or '')
+    n = len(words)
+    if n < 8: return 0.0, n
+    singles = sum(1 for w in words if len(w) == 1)
+    avg = sum(len(w) for w in words) / n
+    score = singles / n + (0.5 if avg < 2.4 else 0.0)
+    return score, n
+
+def is_garbled(text, limit=0.18):
+    score, n = text_quality(text)
+    return n >= 8 and score > limit

@@ -16,7 +16,7 @@ a = ap.parse_args()
 OCR_LANG = os.environ.get('OCR_LANG', 'ara+eng')
 GRADES_ONLY = [g.strip() for g in os.environ.get('BOOK_GRADES', '').split(',') if g.strip()]      # فارغ = كل الصفوف
 TEXT_ONLY = [g.strip() for g in os.environ.get('TEXT_ONLY_GRADES', '').split(',') if g.strip()]  # صفوف بلا صور صفحات
-VERSION = 6  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
+VERSION = 7  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
 
 def sha1(path):
     h = hashlib.sha1()
@@ -47,15 +47,25 @@ def extract_text(pdf, n):
     def fallback(i):
         r = subprocess.run(['pdftotext', '-f', str(i), '-l', str(i), pdf, '-'], capture_output=True, text=True)
         return clean(r.stdout)
-    text = {}; blocks = {}; headings = []
+    text = {}; blocks = {}; headings = []; bad = set()
     try:
         from pdfminer.high_level import extract_pages
         from pdfminer.layout import LAParams
-        from arabic_text import page_blocks_ex, text_to_blocks
+        from arabic_text import page_blocks_ex, text_to_blocks, text_quality, is_garbled
         lp = LAParams(char_margin=2.0, line_margin=0.5, boxes_flow=None)
         for i, layout in enumerate(extract_pages(pdf, laparams=lp), 1):
             try: b3 = page_blocks_ex(layout)
             except Exception: b3 = []
+            # كلمات مقطّعة إلى حروف: نعيد المحاولة بفاصل أوسع بين الكلمات ونختار الأنظف، وإلا نتركها للتعرف الضوئي
+            if b3 and is_garbled('\n'.join(x for _, x, _ in b3)):
+                best = (text_quality('\n'.join(x for _, x, _ in b3))[0], b3)
+                for gr in (0.45, 0.7, 1.0):
+                    try: alt = page_blocks_ex(layout, gap_ratio=gr)
+                    except Exception: continue
+                    sc = text_quality('\n'.join(x for _, x, _ in alt))[0]
+                    if alt and sc < best[0]: best = (sc, alt)
+                b3 = best[1]
+                if is_garbled('\n'.join(x for _, x, _ in b3)): bad.add(i)
             b = [(k, x) for k, x, _ in b3]
             t = '\n'.join(x for _, x in b)
             if t.strip():
@@ -67,18 +77,21 @@ def extract_text(pdf, n):
         print('تعذر pdfminer، سيُستخدم pdftotext:', e, file=sys.stderr)
         text = {str(i): fallback(i) for i in range(1, n + 1)}
         try:
-            from arabic_text import text_to_blocks
+            from arabic_text import text_to_blocks, is_garbled
             blocks = {k: text_to_blocks(v) for k, v in text.items()}
+            bad = {int(k) for k, v in text.items() if is_garbled(v)}
         except Exception: blocks = {}
-    return text, blocks, headings
+    return text, blocks, headings, bad
 
-def ocr_missing(pdf, text, ink):
-    """الصفحات التي فيها صورة بلا نص (مثل الصفحات الممسوحة) تُقرأ بالتعرف الضوئي إن توفر tesseract. يرجع أرقامها."""
+def ocr_missing(pdf, text, ink, bad=()):
+    """الصفحات التي فيها صورة بلا نص (مثل الصفحات الممسوحة) أو نصها مقطّع الحروف تُقرأ بالتعرف الضوئي إن توفر tesseract. يرجع أرقامها."""
     pages = []
-    try: import pytesseract
+    try:
+        import pytesseract
+        from arabic_text import text_quality
     except Exception: return pages
     for i in range(1, len(ink) + 1):
-        if len(text.get(str(i), '').strip()) >= 40 or ink[i - 1] < 0.02: continue
+        if i not in bad and (len(text.get(str(i), '').strip()) >= 40 or ink[i - 1] < 0.02): continue
         tmp = tempfile.mkdtemp()
         try:
             subprocess.run(['pdftoppm', '-f', str(i), '-l', str(i), '-r', '200', '-gray', '-png', pdf, os.path.join(tmp, 'o')], check=True)
@@ -87,7 +100,8 @@ def ocr_missing(pdf, text, ink):
             t = unicodedata.normalize('NFKC', t)
             t = re.sub(r'[\u064B-\u065F\u0670\u0640\u200e\u200f\u202a-\u202e\u2066-\u2069]', '', t)
             t = '\n'.join(ln.strip() for ln in t.split('\n') if ln.strip())
-            if len(t) >= 20: text[str(i)] = t; pages.append(i)
+            # لا نستبدل نصاً بآخر أسوأ منه: نقارن الجودة قبل القبول
+            if len(t) >= 20 and (i not in bad or text_quality(t)[0] < text_quality(text.get(str(i), ''))[0]): text[str(i)] = t; pages.append(i)
         except Exception as e:
             print('تعذر التعرف الضوئي للصفحة', i, e, file=sys.stderr)
         finally:
@@ -119,8 +133,9 @@ def convert(pdf, out, meta_base, side, text_only=False):
         g = Image.open(f).convert('L').resize((72, 100)); px = list(g.getdata())
         ink.append(sum(1 for v in px if v < 200) / len(px))
     shutil.rmtree(tmp)
-    text, blocks, headings = extract_text(pdf, n)
-    ocr_pages = ocr_missing(pdf, text, ink)
+    text, blocks, headings, bad = extract_text(pdf, n)
+    ocr_pages = ocr_missing(pdf, text, ink, bad)
+    if bad: print(f'  صفحات نصها مقطّع: {len(bad)}، أُعيدت بالتعرف الضوئي: {len([p for p in ocr_pages if p in bad])}')
     try:
         from arabic_text import text_to_blocks
         for pg in ocr_pages: blocks[str(pg)] = text_to_blocks(text[str(pg)])
