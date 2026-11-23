@@ -39,8 +39,8 @@ function Root() {
 
   let screen;
   if (!hydrated) screen = <View style={{ flex: 1, backgroundColor: theme.bg }} />;
+  else if (settings.appPin && !unlocked) screen = <Lock onUnlock={() => setUnlocked(true)} />; // قبل الدخول: لا تظهر أسماء الطلاب لمن لا يعرف الرقم
   else if (!user) screen = <Login />;
-  else if (settings.appPin && !unlocked) screen = <Lock onUnlock={() => setUnlocked(true)} />;
   else {
     const top = stack[stack.length - 1];
     if (top && top.name === 'grade') {
