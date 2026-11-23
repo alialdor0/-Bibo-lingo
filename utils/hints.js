@@ -1,0 +1,47 @@
+// التلميحات وتعبئة الإجابة في الأسئلة الكتابية، مع الخصم من درجة السؤال.
+// القاعدة: كل تلميح (كلمة تالية من الإجابة النموذجية) يخصم 10٪، وتعبئة الإجابة كاملة تخصم 50٪،
+// ولا يزيد الخصم عن 50٪ مهما كثرت التلميحات.
+import { cleanWord } from './arabic';
+
+export const HINT_COST = 0.1;
+export const FILL_PENALTY = 0.5;
+export const MAX_PENALTY = 0.5;
+
+export const pieces = (s) => String(s || '').trim().split(/\s+/).filter(Boolean);
+const same = (a, b) => cleanWord(a) === cleanWord(b);
+
+// عدد الكلمات من بداية كتابة الطالب التي تطابق بداية النموذج.
+export function matchedPrefix(typed, model) {
+  const t = pieces(typed); const p = pieces(model); let k = 0;
+  while (k < t.length && k < p.length && same(t[k], p[k])) k += 1;
+  return k;
+}
+export const hintsExhausted = (typed, model) => matchedPrefix(typed, model) >= pieces(model).length;
+
+// التلميح: يُبقي ما أصاب فيه الطالب من البداية، ويضيف الكلمة التالية من النموذج، ثم مسافة ليتابع الكتابة.
+export function nextHint(typed, model) {
+  const p = pieces(model); const k = matchedPrefix(typed, model);
+  if (k >= p.length) return null;
+  return { word: p[k], text: `${p.slice(0, k + 1).join(' ')} ` };
+}
+
+export const penaltyOf = (a) => {
+  if (!a || typeof a !== 'object') return 0;
+  if (a.filled) return FILL_PENALTY;
+  return Math.min(MAX_PENALTY, HINT_COST * (a.hints || 0));
+};
+export const applyPenalty = (fraction, a) => fraction * (1 - penaltyOf(a));
+
+// ملخص الاستعانة في اختبار كامل، لعرضه في النتيجة.
+export function assistSummary(details, answers) {
+  let hints = 0; let filled = 0; let questions = 0;
+  const walk = (q, a) => {
+    if (!a || typeof a !== 'object') return false;
+    if (q.type === 'pick') return q.items.map((it) => walk(it, a[it.id])).some(Boolean);
+    if (a.filled) { filled += 1; return true; }
+    if (a.hints) { hints += a.hints; return true; }
+    return false;
+  };
+  details.forEach(({ q }) => { if (walk(q, answers[q.id])) questions += 1; });
+  return { questions, hints, filled };
+}

@@ -1,5 +1,6 @@
 // تصحيح الأسئلة وحساب الدرجات.
 import { copyAccuracy, minWords, wordsOf } from './arabic';
+import { applyPenalty } from './hints';
 export const PASS_MARK = 50;
 export const PRACTICE_PASS = 0.8;
 // الأسئلة الكتابية: لا ينتقل الطالب إلى السؤال التالي قبل إكمال الإجابة.
@@ -48,12 +49,12 @@ export function gradeQuestion(q, a) {
     case 'match': return q.pairs.filter((_, i) => a[i] === i).length / q.pairs.length;
     // سؤال كتابي: يقيّم الطالب إجابته بنفسه بعد رؤية الإجابة النموذجية.
     case 'self':
-      return a.shown && typeof a.rate === 'number' ? Math.max(0, Math.min(1, a.rate)) : 0;
+      return a.shown && typeof a.rate === 'number' ? applyPenalty(Math.max(0, Math.min(1, a.rate)), a) : 0;
     // صح وخطأ مع التصحيح: نصف الدرجة للحكم الصحيح على العبارة الخاطئة، والنصف الآخر للتصحيح.
     case 'tfx':
       if (a.v !== q.answer) return 0;
       if (q.answer) return 1;
-      return 0.5 + 0.5 * (a.shown && typeof a.rate === 'number' ? a.rate : 0);
+      return 0.5 + 0.5 * (a.shown && typeof a.rate === 'number' ? applyPenalty(a.rate, a) : 0);
     // أجب عن (ن) فقط: تحسب أفضل (ن) إجابات.
     case 'pick': {
       const fr = q.items.map((it) => gradeQuestion(it, a[it.id])).sort((x, y) => y - x);
@@ -138,12 +139,14 @@ export function isComplete(q, a) {
   if (q.type === 'self') {
     // كتب إجابته، ثم ظهر النموذج، ثم كتب النموذج بدقة كافية (إلا الأسئلة الحرة)، ثم قيّم إجابته.
     if (a.oral) return typeof a.rate === 'number';
+    if (a.filled) return true; // عبّأ الإجابة النموذجية: اكتمل السؤال وخُصم من درجته
     return wordsOf(own(a)).length >= (q.min || minWords(q.model)) && !!a.shown && (q.free || copyAccuracy(a.text, q.model) >= PRACTICE_PASS) && typeof a.rate === 'number';
   }
   if (q.type === 'tfx') {
     if (a.v === undefined) return false;
     if (a.v === true || q.answer === true) return true; // الحكم الخاطئ على عبارة صحيحة لا يحتاج تصحيحاً
     if (a.oral) return typeof a.rate === 'number';
+    if (a.filled) return true;
     return wordsOf(own(a)).length >= minWords(q.fix) && !!a.shown && copyAccuracy(a.text, q.fix) >= PRACTICE_PASS && typeof a.rate === 'number';
   }
   return q.items.filter((it) => isComplete(it, a[it.id])).length >= q.need;
