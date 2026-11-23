@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, ScrollView, Share, Switch, View } from 'react-native';
+import { Alert, Linking, Platform, ScrollView, Share, Switch, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { SECTIONS, findGrade } from '../data/stages';
 import { addSnapshot, deleteSnapshot, fmtWhen, listSnapshots, makeBackupText, parseBackup, previewOf, readBackupText } from '../utils/backup';
 import { testSound } from '../utils/feedback';
 import { DEFAULT_ORDER, fullOrder, labelOf } from '../utils/homeLayout';
 import { pinHash } from '../utils/pin';
+import { SUPPORT_EMAIL, supportMailto, supportReport } from '../utils/support';
+import appJson from '../app.json';
 import SaveStatus from '../components/SaveStatus';
 import ContentManager from '../components/ContentManager';
 import { DEFAULT_RATE, RATES, applyVoice, listArabicVoices, speakTest, ttsAvailable } from '../utils/tts';
@@ -23,6 +25,8 @@ function Toggle({ label, hint, value, onChange }) {
 const hourLabel = (h) => (h === 12 ? '12 ظهراً' : h > 12 ? `${h - 12} مساءً` : `${h} صباحاً`);
 const HOURS = { hw: [14, 15, 16, 17, 18, 19, 20], focus: [14, 15, 16, 17, 18], goal: [17, 18, 19, 20, 21] };
 
+const APP_VERSION = (appJson && appJson.expo && appJson.expo.version) || '';
+
 export default function Settings({ onChangeGrade, innerBack }) {
   const { user, gradeId, activeId, settings, updateSettings, updateUser, logout, deleteStudent, importStudent, exportStudent, theme } = useApp();
   const [name, setName] = useState(user.name);
@@ -31,6 +35,13 @@ export default function Settings({ onChangeGrade, innerBack }) {
   const [pw, setPw] = useState('');
   const [encrypt, setEncrypt] = useState(true); // التشفير هو الخيار الموصى به
   const [busy, setBusy] = useState(false);
+  const reportProblem = async () => {
+    const text = supportReport({ version: APP_VERSION, platform: `${Platform.OS} ${Platform.Version}`, gradeId });
+    try {
+      if (SUPPORT_EMAIL) await Linking.openURL(supportMailto(text));
+      else await Share.share({ message: text });
+    } catch (e) { Alert.alert('تعذّر فتح الإبلاغ', 'يمكنك إرسال وصف المشكلة إلينا يدوياً.'); }
+  };
   const [restore, setRestore] = useState('');
   const [restorePw, setRestorePw] = useState('');
   const [needPw, setNeedPw] = useState(false);
@@ -297,6 +308,10 @@ export default function Settings({ onChangeGrade, innerBack }) {
           <Section icon="👋" title="ملف الطالب على هذا الجهاز">
             <Btn title="تسجيل الخروج (بياناتي تبقى محفوظة)" kind="outline" onPress={logout} />
             <Btn title="حذف بياناتي من هذا الجهاز" kind="outline" onPress={doDelete} />
+          </Section>
+          <Section icon="🛟" title="الدعم والإصدار">
+            <Txt color={theme.sub}>{`إصدار التطبيق: ${APP_VERSION}`}</Txt>
+            <Btn title="الإبلاغ عن مشكلة" kind="outline" onPress={reportProblem} />
           </Section>
         </View>
       )}
