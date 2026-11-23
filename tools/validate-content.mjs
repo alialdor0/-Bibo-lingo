@@ -58,6 +58,9 @@ function checkLeaf(q, where, top) {
 }
 
 const seenBooks = new Set(); const seenIds = new Map(); let nQ = 0; let nCh = 0;
+const seenText = new Map(); // نص السؤال داخل الصف الواحد، لكشف التكرار والتناقض المحتمل
+const normText = (t) => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/\s+/g, ' ').trim();
+const ansKey = (q) => JSON.stringify(q.answer ?? q.model ?? q.fix ?? q.correct ?? null);
 STAGES.forEach((st) => st.grades.forEach((g) => {
   getBooks(g.id).forEach((b) => {
     const bkey = `${g.id}/${b.id}`; if (seenBooks.has(bkey)) return; seenBooks.add(bkey);
@@ -84,6 +87,11 @@ STAGES.forEach((st) => st.grades.forEach((g) => {
       if (str(q.id)) {
         if (seenIds.has(`${g.id}/${q.id}`)) err(qw, `معرّف مكرر مع ${seenIds.get(`${g.id}/${q.id}`)}`);
         else seenIds.set(`${g.id}/${q.id}`, b.id);
+      }
+      if (str(q.text) && normText(q.text).length > 12) {
+        const tk = `${g.id}|${q.pageRef ?? ''}|${normText(q.text)}|${normText(JSON.stringify(q.options || q.items || q.pairs || q.parts || ''))}`; const prev = seenText.get(tk);
+        if (prev) warn(qw, prev.ans !== ansKey(q) ? `نص السؤال مكرر مع ${prev.id} بإجابة مختلفة (تناقض محتمل، راجعه)` : `نص السؤال مكرر مع ${prev.id}`);
+        else seenText.set(tk, { id: q.id, ans: ansKey(q) });
       }
       if (Number.isInteger(q.pageRef) && !b.chapters.some((c) => q.pageRef >= c.pages[0] && q.pageRef <= c.pages[1])) err(qw, `pageRef=${q.pageRef} لا يقع في أي باب`);
     });
