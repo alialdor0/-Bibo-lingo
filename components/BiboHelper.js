@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { BIBO_HELP, helpSpeech } from '../utils/biboSays';
 import { speakNow } from '../utils/speak';
@@ -13,6 +14,7 @@ import { Btn, Chip, H, Row, Txt } from './UI';
 // ويمكن إيقافه من الإعدادات.
 export default function BiboHelper({ ctx, hidden, onAction }) {
   const { theme, settings, updateSettings } = useApp();
+  const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(null); // null | 'intro' | 'ctx'
   const enabled = settings.biboHelper !== false;
 
@@ -33,9 +35,13 @@ export default function BiboHelper({ ctx, hidden, onAction }) {
         </Pressable>
       ) : null}
       <Modal visible={!!open} transparent animationType="slide" onRequestClose={close}>
-        <Pressable accessibilityLabel="إغلاق" onPress={close} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }}>
-          <Pressable accessible={false} onPress={() => {}} accessibilityViewIsModal
-            style={{ backgroundColor: theme.bg, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '82%', padding: 18 }}>
+        <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+          {/* الخلفية المعتمة منفصلة عن اللوحة (ليست أباً لها)، حتى لا يجمع قارئ الشاشة اللوحة كلها في عنصر واحد ولا تبتلع النقرات */}
+          <Pressable accessible={false} importantForAccessibility="no" onPress={close}
+            style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)' }} />
+          <View accessibilityViewIsModal onAccessibilityEscape={close}
+            style={{ backgroundColor: theme.bg, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '82%', paddingHorizontal: 18, paddingTop: 12, paddingBottom: insets.bottom + 18 }}>
+            <Row style={{ justifyContent: 'flex-end' }}><Chip label="✕ إغلاق" a11yLabel="إغلاق لوحة بيبو" onPress={close} /></Row>
             <ScrollView keyboardShouldPersistTaps="handled">
               <BiboCharacter state={help.state} size={84} message={help.intro} style={{ marginBottom: 10 }} />
               <H size={20} style={{ marginTop: 4 }}>{help.title}</H>
@@ -44,8 +50,8 @@ export default function BiboHelper({ ctx, hidden, onAction }) {
               <Btn title="🔊 اسمع بيبو" kind="outline" onPress={() => speakNow(helpSpeech(help), settings.voiceRate || DEFAULT_RATE)} />
               <Btn title="إغلاق" onPress={close} />
             </ScrollView>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
     </View>
   );
