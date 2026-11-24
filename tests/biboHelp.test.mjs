@@ -77,3 +77,60 @@ test('عبارة التشجيع ثابتة للسؤال نفسه', () => {
   assert.equal(phraseFor('ok', 'q1'), phraseFor('ok', 'q1'));
   assert.ok(phraseFor('bad', 'q9').length > 5);
 });
+
+import { LATE_LINE, POKES, pokeLine } from '../utils/biboSays.js';
+import { biboStateForHome, isLate } from '../utils/biboState.js';
+import { BIBO_PITCH, pauseFor, pitchOf } from '../utils/tts.js';
+
+test('وقفات القراءة الطبيعية ونبرة بيبو', () => {
+  assert.equal(pauseFor('هذه جملة.'), 280);
+  assert.equal(pauseFor('أتفهم؟'), 280);
+  assert.equal(pauseFor('أولاً،'), 140);
+  assert.equal(pauseFor('بلا علامة'), 0);
+  assert.equal(pauseFor('', 300), 0);
+  assert.equal(pitchOf('cheerful'), BIBO_PITCH.cheerful);
+  assert.equal(pitchOf('x'), 1);
+});
+
+test('مزاج بيبو في الرئيسية بحسب الوقت', () => {
+  assert.equal(isLate(23), true); assert.equal(isLate(3), true); assert.equal(isLate(5), false); assert.equal(isLate(21), false); assert.equal(isLate(undefined), false);
+  assert.equal(biboStateForHome({ pct: 100, hour: 23 }), 'sleep');
+  assert.equal(biboStateForHome({ pct: 100, hour: 14 }), 'celebrate');
+  assert.equal(biboStateForHome({ pct: 10, hour: 9 }), 'welcome');
+  assert.equal(biboStateForHome({ pct: 10 }), 'welcome');
+});
+
+test('لمس بيبو يعطي عبارات متنوعة', () => {
+  assert.equal(new Set(POKES.map((_, i) => pokeLine(i))).size, POKES.length);
+  assert.equal(pokeLine(POKES.length), pokeLine(0));
+  assert.ok(LATE_LINE.length > 10);
+});
+
+import { LEVELS, TAB_CONTEXTS, autoPolicy, ctxKind, motionAllowed } from '../utils/biboPolicy.js';
+
+test('سياسة ظهور بيبو وصوته التلقائي', () => {
+  const quiet = autoPolicy({ level: 'quiet', kind: 'tab' });
+  assert.deepEqual(quiet, { sound: false, tip: false, speak: false });
+  assert.deepEqual(autoPolicy({ level: 'normal', kind: 'tab' }), { sound: true, tip: true, speak: false });
+  assert.deepEqual(autoPolicy({ level: 'normal', kind: 'sub' }), { sound: false, tip: false, speak: false });
+  assert.deepEqual(autoPolicy({ level: 'full', kind: 'sub', speakOn: true }), { sound: true, tip: true, speak: true });
+  assert.equal(autoPolicy({ level: 'normal', kind: 'moment' }).sound, true);
+  assert.equal(autoPolicy({}).sound, true);                                  // الافتراضي معتدل
+});
+
+test('مع قارئ الشاشة يصمت بيبو إلا بإذن صريح', () => {
+  assert.deepEqual(autoPolicy({ level: 'full', reader: true, kind: 'tab', speakOn: true }), { sound: false, tip: false, speak: false });
+  assert.deepEqual(autoPolicy({ level: 'full', reader: true, withReader: true, kind: 'tab', speakOn: true }), { sound: true, tip: false, speak: false });
+  assert.equal(autoPolicy({ level: 'quiet', reader: true, withReader: true }).sound, false);
+});
+
+test('نوع الشاشة والحركة', () => {
+  TAB_CONTEXTS.forEach((c) => assert.equal(ctxKind(c), 'tab'));
+  assert.equal(ctxKind('errors'), 'sub');
+  assert.deepEqual(LEVELS, ['quiet', 'normal', 'full']);
+  assert.equal(motionAllowed('on', true), true);
+  assert.equal(motionAllowed('device', true), false);
+  assert.equal(motionAllowed('device', false), true);
+  assert.equal(motionAllowed('off', false), false);
+  assert.equal(motionAllowed(undefined, true), true);                        // الافتراضي: متحرك
+});
