@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { BIBO_HELP, helpSpeech } from '../utils/biboSays';
+import { autoPolicy, ctxKind } from '../utils/biboPolicy';
+import { playBiboSound } from '../utils/biboSound';
 import { speakNow } from '../utils/speak';
-import { DEFAULT_RATE, stopSpeaking } from '../utils/tts';
+import { DEFAULT_RATE, speakOnce, stopSpeaking } from '../utils/tts';
 import BiboCharacter from './BiboCharacter';
-import BiboIcon from './BiboIcon';
 import { Btn, Chip, H, Row, Txt } from './UI';
 
 // بيبو المعلم في كل شاشة: زر عائم صغير يفتح لوحة تشرح الشاشة الحالية وتعطي نصائح واختصارات.
@@ -16,7 +17,31 @@ export default function BiboHelper({ ctx, hidden, onAction }) {
   const { theme, settings, updateSettings } = useApp();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(null); // null | 'intro' | 'ctx'
+  const [tip, setTip] = useState(null);
   const enabled = settings.biboHelper !== false;
+  const prev = useRef(null); const seen = useRef({}); const tipTimer = useRef(null);
+  const cur = BIBO_HELP[ctx] || BIBO_HELP.home;
+
+  // عند الانتقال إلى شاشة أخرى: صوت قصير وفقاعة نصيحة، بحسب مستوى بيبو (سياسة تقلل الظهور وتمنع التداخل مع قارئ الشاشة).
+  useEffect(() => {
+    const changed = prev.current !== null && prev.current !== ctx;
+    prev.current = ctx;
+    if (!changed || hidden || !enabled) { if (hidden) setTip(null); return undefined; }
+    let cancelled = false;
+    AccessibilityInfo.isScreenReaderEnabled().then((reader) => {
+      if (cancelled) return;
+      const p = autoPolicy({ level: settings.biboLevel, reader: !!reader, withReader: !!settings.biboSoundWithReader, speakOn: !!settings.biboSpeak, kind: ctxKind(ctx) });
+      if (p.sound && settings.sfx !== false) playBiboSound(cur.state);
+      if (p.tip && !seen.current[ctx]) {
+        seen.current[ctx] = true; setTip(cur.intro);
+        if (tipTimer.current) clearTimeout(tipTimer.current);
+        tipTimer.current = setTimeout(() => setTip(null), 6000);
+      }
+      if (p.speak) speakOnce(cur.intro, settings.voiceRate || DEFAULT_RATE);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [ctx, hidden]);
+  useEffect(() => () => { if (tipTimer.current) clearTimeout(tipTimer.current); }, []);
 
   useEffect(() => { if (enabled && !settings.biboIntroSeen && !hidden) setOpen('intro'); }, []);
   const help = open === 'intro' ? BIBO_HELP.intro : (BIBO_HELP[ctx] || BIBO_HELP.home);
@@ -27,12 +52,16 @@ export default function BiboHelper({ ctx, hidden, onAction }) {
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
       {!hidden && enabled ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="اسأل بيبو. مساعدة هذه الشاشة" accessibilityHint="يفتح نصائح بيبو لهذه الصفحة"
-          onPress={() => setOpen('ctx')}
-          style={{ position: 'absolute', bottom: 14, end: 14, width: 56, height: 56, borderRadius: 28, backgroundColor: theme.card, borderWidth: 2, borderColor: theme.accent,
-            alignItems: 'center', justifyContent: 'center', elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } }}>
-          <BiboIcon size={42} />
-        </Pressable>
+        <View pointerEvents="box-none" style={{ position: 'absolute', bottom: 10, end: 10, alignItems: 'flex-end' }}>
+          {tip ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`بيبو يقول: ${tip}`} onPress={() => { setTip(null); setOpen('ctx'); }}
+              style={{ maxWidth: 240, marginBottom: 6, padding: 10, borderRadius: 14, borderWidth: 1, borderColor: theme.accent, backgroundColor: theme.card }}>
+              <Txt size={13}>{tip}</Txt>
+            </Pressable>
+          ) : null}
+          <BiboCharacter state={cur.state} silent size={56} onPress={() => { setTip(null); setOpen('ctx'); }}
+            pressLabel=". اسأل بيبو، مساعدة هذه الشاشة" />
+        </View>
       ) : null}
       <Modal visible={!!open} transparent animationType="slide" onRequestClose={close}>
         <View style={{ flex: 1, justifyContent: 'flex-end' }}>

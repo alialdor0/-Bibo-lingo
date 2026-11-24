@@ -5,7 +5,7 @@ import { Btn, Card, Field, Txt } from './UI';
 import AnswerBlock from './AnswerBlock';
 import BiboCharacter from './BiboCharacter';
 import { speakNow } from '../utils/speak';
-import { FILL_PENALTY, HINT_COST, hintsExhausted, nextHint, penaltyOf } from '../utils/hints';
+import { FILL_PENALTY, HINT_COST, hintsExhausted, penaltyOf, writingHintStep } from '../utils/hints';
 import { PRACTICE_PASS, isComplete, qTitle, shuffledIndices, typeLabel } from '../utils/exam';
 import { lookupQ } from '../utils/qindex';
 import { mergeNotes } from '../utils/notes';
@@ -139,12 +139,13 @@ function Writing({ q, model, answer, onChange, free, label, need }) {
   const canAssist = !free && !shown;
   const reveal = () => onChange({ ...a, shown: true, orig: a.text || '', text: free ? a.text : '' });
   const hint = () => {
-    const h = nextHint(a.text, model);
-    if (!h) return;
+    const st = writingHintStep(q, a.text, model, a.hints || 0);
+    if (!st) return;
     const hints = (a.hints || 0) + 1;
-    onChange({ ...a, text: h.text, hints });
-    setSaid(`الكلمة التالية: «${h.word}». أكمل من عندك. خُصم حتى الآن ${Math.round(penaltyOf({ hints }) * 100)}٪ من درجة السؤال.`);
-    try { AccessibilityInfo.announceForAccessibility(`أُضيفت الكلمة: ${h.word}. الخصم الحالي ${Math.round(penaltyOf({ hints }) * 100)} بالمئة`); } catch (e) {}
+    const pct2 = Math.round(penaltyOf({ hints }) * 100);
+    onChange({ ...a, text: st.kind === 'word' ? st.text : (a.text || ''), hints });
+    setSaid(`${st.line} خُصم حتى الآن ${pct2}٪ من درجة السؤال.`);
+    try { AccessibilityInfo.announceForAccessibility(`بيبو: ${st.line} الخصم الحالي ${pct2} بالمئة`); } catch (e) {}
   };
   const fill = () => Alert.alert('بيبو يسألك', `هل تريدني أن أكتب لك الإجابة؟ ستُكتب الإجابة النموذجية في الحقل، ويُخصم ${Math.round(FILL_PENALTY * 100)}٪ من درجة هذا السؤال، ويُسجَّل ذلك في نتيجتك. هل تريد المتابعة؟`, [
     { text: 'إلغاء', style: 'cancel' },
@@ -174,9 +175,9 @@ function Writing({ q, model, answer, onChange, free, label, need }) {
             <View style={{ marginTop: 6 }}>
               <BiboCharacter key={a.hints || 0} state={a.hints ? 'idea' : 'thinking'} silent={!a.hints} size={52} layout="row"
                 message={said || `فكّر واكتب ما تعرفه. وإن احتجت فاسألني، لكن كل تلميح يخصم ${Math.round(HINT_COST * 100)}٪ من درجة السؤال.`} />
-              <Btn title={`اسأل بيبو عن الكلمة التالية (خصم ${Math.round(HINT_COST * 100)}٪)`} kind="outline" disabled={hintsExhausted(a.text, model)} onPress={hint} />
+              <Btn title={`اسأل بيبو عن تلميح (خصم ${Math.round(HINT_COST * 100)}٪)`} kind="outline" disabled={hintsExhausted(a.text, model)} onPress={hint} />
               <Btn title={`اطلب من بيبو كتابة الإجابة كاملة (خصم ${Math.round(FILL_PENALTY * 100)}٪)`} kind="outline" onPress={fill} />
-              <Txt size={13} color={theme.sub}>{`لا يزيد الخصم عن ${Math.round(FILL_PENALTY * 100)}٪ مهما كثرت المساعدة.`}</Txt>
+              <Txt size={13} color={theme.sub}>{`يبدأ بيبو بالإرشاد (أين تبحث، ثم أول حرف) قبل أن يعطيك الكلمة. لا يزيد الخصم عن ${Math.round(FILL_PENALTY * 100)}٪ مهما كثرت المساعدة.`}</Txt>
             </View>
           ) : null}
         </View>
