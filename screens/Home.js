@@ -20,6 +20,8 @@ import { remainingText, statusOf, styleOf, titleText } from '../data/subjectStyl
 import { Bar, Btn, Card, Chip, Collapsible, H, Row, Tile, Txt, readableOn } from '../components/UI';
 import BiboCharacter from '../components/BiboCharacter';
 import { biboStateForHome } from '../utils/biboState';
+import BiboHelper from '../components/BiboHelper';
+import { contextOf } from '../utils/biboSays';
 import Celebrate from '../components/Celebrate';
 import SaveStatus from '../components/SaveStatus';
 import { equippedValue } from '../data/store';
@@ -341,7 +343,11 @@ export default function Home({ onChangeGrade }) {
           </Row>
         </Row>
       )}
-      <View style={{ flex: 1 }}>{body}</View>
+      <View style={{ flex: 1 }}>
+        {body}
+        <BiboHelper ctx={contextOf({ tab, sub, run, summary, pending })} hidden={!!run}
+          onAction={(key) => { const [kind, id] = key.split(':'); if (kind === 'tab') go(id); else { setTab('home'); setSummary(null); setSub(id); } }} />
+      </View>
       {run ? null : (
         <Row style={{ borderTopWidth: 1, borderTopColor: theme.border, backgroundColor: theme.card }}>
           {TABS.map((t) => (

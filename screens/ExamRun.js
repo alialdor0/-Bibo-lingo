@@ -12,6 +12,10 @@ import { fail, success } from '../utils/feedback';
 import Question from '../components/Questions';
 import Explain from '../components/Explain';
 import AnswerBlock from '../components/AnswerBlock';
+import BiboCharacter from '../components/BiboCharacter';
+import BiboHelp from '../components/BiboHelp';
+import { eliminatedFor, helpLines, helpSteps } from '../utils/biboHelp';
+import { phraseFor } from '../utils/biboSays';
 import { Btn, Card, Chip, Row, Txt } from '../components/UI';
 import ExamResult from './ExamResult';
 
@@ -132,6 +136,18 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
   const answeredN = qs.filter((x) => (GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]))).length;
   // الأسئلة الكتابية: لا ينتقل الطالب قبل أن يكتب إجابته ويكملها.
   const blocked = GATED.includes(q.type) && !isComplete(q, answers[q.id]);
+  // بيبو المعلم: يساعد في التدريب فقط. مساعدات كل سؤال تُخزَّن في answers.__helps ويُخصم منها عند التصحيح.
+  const helpN = (answers.__helps && answers.__helps[q.id]) || 0;
+  const bSteps = timed || mark ? [] : helpSteps(q);
+  const hit = lookupQ(gradeId, q.id);
+  const bLines = helpLines(q, helpN, { chapter: hit && hit.ch ? hit.ch.title : '' });
+  const askBibo = () => {
+    const nn = helpN + 1;
+    const elim = eliminatedFor(q, nn);
+    setAnswers((a) => { const next = { ...a, __helps: { ...(a.__helps || {}), [q.id]: nn } }; if (elim.includes(a[q.id])) delete next[q.id]; return next; });
+    const lines = helpLines(q, nn, { chapter: hit && hit.ch ? hit.ch.title : '' });
+    try { AccessibilityInfo.announceForAccessibility(`بيبو: ${lines[lines.length - 1]}`); } catch (e) {}
+  };
   return (
     <View style={{ flex: 1 }}>
       <View style={{ padding: 20, paddingBottom: 8 }}>
@@ -164,7 +180,8 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
         {navOpen ? <Txt size={13} color={theme.sub}>ممتلئ: مجاب. ⚑: معلّم للمراجعة.</Txt> : null}
       </View>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 12 }} keyboardShouldPersistTaps="handled">
-        <Question key={q.id} q={q} answer={answers[q.id]} onChange={(v) => { if (!mark) setAnswers((a) => ({ ...a, [q.id]: v })); }} />
+        <Question key={q.id} q={q} answer={answers[q.id]} eliminated={eliminatedFor(q, helpN)} onChange={(v) => { if (!mark) setAnswers((a) => ({ ...a, [q.id]: v })); }} />
+        {bSteps.length ? <BiboHelp steps={bSteps} n={helpN} lines={bLines} onAsk={askBibo} /> : null}
         <Row style={{ marginTop: 8 }}><Chip label={flags[q.id] ? '⚑ معلّم للمراجعة (اضغط لإلغاء التعليم)' : 'علّم للمراجعة'} active={!!flags[q.id]} onPress={() => setFlags({ ...flags, [q.id]: !flags[q.id] })} /></Row>
         {canCheck && !mark ? <Btn title="تحقق من إجابتي" disabled={!isAnswered(answers[q.id])} onPress={check} /> : null}
         {canCheck && mark ? (
@@ -172,6 +189,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
             <View accessible accessibilityLiveRegion="polite">
               <Card style={{ borderColor: mark === 'ok' ? theme.primary : theme.danger, borderWidth: 2 }}>
                 <Txt size={20} weight="800" color={mark === 'ok' ? theme.primary : theme.danger}>{mark === 'ok' ? '✓ إجابة صحيحة' : '✗ إجابة خاطئة'}</Txt>
+                <BiboCharacter state={mark === 'ok' ? 'celebrate' : 'encourage'} silent size={48} layout="row" message={phraseFor(mark, q.id)} style={{ marginTop: 6 }} />
                 {mark === 'bad' ? <AnswerBlock q={q} answer={answers[q.id]} text={correctText(q)} style={{ marginTop: 6 }} /> : null}
               </Card>
             </View>

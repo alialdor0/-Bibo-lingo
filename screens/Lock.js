@@ -5,6 +5,7 @@ import { useApp } from '../context/AppContext';
 import { FREE_TRIES, lockRemainingMs, nextFail, pinHash } from '../utils/pin';
 import { loadJSON, saveJSON } from '../utils/storage';
 import { Btn, Card, Field, Txt } from '../components/UI';
+import BiboCharacter from '../components/BiboCharacter';
 
 const KEY = 'eschool.pinFails';
 
@@ -40,6 +41,7 @@ export default function Lock({ onUnlock }) {
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
       <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
         <Txt size={28} weight="800" accessibilityRole="header" style={{ marginTop: 40, marginBottom: 12 }}>التطبيق مقفل</Txt>
+        <BiboCharacter state="sleep" size={72} silent layout="row" style={{ marginBottom: 12 }} message="بيبو نائم. اكتب رقمك لأوقظه." />
         {left > 0 ? <Card><Txt weight="700" color={theme.danger} accessibilityLiveRegion="polite">{`محاولات خاطئة كثيرة. حاول بعد ${msg(left)}.`}</Txt></Card> : null}
         <Field label="الرقم السري" value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry maxLength={4} />
         <Btn title="فتح" disabled={!ready || left > 0 || pin.length !== 4} onPress={go} />

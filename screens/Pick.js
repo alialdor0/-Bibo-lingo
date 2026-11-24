@@ -6,6 +6,7 @@ import { STAGES } from '../data/stages';
 import { STAGE_ENCOURAGE, STAGE_STYLE } from '../data/subjectStyle';
 import { contentStatusOf } from '../data/contentStatus';
 import { Btn, Card, Txt } from '../components/UI';
+import BiboCharacter from '../components/BiboCharacter';
 
 // mode='stage': اختيار المرحلة. mode='grade': اختيار الصف داخل المرحلة.
 export default function Pick({ mode, stageId, canBack, onBack, onStage, onGrade }) {
@@ -19,6 +20,8 @@ export default function Pick({ mode, stageId, canBack, onBack, onStage, onGrade 
         {mode === 'stage' && !canBack ? <Txt size={22} weight="800" accessibilityRole="header" style={{ marginTop: 16 }}>مرحباً بك في رحلتك التعليمية</Txt> : null}
         <Txt size={26} weight="800" accessibilityRole="header" style={{ marginTop: 12, marginBottom: 8 }}>{title}</Txt>
         {mode === 'grade' && stage && STAGE_ENCOURAGE[stage.id] ? <Txt color={theme.sub} style={{ marginBottom: 12 }}>{STAGE_ENCOURAGE[stage.id]}</Txt> : null}
+        <BiboCharacter state="welcome" size={64} layout="row" silent={canBack} style={{ marginBottom: 12 }}
+          message={mode === 'stage' ? 'اختر مرحلتك لنبدأ معاً.' : 'اختر صفك، وسأجهّز لك كتبه وأسئلته.'} />
         {items.map((it) => (
           <Pressable
             key={it.id} accessibilityRole="button" accessibilityLabel={it.name}

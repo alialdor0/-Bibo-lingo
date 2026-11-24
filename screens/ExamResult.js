@@ -12,6 +12,7 @@ import Celebrate from '../components/Celebrate';
 import { resultCheer } from '../utils/cheer';
 import { biboStateForPercent } from '../utils/biboState';
 import BiboCharacter from '../components/BiboCharacter';
+import BiboMsg from '../components/BiboMsg';
 import { Btn, Card, Row, Txt } from '../components/UI';
 
 const tomorrowKey = () => ymd(addDays(new Date(), 1));
@@ -57,7 +58,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
         <Card><Txt color={theme.sub} size={14}>هذه النتيجة للتدريب فقط وليست درجة مدرسية رسمية، لأن بعض الأسئلة قيّمتها بنفسك أو قيّمها ولي أمرك.</Txt></Card>
       ) : null}
       {assist.questions ? (
-        <Card><Txt color={theme.danger} size={14} accessibilityLiveRegion="polite">{`استعنت بالتلميحات أو تعبئة الإجابة في ${assist.questions} من الأسئلة${assist.hints ? ` (تلميحات: ${assist.hints})` : ''}${assist.filled ? ` (تعبئة كاملة: ${assist.filled})` : ''}. خُصم ذلك من درجتك.`}</Txt></Card>
+        <BiboMsg color={theme.danger} text={`ساعدتك في ${assist.questions} من الأسئلة${assist.hints ? ` (مساعدات: ${assist.hints})` : ''}${assist.filled ? ` (كتابة كاملة: ${assist.filled})` : ''}، وخُصم ذلك من درجتك. لا بأس، المهم أن تتعلم من الإجابة.`} />
       ) : null}
       {rescueDone ? <Card><Txt weight="700">انتهى الاختبار القصير. افتح «مسار تحسين الدرجة» لترى مقدار تحسنك.</Txt></Card> : null}
       {canRescue ? (

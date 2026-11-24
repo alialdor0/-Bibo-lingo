@@ -229,6 +229,11 @@ export default function Settings({ onChangeGrade, innerBack }) {
               {voices.slice(0, 8).map((v) => <Chip key={v.id} label={`${v.name}${String(v.quality) === 'Enhanced' ? ' (محسّن)' : ''}`} active={settings.voiceId === v.id} onPress={() => { updateSettings({ voiceId: v.id }); applyVoice(v.id); }} />)}
             </Row>
             {voices.length === 0 ? <Txt size={13} color={theme.sub}>لم يُعثر على أصوات عربية. ثبّت صوتاً من إعدادات الجهاز.</Txt> : null}
+            <Txt weight="700" style={{ marginTop: 8, marginBottom: 6 }}>زر مساعدة بيبو في كل الشاشات</Txt>
+            <Row style={{ flexWrap: 'wrap' }}>
+              <Chip label="ظاهر" active={settings.biboHelper !== false} onPress={() => updateSettings({ biboHelper: true })} />
+              <Chip label="مخفي" active={settings.biboHelper === false} onPress={() => updateSettings({ biboHelper: false })} />
+            </Row>
             <Txt weight="700" style={{ marginTop: 8, marginBottom: 6 }}>قراءة الإجابة عند الضغط عليها</Txt>
             <Row style={{ flexWrap: 'wrap' }}>
               <Chip label="مفعّلة" active={settings.readAnswers !== false} onPress={() => updateSettings({ readAnswers: true })} />
