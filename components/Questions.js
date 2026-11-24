@@ -3,6 +3,7 @@ import { AccessibilityInfo, Alert, Pressable, Text, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { Btn, Card, Field, Txt } from './UI';
 import AnswerBlock from './AnswerBlock';
+import BiboCharacter from './BiboCharacter';
 import { speakNow } from '../utils/speak';
 import { FILL_PENALTY, HINT_COST, hintsExhausted, nextHint, penaltyOf } from '../utils/hints';
 import { PRACTICE_PASS, isComplete, qTitle, shuffledIndices, typeLabel } from '../utils/exam';
@@ -37,9 +38,12 @@ const TF = ({ answer, onChange }) => (
   </View>
 );
 
-function Choice({ q, answer, onChange }) {
+function Choice({ q, answer, onChange, eliminated }) {
   const order = useMemo(() => shuffledIndices(q.options.length, q.id), [q.id]);
-  return <View>{order.map((i) => <Opt read key={i} label={q.options[i]} selected={answer === i} onPress={() => onChange(i)} />)}</View>;
+  const out = eliminated || [];
+  return <View>{order.map((i) => (out.includes(i)
+    ? <Opt key={i} disabled label={`${q.options[i]} (استبعده بيبو)`} />
+    : <Opt read key={i} label={q.options[i]} selected={answer === i} onPress={() => onChange(i)} />))}</View>;
 }
 
 function Order({ q, answer, onChange }) {
@@ -124,6 +128,7 @@ function SaveCard({ q, model }) {
 function Writing({ q, model, answer, onChange, free, label, need }) {
   const { theme } = useApp();
   const a = answer || {};
+  const [said, setSaid] = useState('');
   const shown = !!a.shown;
   const filled = !!a.filled;
   const typedWords = wordsOf(shown ? a.orig : a.text).length;
@@ -138,11 +143,12 @@ function Writing({ q, model, answer, onChange, free, label, need }) {
     if (!h) return;
     const hints = (a.hints || 0) + 1;
     onChange({ ...a, text: h.text, hints });
+    setSaid(`الكلمة التالية: «${h.word}». أكمل من عندك. خُصم حتى الآن ${Math.round(penaltyOf({ hints }) * 100)}٪ من درجة السؤال.`);
     try { AccessibilityInfo.announceForAccessibility(`أُضيفت الكلمة: ${h.word}. الخصم الحالي ${Math.round(penaltyOf({ hints }) * 100)} بالمئة`); } catch (e) {}
   };
-  const fill = () => Alert.alert('تعبئة الإجابة', `ستُكتب الإجابة النموذجية في الحقل، ويُخصم ${Math.round(FILL_PENALTY * 100)}٪ من درجة هذا السؤال، ويُسجَّل ذلك في نتيجتك. هل تريد المتابعة؟`, [
+  const fill = () => Alert.alert('بيبو يسألك', `هل تريدني أن أكتب لك الإجابة؟ ستُكتب الإجابة النموذجية في الحقل، ويُخصم ${Math.round(FILL_PENALTY * 100)}٪ من درجة هذا السؤال، ويُسجَّل ذلك في نتيجتك. هل تريد المتابعة؟`, [
     { text: 'إلغاء', style: 'cancel' },
-    { text: 'عبّئ الإجابة', style: 'destructive', onPress: () => onChange({ ...a, text: model, orig: model, shown: true, filled: true, rate: 1 }) },
+    { text: 'نعم، اكتبها', style: 'destructive', onPress: () => onChange({ ...a, text: model, orig: model, shown: true, filled: true, rate: 1 }) },
   ]);
   return (
     <View>
@@ -166,9 +172,11 @@ function Writing({ q, model, answer, onChange, free, label, need }) {
           {!ready ? <Txt size={14} color={theme.sub} style={{ marginTop: 6 }}>{`اكتب ${need} ${need > 2 && need <= 10 ? 'كلمات' : 'كلمة'} على الأقل لتظهر الإجابة النموذجية. كتبت ${typedWords}.`}</Txt> : null}
           {canAssist ? (
             <View style={{ marginTop: 6 }}>
-              <Btn title={`تلميح: أضف الكلمة التالية (خصم ${Math.round(HINT_COST * 100)}٪)`} kind="outline" disabled={hintsExhausted(a.text, model)} onPress={hint} />
-              <Btn title={`عبّئ الإجابة كاملة (خصم ${Math.round(FILL_PENALTY * 100)}٪)`} kind="outline" onPress={fill} />
-              <Txt size={13} color={theme.sub}>{`كل تلميح يكتب لك الكلمة التالية من الإجابة النموذجية. لا يزيد الخصم عن ${Math.round(FILL_PENALTY * 100)}٪.`}</Txt>
+              <BiboCharacter key={a.hints || 0} state={a.hints ? 'idea' : 'thinking'} silent={!a.hints} size={52} layout="row"
+                message={said || `فكّر واكتب ما تعرفه. وإن احتجت فاسألني، لكن كل تلميح يخصم ${Math.round(HINT_COST * 100)}٪ من درجة السؤال.`} />
+              <Btn title={`اسأل بيبو عن الكلمة التالية (خصم ${Math.round(HINT_COST * 100)}٪)`} kind="outline" disabled={hintsExhausted(a.text, model)} onPress={hint} />
+              <Btn title={`اطلب من بيبو كتابة الإجابة كاملة (خصم ${Math.round(FILL_PENALTY * 100)}٪)`} kind="outline" onPress={fill} />
+              <Txt size={13} color={theme.sub}>{`لا يزيد الخصم عن ${Math.round(FILL_PENALTY * 100)}٪ مهما كثرت المساعدة.`}</Txt>
             </View>
           ) : null}
         </View>
@@ -240,7 +248,7 @@ const BODY = { fill: Fill, tf: TF, def: Choice, mcq: Choice, order: Order, match
 // نص السؤال للقراءة: السؤال وحده دون الخيارات ودون الإجابة.
 const spokenText = (q) => qTitle(q);
 
-export default function Question({ q, answer, onChange }) {
+export default function Question({ q, answer, onChange, eliminated }) {
   const { theme, settings } = useApp();
   const Body = BODY[q.type];
   const [speaking, setSpeaking] = useState(false);
@@ -260,7 +268,7 @@ export default function Question({ q, answer, onChange }) {
         </Pressable>
       ) : <Txt size={20} weight="700" style={{ marginBottom: 16 }}>{qTitle(q)}</Txt>}
       {canSpeak ? <Txt size={12} color={theme.sub} style={{ marginBottom: 12 }}>🔊 اضغط على السؤال لسماعه</Txt> : null}
-      <Body q={q} answer={answer} onChange={onChange} />
+      <Body q={q} answer={answer} onChange={onChange} eliminated={eliminated} />
     </View>
   );
 }
