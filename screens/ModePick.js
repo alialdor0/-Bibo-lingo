@@ -4,6 +4,7 @@ import { ScrollView } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { GATED } from '../utils/exam';
 import { isOfficialKind } from '../utils/examPolicy';
+import { modeLine } from '../utils/examModes';
 import { Back, Btn, Card, Chip, Row, Txt } from '../components/UI';
 
 export default function ModePick({ exam, onChoose, onBack }) {
@@ -16,7 +17,8 @@ export default function ModePick({ exam, onChoose, onBack }) {
     <ScrollView contentContainerStyle={{ padding: 20 }}>
       <Back onPress={onBack} label="رجوع" />
       <Txt size={24} weight="800" accessibilityRole="header">كيف تريد أن تختبر؟</Txt>
-      <Txt color={theme.sub} style={{ marginBottom: 8 }}>{exam.title}</Txt>
+      <Txt color={theme.sub}>{exam.title}</Txt>
+      <Txt size={13} color={theme.sub} style={{ marginBottom: 8 }}>{modeLine(exam)}</Txt>
       <Card>
         <Txt size={18} weight="800">كل الأسئلة</Txt>
         <Txt color={theme.sub}>{`${total} سؤالاً، منها ${written} أسئلة كتابية. النتيجة تُحتسب كما هي.`}</Txt>

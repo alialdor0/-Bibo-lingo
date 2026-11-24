@@ -13,13 +13,15 @@ import { resultCheer } from '../utils/cheer';
 import { biboStateForPercent } from '../utils/biboState';
 import BiboCharacter from '../components/BiboCharacter';
 import BiboMsg from '../components/BiboMsg';
-import { Btn, Card, Row, Txt } from '../components/UI';
+import { improvementPlan } from '../utils/biboPlan';
+import { Btn, Card, Chip, Collapsible, Row, Txt } from '../components/UI';
 
 const tomorrowKey = () => ymd(addDays(new Date(), 1));
 
-export default function ExamResult({ exam, result, answers, onRetry, onExit, onOpenChapter, onOpenPage, onOpenRescue }) {
+export default function ExamResult({ exam, result, answers, onRetry, onExit, onOpenChapter, onOpenPage, onOpenRescue, onOpenErrors }) {
   const { theme, gradeId, patchGrade } = useApp();
   const [laterDone, setLaterDone] = useState(false);
+  const [openSec, setOpenSec] = useState(null); // يُحسب الافتراضي بعد معرفة عدد الأخطاء
   const pass = result.percent >= PASS_MARK;
   const wrong = result.details.filter((d) => d.fraction < 1);
   const full = result.details.length - wrong.length;
@@ -41,6 +43,16 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
   // رابط للباب الذي ينتمي إليه سؤال (في تقرير الأبواب نستعمل سؤالاً من الباب).
   const openOf = (qid) => { const h = lookupQ(gradeId, qid); if (h && h.ch && onOpenChapter) onOpenChapter(h.book.id, h.ch.id); };
 
+  const plan = improvementPlan({ percent: result.percent, wrongCount: wrong.length, weakTitle: weak[0] && weak[0].title, canRescue });
+  const sec = openSec || { report: false, wrong: wrong.length > 0 && wrong.length <= 5 };
+  const toggleSec = (k) => setOpenSec({ ...sec, [k]: !sec[k] });
+  const doAction = (a) => {
+    if (a === 'rescue') startRescue(false);
+    else if (a === 'errors') { if (onOpenErrors) onOpenErrors(); }
+    else if (a === 'chapter') { if (weak[0] && weak[0].qid) openOf(weak[0].qid); }
+    else if (a === 'exit') onExit();
+  };
+
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }}>
       <Celebrate>
@@ -61,21 +73,29 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
         <BiboMsg color={theme.danger} text={`ساعدتك في ${assist.questions} من الأسئلة${assist.hints ? ` (مساعدات: ${assist.hints})` : ''}${assist.filled ? ` (كتابة كاملة: ${assist.filled})` : ''}، وخُصم ذلك من درجتك. لا بأس، المهم أن تتعلم من الإجابة.`} />
       ) : null}
       {rescueDone ? <Card><Txt weight="700">انتهى الاختبار القصير. افتح «مسار تحسين الدرجة» لترى مقدار تحسنك.</Txt></Card> : null}
-      {canRescue ? (
-        <Card style={{ borderColor: theme.accent, borderWidth: 2 }}>
-          <Txt size={18} weight="800">لنثبت هذا الباب معاً</Txt>
-          <Txt color={theme.sub} style={{ marginTop: 4 }}>ثلاث خطوات قصيرة تكفي: نراجع، ثم نتدرب، ثم نقيس تحسنك. تستطيع التوقف متى شئت.</Txt>
-          {laterDone ? <Txt weight="700" color={theme.primary} style={{ marginTop: 6 }}>حفظنا المسار لتبدأه غداً.</Txt> : (
-            <View>
-              <Btn title="أبدأ الآن" onPress={() => startRescue(false)} />
-              <Btn title="لاحقاً" kind="outline" onPress={() => startRescue(true)} />
-            </View>
-          )}
-        </Card>
-      ) : null}
+
+      <Card style={{ borderColor: theme.primary, borderWidth: 2 }}>
+        <Txt size={13} color={theme.sub} accessibilityRole="header">الخطوة التالية</Txt>
+        <Txt size={20} weight="800" style={{ marginTop: 2 }}>{plan.main.title}</Txt>
+        <Txt color={theme.sub} style={{ marginTop: 4 }}>{plan.say}</Txt>
+        {plan.main.action === 'rescue' && laterDone ? <Txt weight="700" color={theme.primary} style={{ marginTop: 6 }}>حفظنا المسار لتبدأه غداً.</Txt> : (
+          <View>
+            <Btn title={plan.main.cta} onPress={() => doAction(plan.main.action)} />
+            {plan.main.action === 'rescue' ? <Btn title="لاحقاً" kind="outline" onPress={() => startRescue(true)} /> : null}
+          </View>
+        )}
+        <Txt weight="800" style={{ marginTop: 12 }}>خطة بيبو القصيرة</Txt>
+        {plan.steps.map((st, i) => (
+          <View key={i} style={{ marginTop: 6 }}>
+            <Txt>{`${i + 1}. ${st.text}`}</Txt>
+            {st.action === 'errors' && plan.main.action !== 'errors' && onOpenErrors ? <Row><Chip label="افتح مراجعة الأخطاء" onPress={() => doAction('errors')} /></Row> : null}
+            {st.action === 'chapter' && weak[0] && weak[0].qid && onOpenChapter ? <Row><Chip label="افتح ملخص الباب" onPress={() => doAction('chapter')} /></Row> : null}
+          </View>
+        ))}
+      </Card>
+
       {report.length ? (
-        <View>
-          <Txt size={20} weight="800" accessibilityRole="header" style={{ marginVertical: 10 }}>تقرير الأبواب</Txt>
+        <Collapsible title="تقرير الأبواب" icon="📊" sub={weak.length ? `أضعف الأبواب: ${weak.map((c) => c.title).join('، ')}` : 'مستواك جيد في كل الأبواب'} open={sec.report} onToggle={() => toggleSec('report')}>
           {report.map((c) => (
             <Card key={c.title}>
               <Row style={{ justifyContent: 'space-between' }}>
@@ -86,20 +106,20 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
               {c.percent < WEAK_BELOW && c.qid && onOpenChapter ? <Btn title="افتح ملخص الباب" kind="outline" onPress={() => openOf(c.qid)} /> : null}
             </Card>
           ))}
-          <Txt color={theme.sub}>{weak.length ? `ابدأ مراجعتك بهذه الأبواب: ${weak.map((c) => c.title).join('، ')}.` : 'مستواك جيد في كل الأبواب.'}</Txt>
-        </View>
+        </Collapsible>
       ) : null}
-      <Txt size={20} weight="800" accessibilityRole="header" style={{ marginVertical: 10 }}>مراجعة الأخطاء</Txt>
-      {wrong.length ? <Txt color={theme.sub} style={{ marginBottom: 8 }}>أُضيفت الأسئلة التي أخطأت فيها إلى مفكرتي وإلى مركز مراجعة الأخطاء.</Txt> : null}
-      {wrong.length === 0 ? <Card><Txt>لا توجد أخطاء. أحسنت.</Txt></Card> : wrong.map(({ q }) => (
-        <Card key={q.id}>
-          <Txt weight="700">{qTitle(q)}</Txt>
-          <Txt color={theme.danger} style={{ marginTop: 6 }}>{`${q.type === 'self' || q.type === 'tfx' ? 'مراجعة إجابتك' : 'إجابتك'}: ${answerText(q, answers[q.id])}`}</Txt>
-          <AnswerBlock q={q} answer={answers[q.id]} text={correctText(q)} style={{ marginTop: 4 }} />
-          <Explain q={q} answer={answers[q.id]} onOpenChapter={onOpenChapter} />
-          {exam && exam.pageOf && exam.pageOf[q.id] && onOpenPage ? <Btn title="افتح صفحة الكتاب لهذا السؤال" kind="outline" onPress={() => onOpenPage(exam.source.pdfBookId, exam.pageOf[q.id])} /> : null}
-        </Card>
-      ))}
+
+      <Collapsible title={`مراجعة الأخطاء (${wrong.length})`} icon="📝" sub={wrong.length ? 'أُضيفت إلى مفكرتي وإلى مركز مراجعة الأخطاء' : 'لا توجد أخطاء. أحسنت!'} open={sec.wrong} onToggle={() => toggleSec('wrong')}>
+        {wrong.map(({ q }) => (
+          <Card key={q.id}>
+            <Txt weight="700">{qTitle(q)}</Txt>
+            <Txt color={theme.danger} style={{ marginTop: 6 }}>{`${q.type === 'self' || q.type === 'tfx' ? 'مراجعة إجابتك' : 'إجابتك'}: ${answerText(q, answers[q.id])}`}</Txt>
+            <AnswerBlock q={q} answer={answers[q.id]} text={correctText(q)} style={{ marginTop: 4 }} />
+            <Explain q={q} answer={answers[q.id]} onOpenChapter={onOpenChapter} />
+            {exam && exam.pageOf && exam.pageOf[q.id] && onOpenPage ? <Btn title="افتح صفحة الكتاب لهذا السؤال" kind="outline" onPress={() => onOpenPage(exam.source.pdfBookId, exam.pageOf[q.id])} /> : null}
+          </Card>
+        ))}
+      </Collapsible>
       {onRetry ? <Btn title={exam && exam.minutes ? 'إعادة الامتحان' : 'إعادة الاختبار'} onPress={onRetry} /> : null}
       <Btn title="العودة" kind="outline" onPress={onExit} />
     </ScrollView>

@@ -4,7 +4,7 @@ import { ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { qIndex } from '../utils/qindex';
 import { correctText, qTitle, typeLabel } from '../utils/exam';
-import { errorStats, setMastered } from '../utils/errors';
+import { SESSION_SIZE, dueIds, dueLabel, errorStats, sessionIds, setMastered } from '../utils/errors';
 import { examFromIds, similarIds } from '../utils/build';
 import { addDays } from '../utils/dates';
 import AnswerBlock from '../components/AnswerBlock';
@@ -41,6 +41,10 @@ export default function Errors({ onBack, onStart, onOpenChapter }) {
     && (status === 'all' || (status === 'open' ? !r.e.m : r.e.m)))
     .sort((a, b) => String(b.e.last).localeCompare(String(a.e.last)));
   const openRows = rows.filter((r) => !r.e.m);
+  const nowIso = new Date().toISOString();
+  const dueAll = dueIds(errors, nowIso).filter((id) => idx.byId[id]);
+  const session = sessionIds(errors, nowIso, SESSION_SIZE).filter((id) => idx.byId[id]);
+  const startSession = () => onStart(examFromIds(gradeId, session, 'جلسة مراجعة قصيرة'));
 
   const toggle = (id, value) => patchGrade(gradeId, (gp) => { const r = setMastered(gp.errors, id, value); return { errors: r.errors, $gems: r.gems }; });
   const retry = () => onStart(examFromIds(gradeId, openRows.slice(0, 15).map((r) => r.id), 'إعادة حل أخطائي'));
@@ -76,8 +80,14 @@ export default function Errors({ onBack, onStart, onOpenChapter }) {
 
       {all.length ? (
         <View>
+          <Card style={{ borderColor: theme.primary, borderWidth: 2 }}>
+            <Txt size={13} color={theme.sub}>جلسة اليوم</Txt>
+            <Txt size={20} weight="800">{session.length ? `${session.length} أسئلة تستحق المراجعة الآن` : 'لا مراجعة مستحقة اليوم'}</Txt>
+            <Txt color={theme.sub} style={{ marginTop: 4 }}>{session.length ? `جلسة قصيرة (نحو ${Math.max(2, session.length)} دقائق)، ثم تعود الأسئلة بعد يومين لتثبت في ذاكرتك. ${dueAll.length > session.length ? `وتبقى ${dueAll.length - session.length} لجلسة أخرى.` : ''}` : 'تعود الأسئلة تلقائياً في موعدها المتباعد. أحسنت!'}</Txt>
+            <Btn title={session.length ? 'ابدأ جلسة قصيرة' : 'لا توجد جلسة الآن'} disabled={!session.length} onPress={startSession} />
+          </Card>
           <ActionGrid items={[
-            { icon: '🔁', label: 'أعد حل أخطائي', hint: `${Math.min(15, openRows.length)} سؤالاً`, primary: true, disabled: !openRows.length, onPress: retry },
+            { icon: '🔁', label: 'أعد حل كل أخطائي', hint: `${Math.min(15, openRows.length)} سؤالاً`, disabled: !openRows.length, onPress: retry },
             { icon: '🧩', label: 'أسئلة مشابهة', hint: `${similarCount} سؤالاً من الأبواب نفسها`, disabled: !similarCount, onPress: similar },
           ]} />
           <Collapsible title="التصفية" icon="🔎" sub={`${subject === 'all' ? 'كل المواد' : subject}، ${(STATUS.find((s) => s[0] === status) || [0, ''])[1]}، ${(RANGES.find((r) => r[0] === range) || [0, ''])[1]}`} open={openF} onToggle={() => setOpenF(!openF)}>
@@ -120,6 +130,7 @@ export default function Errors({ onBack, onStart, onOpenChapter }) {
                 <Txt color={theme.sub} size={13}>{`${h.subject}${h.ch ? `، ${h.ch.title}` : ''} • ${typeLabel(h.q)}`}</Txt>
                 <Txt weight="700" size={18} style={{ marginTop: 2 }}>{qTitle(h.q)}</Txt>
                 <Txt color={theme.sub} style={{ marginTop: 4 }}>{`أخطأت ${e.w} ${e.w === 1 ? 'مرة' : e.w === 2 ? 'مرتين' : 'مرات'}، آخر خطأ ${dmy(e.last)}${e.m ? `، أتقنته${e.mAt ? ` في ${dmy(e.mAt)}` : ''}` : e.r ? `، أجبت صحيحاً ${e.r} من 2` : ''}`}</Txt>
+                {!e.m ? <Txt size={13} color={theme.sub} style={{ marginTop: 2 }}>{`موعد المراجعة: ${dueLabel(e, nowIso)}`}</Txt> : null}
                 {reasons.length ? <Txt size={13} color={theme.danger} style={{ marginTop: 2 }}>{`لماذا يتكرر؟ ${reasons.join('، ')}`}</Txt> : null}
                 {shown[id] ? <Card style={{ marginTop: 8 }}><AnswerBlock q={h.q} text={correctText(h.q)} /></Card> : null}
                 <Row style={{ flexWrap: 'wrap', marginTop: 6 }}>

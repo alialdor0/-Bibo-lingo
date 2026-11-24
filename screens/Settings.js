@@ -27,6 +27,7 @@ function Toggle({ label, hint, value, onChange }) {
 const hourLabel = (h) => (h === 12 ? '12 ظهراً' : h > 12 ? `${h - 12} مساءً` : `${h} صباحاً`);
 const HOURS = { hw: [14, 15, 16, 17, 18, 19, 20], focus: [14, 15, 16, 17, 18], goal: [17, 18, 19, 20, 21] };
 
+const DEFAULTS_B = { biboLevel: 'normal', biboMotion: 'on', biboPitch: 'normal', biboSpeak: false, biboSoundWithReader: false };
 const APP_VERSION = (appJson && appJson.expo && appJson.expo.version) || '';
 
 export default function Settings({ onChangeGrade, innerBack }) {
@@ -229,11 +230,6 @@ export default function Settings({ onChangeGrade, innerBack }) {
               {voices.slice(0, 8).map((v) => <Chip key={v.id} label={`${v.name}${String(v.quality) === 'Enhanced' ? ' (محسّن)' : ''}`} active={settings.voiceId === v.id} onPress={() => { updateSettings({ voiceId: v.id }); applyVoice(v.id); }} />)}
             </Row>
             {voices.length === 0 ? <Txt size={13} color={theme.sub}>لم يُعثر على أصوات عربية. ثبّت صوتاً من إعدادات الجهاز.</Txt> : null}
-            <Txt weight="700" style={{ marginTop: 8, marginBottom: 6 }}>زر مساعدة بيبو في كل الشاشات</Txt>
-            <Row style={{ flexWrap: 'wrap' }}>
-              <Chip label="ظاهر" active={settings.biboHelper !== false} onPress={() => updateSettings({ biboHelper: true })} />
-              <Chip label="مخفي" active={settings.biboHelper === false} onPress={() => updateSettings({ biboHelper: false })} />
-            </Row>
             <Txt weight="700" style={{ marginTop: 8, marginBottom: 6 }}>قراءة الإجابة عند الضغط عليها</Txt>
             <Row style={{ flexWrap: 'wrap' }}>
               <Chip label="مفعّلة" active={settings.readAnswers !== false} onPress={() => updateSettings({ readAnswers: true })} />
@@ -308,10 +304,35 @@ export default function Settings({ onChangeGrade, innerBack }) {
       </Card>
   );
 
+  const ch = (key, val, label) => <Chip label={label} active={(settings[key] === undefined ? DEFAULTS_B[key] : settings[key]) === val} onPress={() => updateSettings({ [key]: val })} />;
+  const B_bibo = (
+    <Card>
+      <Txt weight="700" size={18} style={{ marginBottom: 6 }}>بيبو المعلم</Txt>
+      <Txt weight="700" style={{ marginTop: 4 }}>مدى ظهوره وصوته من تلقاء نفسه</Txt>
+      <Row style={{ flexWrap: 'wrap' }}>{ch('biboLevel', 'quiet', 'هادئ')}{ch('biboLevel', 'normal', 'معتدل')}{ch('biboLevel', 'full', 'كثير')}</Row>
+      <Txt size={13} color={theme.sub}>هادئ: لا يظهر ولا يصدر صوتاً إلا إن ضغطت عليه. معتدل: عند فتح التبويبات الرئيسية ولحظات الإنجاز. كثير: في كل شاشة.</Txt>
+      <Txt weight="700" style={{ marginTop: 12 }}>زر مساعدة بيبو</Txt>
+      <Row style={{ flexWrap: 'wrap' }}>
+        <Chip label="ظاهر" active={settings.biboHelper !== false} onPress={() => updateSettings({ biboHelper: true })} />
+        <Chip label="مخفي" active={settings.biboHelper === false} onPress={() => updateSettings({ biboHelper: false })} />
+      </Row>
+      <Txt weight="700" style={{ marginTop: 12 }}>حركة بيبو</Txt>
+      <Row style={{ flexWrap: 'wrap' }}>{ch('biboMotion', 'on', 'متحرك')}{ch('biboMotion', 'device', 'بحسب الجهاز')}{ch('biboMotion', 'off', 'ثابت')}</Row>
+      <Txt size={13} color={theme.sub}>«بحسب الجهاز» يتبع خيار «تقليل الحركة» في إعدادات هاتفك.</Txt>
+      <Txt weight="700" style={{ marginTop: 12 }}>نبرة صوته عند القراءة</Txt>
+      <Row style={{ flexWrap: 'wrap' }}>{ch('biboPitch', 'normal', 'طبيعية')}{ch('biboPitch', 'cheerful', 'مرحة')}</Row>
+      <Txt weight="700" style={{ marginTop: 12 }}>يقرأ نصيحة الشاشة بصوته عند فتحها</Txt>
+      <Row style={{ flexWrap: 'wrap' }}>{ch('biboSpeak', false, 'لا')}{ch('biboSpeak', true, 'نعم')}</Row>
+      <Txt weight="700" style={{ marginTop: 12 }}>مع قارئ الشاشة</Txt>
+      <Row style={{ flexWrap: 'wrap' }}>{ch('biboSoundWithReader', false, 'بلا أصوات تلقائية')}{ch('biboSoundWithReader', true, 'اسمح بأصواته')}</Row>
+      <Txt size={13} color={theme.sub}>عند تشغيل VoiceOver أو TalkBack يصمت بيبو تلقائياً حتى لا يتداخل مع الصوت، إلا إن سمحت له هنا.</Txt>
+    </Card>
+  );
   const PAGES = [
     { key: 'profile', icon: '👤', title: 'الملف الشخصي والصف', sub: `${user.name}، ${info ? info.grade.name : ''}`, blocks: [B_profile, B_grade] },
     { key: 'display', icon: '🎨', title: 'العرض وإمكانية الوصول', sub: `${settings.darkMode ? 'ليلي' : 'نهاري'}${settings.highContrast ? '، تباين عالٍ' : ''}، الخط ${({ S: 'صغير', M: 'متوسط', L: 'كبير', XL: 'كبير جداً' })[settings.fontSize] || 'متوسط'}`, blocks: [B_display] },
     { key: 'sound', icon: '🔊', title: 'الأصوات والقراءة', sub: `${settings.sfx ? 'المؤثرات مفعّلة' : 'المؤثرات متوقفة'}، ${ttsAvailable() ? 'القراءة الصوتية متاحة' : 'القراءة غير متاحة'}`, blocks: [B_sfx, B_tts] },
+    { key: 'bibo', icon: '🐦', title: 'بيبو المعلم', sub: `${({ quiet: 'هادئ', normal: 'معتدل', full: 'كثير' })[settings.biboLevel || 'normal']}${settings.biboHelper === false ? '، الزر مخفي' : ''}`, blocks: [B_bibo] },
     { key: 'notif', icon: '🔔', title: 'الإشعارات والتذكيرات', sub: settings.notifications && !settings.offline ? 'مفعّلة' : 'متوقفة', blocks: [B_notif] },
     { key: 'learn', icon: '🧭', title: 'التعلم والرئيسية', sub: `الاختبارات الكتابية: ${({ ask: 'أسأل كل مرة', all: 'كل الأسئلة', nowrite: 'بلا كتابة' })[settings.modePref || 'ask']}${settings.simpleHome ? '، الوضع البسيط' : ''}`, blocks: [B_mode, B_home] },
     { key: 'security', icon: '🔒', title: 'الأمان والخصوصية', sub: `${settings.appPin ? 'قفل التطبيق مفعّل' : 'قفل التطبيق غير مفعّل'}، ${myPin ? 'ملفك محمي' : 'ملفك غير محمي'}`, blocks: [B_lock, B_studentLock] },

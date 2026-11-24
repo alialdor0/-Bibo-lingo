@@ -19,9 +19,10 @@ import { tipOfDay } from '../utils/tips';
 import { remainingText, statusOf, styleOf, titleText } from '../data/subjectStyle';
 import { Bar, Btn, Card, Chip, Collapsible, H, Row, Tile, Txt, readableOn } from '../components/UI';
 import BiboCharacter from '../components/BiboCharacter';
-import { biboStateForHome } from '../utils/biboState';
+import { biboStateForHome, isLate } from '../utils/biboState';
+import { playBiboSound } from '../utils/biboSound';
 import BiboHelper from '../components/BiboHelper';
-import { contextOf } from '../utils/biboSays';
+import { LATE_LINE, contextOf, pokeLine } from '../utils/biboSays';
 import Celebrate from '../components/Celebrate';
 import SaveStatus from '../components/SaveStatus';
 import { equippedValue } from '../data/store';
@@ -74,6 +75,7 @@ export default function Home({ onChangeGrade }) {
   const [nbIntent, setNbIntent] = useState(null);
   const [remStatus, setRemStatus] = useState(null);
   const [editGoal, setEditGoal] = useState(false);
+  const [pokeN, setPokeN] = useState(0);
   const [newBadges, setNewBadges] = useState([]);
   const info = findGrade(gradeId);
   const gp = progress[gradeId] || {};
@@ -172,7 +174,7 @@ export default function Home({ onChangeGrade }) {
 
   let body;
   if (pending) body = <ModePick exam={pending} onBack={() => setPending(null)} onChoose={(m) => { const ex = pending; setPending(null); launch(ex, m); }} />;
-  else if (run) body = <ExamRun key={run.id} exam={run} onExit={() => setRun(null)} onOpenChapter={openChapter} onOpenPage={openPage} onOpenRescue={() => { setRun(null); setTab('home'); setSub('rescue'); }} />;
+  else if (run) body = <ExamRun key={run.id} exam={run} onExit={() => setRun(null)} onOpenChapter={openChapter} onOpenPage={openPage} onOpenRescue={() => { setRun(null); setTab('home'); setSub('rescue'); }} onOpenErrors={() => { setRun(null); setTab('home'); setSub('errors'); }} />;
   else if (summary) body = <SummaryView key={`${summary.bookId}:${summary.chapterId}`} bookId={summary.bookId} chapterId={summary.chapterId} onBack={() => setSummary(null)} onStart={start} />;
   else if (tab === 'home' && sub === 'homework') body = <Homework onBack={back} remStatus={remStatus} />;
   else if (tab === 'home' && sub === 'schedule') body = <Schedule onBack={back} onGoHomework={() => setSub('homework')} />;
@@ -307,7 +309,9 @@ export default function Home({ onChangeGrade }) {
           <Txt size={26} weight="800" color={onCover} accessibilityRole="header">{`${sticker} ${greetingFor()} ${user.name}`.trim()}</Txt>
           <Txt color={onCover}>{`${user.school}، الشعبة ${user.section}، ${info ? info.grade.name : ''}`}</Txt>
           <Txt color={onCover} weight="700">{`${ident.name} • ${lv.name}`}</Txt>
-          <BiboCharacter state={biboStateForHome({ pct })} message={homeCheer({ pct, streak: o.streak })} size={52} layout="row" silent style={{ marginTop: 8 }} />
+          <BiboCharacter state={biboStateForHome({ pct, hour: new Date().getHours() })} size={56} layout="row" silent style={{ marginTop: 8 }}
+            message={pokeN ? pokeLine(pokeN) : (isLate(new Date().getHours()) ? LATE_LINE : homeCheer({ pct, streak: o.streak }))}
+            pressLabel=". اضغط عليه ليحييك" onPress={() => { setPokeN(pokeN + 1); if (settings.sfx !== false) playBiboSound('welcome'); }} />
         </View>
 
         <SaveStatus onlyError />
@@ -324,7 +328,12 @@ export default function Home({ onChangeGrade }) {
         <CoachCard plan={plan} onDo={doTask} onDismiss={dismiss} />
 
         {visibleOrder(settings).map((k) => SEC[k] || null)}
-        {settings.simpleHome ? <Txt size={13} color={theme.sub} style={{ marginTop: 8 }}>أنت في «الوضع البسيط». يمكنك إيقافه وتخصيص الرئيسية من الإعدادات.</Txt> : null}
+        {settings.simpleHome ? (
+          <View style={{ marginTop: 8 }}>
+            <Txt size={13} color={theme.sub}>الرئيسية مبسّطة لتركز على مهمتك الآن. يمكنك عرض كل الأقسام متى شئت.</Txt>
+            <Row><Chip label="عرض كل الأقسام" onPress={() => updateSettings({ simpleHome: false })} /></Row>
+          </View>
+        ) : null}
       </ScrollView>
     );
   }

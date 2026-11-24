@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
-import { GATED, PASS_MARK, correctText, fmtTime, gradeExam, gradeQuestion, isAnswered, isComplete, qTitle } from '../utils/exam';
+import { GATED, PASS_MARK, correctText, fmtTime, gradeExam, gradeQuestion, isAnswered, isComplete, qTitle, answerText } from '../utils/exam';
 import { mergeNotes } from '../utils/notes';
 import { applyDetails } from '../utils/errors';
 import { isOfficialKind } from '../utils/examPolicy';
@@ -15,11 +15,12 @@ import AnswerBlock from '../components/AnswerBlock';
 import BiboCharacter from '../components/BiboCharacter';
 import BiboHelp from '../components/BiboHelp';
 import { eliminatedFor, helpLines, helpSteps } from '../utils/biboHelp';
-import { phraseFor } from '../utils/biboSays';
+import { feedbackLine } from '../utils/biboSays';
+import { modeLine } from '../utils/examModes';
 import { Btn, Card, Chip, Row, Txt } from '../components/UI';
 import ExamResult from './ExamResult';
 
-export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpenRescue, initialAnswers, finishAtOnce, elapsedSecs }) {
+export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpenRescue, onOpenErrors, initialAnswers, finishAtOnce, elapsedSecs }) {
   const { theme, gradeId, progress, patchGrade, settings, updateSettings } = useApp();
   const [flags, setFlags] = useState({});
   const [navOpen, setNavOpen] = useState(false);
@@ -129,7 +130,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
   };
 
   if (result) {
-    return <ExamResult exam={exam} result={result} answers={answers} onExit={onExit} onOpenChapter={onOpenChapter} onOpenPage={onOpenPage} onOpenRescue={onOpenRescue}
+    return <ExamResult exam={exam} result={result} answers={answers} onExit={onExit} onOpenChapter={onOpenChapter} onOpenPage={onOpenPage} onOpenRescue={onOpenRescue} onOpenErrors={onOpenErrors}
       onRetry={exam.kind === 'oral' ? null : () => { saved.current = false; endAt.current = Date.now() + (exam.minutes || 0) * 60000; startedAt.current = Date.now(); setLeft(timed ? exam.minutes * 60 : null); setAnswers({}); setChecked({}); setIdx(0); setResult(null); }} />;
   }
   const last = idx === qs.length - 1;
@@ -180,6 +181,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
         {navOpen ? <Txt size={13} color={theme.sub}>ممتلئ: مجاب. ⚑: معلّم للمراجعة.</Txt> : null}
       </View>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 12 }} keyboardShouldPersistTaps="handled">
+        <Txt size={13} color={theme.sub} style={{ marginBottom: 6 }}>{modeLine(exam)}</Txt>
         <Question key={q.id} q={q} answer={answers[q.id]} eliminated={eliminatedFor(q, helpN)} onChange={(v) => { if (!mark) setAnswers((a) => ({ ...a, [q.id]: v })); }} />
         {bSteps.length ? <BiboHelp steps={bSteps} n={helpN} lines={bLines} onAsk={askBibo} /> : null}
         <Row style={{ marginTop: 8 }}><Chip label={flags[q.id] ? '⚑ معلّم للمراجعة (اضغط لإلغاء التعليم)' : 'علّم للمراجعة'} active={!!flags[q.id]} onPress={() => setFlags({ ...flags, [q.id]: !flags[q.id] })} /></Row>
@@ -189,7 +191,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
             <View accessible accessibilityLiveRegion="polite">
               <Card style={{ borderColor: mark === 'ok' ? theme.primary : theme.danger, borderWidth: 2 }}>
                 <Txt size={20} weight="800" color={mark === 'ok' ? theme.primary : theme.danger}>{mark === 'ok' ? '✓ إجابة صحيحة' : '✗ إجابة خاطئة'}</Txt>
-                <BiboCharacter state={mark === 'ok' ? 'celebrate' : 'encourage'} silent size={48} layout="row" message={phraseFor(mark, q.id)} style={{ marginTop: 6 }} />
+                <BiboCharacter state={mark === 'ok' ? 'celebrate' : 'encourage'} silent size={48} layout="row" message={feedbackLine({ ok: mark === 'ok', seed: q.id, chosen: answerText(q, answers[q.id]), correct: correctText(q), why: q.why, pageRef: q.pageRef, chapter: hit && hit.ch ? hit.ch.title : '', helps: helpN, answered: answers[q.id] !== undefined })} style={{ marginTop: 6 }} />
                 {mark === 'bad' ? <AnswerBlock q={q} answer={answers[q.id]} text={correctText(q)} style={{ marginTop: 6 }} /> : null}
               </Card>
             </View>

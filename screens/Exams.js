@@ -12,6 +12,7 @@ import { summarize } from '../utils/results';
 import { buildChallenge } from '../utils/build';
 import { openErrorIds } from '../utils/errors';
 import { ActionGrid, Back, Bar, Btn, Card, Chip, Collapsible, Empty, Row, Section, Txt } from '../components/UI';
+import ExamModeInfo from '../components/ExamModeInfo';
 import { getPdfBooks } from '../data/pdfbooks';
 import { buildHighlightExam, highlightIndex } from '../utils/highlightExam';
 import { pdfWithData } from '../utils/highlightExamUI';
@@ -149,6 +150,7 @@ export default function Exams({ onStart, onOpenSub, subject: subjectProp, setSub
         <Txt weight="700">{`أنجزت ${doneAll} من ${exams.length} اختباراً${sum.exams ? `، المعدل ${sum.avg}` : ''}`}</Txt>
         <Bar percent={exams.length ? (doneAll / exams.length) * 100 : 0} label="إنجاز الاختبارات" />
       </Card>
+      <ExamModeInfo />
 
       {suggestion ? (
         <Card style={{ borderColor: theme.accent, borderWidth: 2 }}>
