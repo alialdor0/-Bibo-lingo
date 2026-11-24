@@ -55,3 +55,20 @@ const hash = (s) => { let h = 0; String(s || '').split('').forEach((c) => { h = 
 // عبارة ثابتة للسؤال نفسه (لا تتغير عند إعادة الرسم).
 export const phraseFor = (kind, seed) => { const pool = kind === 'ok' ? CORRECT : WRONG; return pool[hash(seed) % pool.length]; };
 export const helpSpeech = (h) => [h.title, h.intro, ...h.tips].join('. ');
+
+// عند لمس بيبو في الرئيسية: عبارة مرحة وتحفيزية.
+export const POKES = ['هاهاها، دغدغتني! هيا نذاكر معاً.', 'أنا هنا! ماذا نتعلم اليوم؟', 'أتعلم؟ كل سؤال تحلّه يجعلك أقوى.', 'خذ نفساً عميقاً، وابدأ بأسهل درس.', 'أحبّ حين تتعلم شيئاً جديداً!', 'نصيحتي: راجع أخطاءك، فهي كنز.', 'هل شربت ماء اليوم؟ الدماغ يحبه!', 'أنا فخور بك لأنك تحاول.'];
+export const pokeLine = (n) => POKES[Math.abs(Number(n) || 0) % POKES.length];
+export const LATE_LINE = 'الوقت متأخر. النوم الكافي يثبّت ما تعلمته، فاستعد للراحة وراجع غداً.';
+
+const cut = (t, n) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? `${x.slice(0, n - 1)}…` : x; };
+// تعليق بيبو بعد «تحقق من إجابتي»: للصحيحة تشجيع، وللخاطئة سبب الخطأ ثم الخطوة التالية.
+export function feedbackLine({ ok, seed, chosen, correct, why, pageRef, chapter, helps = 0, answered = true }) {
+  if (ok) return helps ? `${phraseFor('ok', seed)} لكنك استعنت بي، فجرّب المرة القادمة بمفردك.` : phraseFor('ok', seed);
+  const cause = !answered ? 'لم تُجب عن السؤال.' : chosen ? `اخترت «${cut(chosen, 40)}» والصحيح «${cut(correct, 60)}».` : `الصحيح: «${cut(correct, 60)}».`;
+  const reason = why ? ` السبب: ${cut(why, 90)}` : '';
+  const next = Number.isInteger(pageRef)
+    ? ` الخطوة التالية: راجع صفحة ${pageRef}${chapter ? ` (${chapter})` : ''} ثم أعد المحاولة.`
+    : ' الخطوة التالية: اقرأ الشرح أدناه ثم جرّب سؤالاً مشابهاً.';
+  return `${cause}${reason}${next}`;
+}

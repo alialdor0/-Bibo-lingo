@@ -1,5 +1,7 @@
 // القراءة الصوتية: تُقرأ الجمل واحدة بعد أخرى، فيعرف التطبيق الجملة الحالية ويظللها، ويمكن الإيقاف المؤقت والاستئناف من الجملة نفسها.
 // تعتمد على حزمة expo-speech (متوفرة في Expo Go). إن لم تتوفر يختفي زر الاستماع ولا يتعطل التطبيق.
+import { isLatin } from './arabic';
+
 let Speech = null;
 try { Speech = require('expo-speech'); } catch (e) {}
 
@@ -8,11 +10,25 @@ export const ttsAvailable = () => !!Speech && typeof Speech.speak === 'function'
 export const RATES = [['بطيء', 0.9], ['عادي', 1.15], ['سريع', 1.35], ['أسرع', 1.6]];
 export const DEFAULT_RATE = 1.15;
 export const LANG = 'ar-SA';
+// نبرة بيبو: الطبيعية 1، والمرحة أعلى قليلاً. ووقفة قصيرة بعد كل جملة (أطول عند نقطة أو علامة استفهام) تقرّب القراءة من الكلام البشري.
+export const BIBO_PITCH = { normal: 1, cheerful: 1.12 };
+export const pitchOf = (k) => BIBO_PITCH[k] || 1;
+export const pauseFor = (text, base = 280) => {
+  const t = String(text || '').trim();
+  if (/[.؟!?۔]$/.test(t)) return base;
+  if (/[،,؛:]$/.test(t)) return Math.round(base / 2);
+  return 0;
+};
+export const LANG_EN = 'en-US';
+// لغة القراءة بحسب النص: الإنجليزي بصوت إنجليزي، والعربي بالصوت العربي المختار.
+export const langOf = (text) => (isLatin(text) ? LANG_EN : LANG);
+// تهيئة النص للنطق: الفراغ ____ يُنطق «blank» أو «فراغ» بدل أن يُقرأ كرموز.
+export const prep = (text) => String(text || '').replace(/_{2,}/g, isLatin(text) ? ' blank ' : ' فراغ ');
 
 // يقسّم النص إلى جمل عند علامات النهاية، ويقصّ الجمل الطويلة عند الفاصلة العربية.
 export function splitSentences(text) {
   const out = [];
-  String(text || '').replace(/\s+/g, ' ').trim().split(/(?<=[.؟!۔:])\s+/).forEach((p) => {
+  String(text || '').replace(/\s+/g, ' ').trim().split(/(?<=[.؟!۔:?])\s+/).forEach((p) => {
     const s = p.trim(); if (!s) return;
     if (s.length <= 220) { out.push(s); return; }
     let cur = '';
@@ -51,17 +67,23 @@ export async function hasArabicVoice() {
 }
 
 // مشغّل: queue = [{ text, ... }]، onIndex(i) يُستدعى عند بدء كل جملة، onEnd(error) عند الانتهاء.
-export function createPlayer({ rate = 1, onIndex, onEnd } = {}) {
-  let queue = []; let i = 0; let running = false; let token = 0; let r = rate;
+export function createPlayer({ rate = 1, pitch = 1, pauseMs = 0, onIndex, onEnd } = {}) {
+  let queue = []; let i = 0; let running = false; let token = 0; let r = rate; let pt = pitch;
   const next = () => {
     if (!running) return;
     if (i >= queue.length) { running = false; if (onIndex) onIndex(-1); if (onEnd) onEnd(false); return; }
     const my = ++token;
     if (onIndex) onIndex(i);
     try {
-      Speech.speak(queue[i].text, {
-        language: LANG, rate: r, voice: currentVoice(),
-        onDone: () => { if (my === token && running) { i += 1; next(); } },
+      const tx = queue[i].text; const lg = langOf(tx);
+      Speech.speak(prep(tx), {
+        language: lg, rate: r, pitch: pt, voice: lg === LANG ? currentVoice() : undefined,
+        onDone: () => {
+          if (my !== token || !running) return;
+          const gap = pauseMs ? pauseFor(tx, pauseMs) : 0;
+          if (gap) setTimeout(() => { if (my === token && running) { i += 1; next(); } }, gap);
+          else { i += 1; next(); }
+        },
         onError: () => { if (my === token) { running = false; if (onEnd) onEnd(true); } },
       });
     } catch (e) { running = false; if (onEnd) onEnd(true); }
@@ -73,6 +95,7 @@ export function createPlayer({ rate = 1, onIndex, onEnd } = {}) {
     resume() { if (!queue.length) return; halt(); running = true; next(); },
     stop() { running = false; halt(); i = 0; if (onIndex) onIndex(-1); },
     setRate(v) { r = v; if (running) { halt(); next(); } },
+    setPitch(v) { pt = v; },
     isRunning: () => running, index: () => i, hasQueue: () => queue.length > 0,
   };
 }
@@ -89,7 +112,8 @@ export function speakOnce(text, rate, onDone) {
   const my = ++onceToken;
   try {
     Speech.stop();
-    Speech.speak(text, { language: LANG, rate: rate || DEFAULT_RATE, voice: currentVoice(), onDone: () => { if (my === onceToken && onDone) onDone(); }, onStopped: () => { if (my === onceToken && onDone) onDone(); }, onError: () => { if (my === onceToken && onDone) onDone(); } });
+    const lg = langOf(text);
+    Speech.speak(prep(text), { language: lg, rate: rate || DEFAULT_RATE, voice: lg === LANG ? currentVoice() : undefined, onDone: () => { if (my === onceToken && onDone) onDone(); }, onStopped: () => { if (my === onceToken && onDone) onDone(); }, onError: () => { if (my === onceToken && onDone) onDone(); } });
     return true;
   } catch (e) { return false; }
 }

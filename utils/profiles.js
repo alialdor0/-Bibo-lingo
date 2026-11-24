@@ -3,7 +3,7 @@ export const DEFAULT_SETTINGS = {
   darkMode: false, highContrast: false, fontSize: 'M', sfx: true, haptics: true, notifications: true, offline: false,
   // الإشعارات: كل نوع يعمل ويتوقف على حدة، وأوقات التذكير بالساعة (من 0 إلى 23).
   notifHomework: true, notifExam: true, notifFocus: false, notifGoal: false, notifHour: 17, notifFocusHour: 16, notifGoalHour: 19,
-  autoBackup: false, lastBackup: null, parentPin: '', hideTimer: false, modePref: 'ask', simpleHome: false, voiceRate: 1.15, voiceId: '', readAnswers: true, homeOpen: {}, homeHidden: {}, homeOrder: null, appPin: '', studentPins: {}, biboHelper: true, biboIntroSeen: false,
+  autoBackup: false, lastBackup: null, parentPin: '', hideTimer: false, modePref: 'ask', simpleHome: true, voiceRate: 1.15, voiceId: '', readAnswers: true, homeOpen: {}, homeHidden: {}, homeOrder: null, appPin: '', studentPins: {}, biboHelper: true, biboIntroSeen: false, biboMotion: 'on', biboLevel: 'normal', biboSoundWithReader: false, biboSpeak: false, biboPitch: 'normal',
 };
 export const blankProfile = () => ({ user: null, gradeId: null, gems: 0, inv: { owned: [], equipped: {}, log: [] }, progress: {} });
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);

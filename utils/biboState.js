@@ -11,7 +11,11 @@ export const biboStateForPercent = (percent) => {
   return 'encourage';
 };
 
-// في الرئيسية: احتفال عند إنجاز هدف اليوم، وإلا ترحيب هادئ.
-export const biboStateForHome = ({ pct }) => ((Number(pct) || 0) >= 100 ? 'celebrate' : 'welcome');
+// في الرئيسية: نوم في الليل المتأخر (من العاشرة مساءً إلى الخامسة فجراً)، واحتفال عند إنجاز هدف اليوم، وإلا ترحيب هادئ.
+export const isLate = (hour) => Number.isInteger(hour) && (hour >= 22 || hour < 5);
+export const biboStateForHome = ({ pct, hour } = {}) => {
+  if (isLate(hour)) return 'sleep';
+  return (Number(pct) || 0) >= 100 ? 'celebrate' : 'welcome';
+};
 
 export const biboLabel = (state) => `بيبو، ${BIBO_LABELS_AR[state] || BIBO_LABELS_AR.welcome}`;
