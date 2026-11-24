@@ -8,6 +8,7 @@ import { clearPinFor, setPinFor, studentPinHash } from '../utils/pin';
 import { missingFields, newPinProblem } from '../utils/loginForm';
 import { Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
 import PinPrompt from '../components/PinPrompt';
+import BiboCharacter from '../components/BiboCharacter';
 import Privacy from './Privacy';
 
 export default function Login() {
@@ -61,6 +62,8 @@ export default function Login() {
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <H size={28} style={{ marginTop: 24, marginBottom: 6 }}>{first ? 'أهلاً بك في مدرستك' : 'أهلاً بعودتك'}</H>
+        <BiboCharacter state="welcome" size={84} silent={!first} style={{ marginBottom: 12 }}
+          message={first ? 'أهلاً! أنا بيبو، وسأرافقك في دراستك.' : 'سعيد برؤيتك مجدداً!'} />
         {first ? (
           <Card>
             <Txt weight="700" style={{ marginBottom: 6 }}>كيف يساعدك التطبيق؟</Txt>

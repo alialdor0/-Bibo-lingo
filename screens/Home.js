@@ -18,6 +18,8 @@ import { levelOf } from '../utils/level';
 import { tipOfDay } from '../utils/tips';
 import { remainingText, statusOf, styleOf, titleText } from '../data/subjectStyle';
 import { Bar, Btn, Card, Chip, Collapsible, H, Row, Tile, Txt, readableOn } from '../components/UI';
+import BiboCharacter from '../components/BiboCharacter';
+import { biboStateForHome } from '../utils/biboState';
 import Celebrate from '../components/Celebrate';
 import SaveStatus from '../components/SaveStatus';
 import { equippedValue } from '../data/store';
@@ -303,7 +305,7 @@ export default function Home({ onChangeGrade }) {
           <Txt size={26} weight="800" color={onCover} accessibilityRole="header">{`${sticker} ${greetingFor()} ${user.name}`.trim()}</Txt>
           <Txt color={onCover}>{`${user.school}، الشعبة ${user.section}، ${info ? info.grade.name : ''}`}</Txt>
           <Txt color={onCover} weight="700">{`${ident.name} • ${lv.name}`}</Txt>
-          <Txt color={onCover} style={{ marginTop: 6 }}>{`🦉 ${homeCheer({ pct, streak: o.streak })}`}</Txt>
+          <BiboCharacter state={biboStateForHome({ pct })} message={homeCheer({ pct, streak: o.streak })} size={52} layout="row" silent style={{ marginTop: 8 }} />
         </View>
 
         <SaveStatus onlyError />

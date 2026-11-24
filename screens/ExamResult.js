@@ -10,6 +10,8 @@ import AnswerBlock from '../components/AnswerBlock';
 import { assistSummary } from '../utils/hints';
 import Celebrate from '../components/Celebrate';
 import { resultCheer } from '../utils/cheer';
+import { biboStateForPercent } from '../utils/biboState';
+import BiboCharacter from '../components/BiboCharacter';
 import { Btn, Card, Row, Txt } from '../components/UI';
 
 const tomorrowKey = () => ymd(addDays(new Date(), 1));
@@ -48,7 +50,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
         <Txt color={theme.sub} style={{ textAlign: 'center', marginTop: 6 }}>{`إجابات صحيحة كاملة: ${full} من ${result.details.length}`}</Txt>
         {result.seconds ? <Txt color={theme.sub} style={{ textAlign: 'center', marginTop: 4 }}>{`الزمن المستغرق: ${fmtTime(result.seconds)}`}</Txt> : null}
         {result.gems > 0 ? <Txt color={theme.primary} weight="700" style={{ textAlign: 'center', marginTop: 6 }}>{`كسبت ${result.gems} جواهر`}</Txt> : null}
-        <Txt weight="700" style={{ textAlign: 'center', marginTop: 8 }}>{`🦉 ${resultCheer(result.percent)}`}</Txt>
+        <BiboCharacter state={biboStateForPercent(result.percent)} message={resultCheer(result.percent)} size={72} layout="row" style={{ marginTop: 10 }} />
       </Card>
       </Celebrate>
       {(exam && exam.kind === 'oral') || result.details.some((d) => d.q && d.q.type === 'self') ? (
