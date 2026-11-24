@@ -42,6 +42,11 @@ export function assistSummary(details, answers) {
     if (a.hints) { hints += a.hints; return true; }
     return false;
   };
-  details.forEach(({ q }) => { if (walk(q, answers[q.id])) questions += 1; });
+  const helps = (answers && answers.__helps) || {};
+  details.forEach(({ q }) => {
+    const h = helps[q.id] || 0;
+    if (h) { hints += h; questions += 1; return; }
+    if (walk(q, answers[q.id])) questions += 1;
+  });
   return { questions, hints, filled };
 }

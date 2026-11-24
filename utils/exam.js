@@ -67,7 +67,8 @@ export function gradeQuestion(q, a) {
 export function gradeExam(exam, answers) {
   let score = 0; let total = 0; const details = [];
   exam.questions.forEach((q) => {
-    const pts = q.points || 1; const f = gradeQuestion(q, answers[q.id]);
+    const helps = (answers && answers.__helps && answers.__helps[q.id]) || 0; // مساعدات بيبو لأسئلة التدريب (غير الكتابية)
+    const pts = q.points || 1; const f = helps ? applyPenalty(gradeQuestion(q, answers[q.id]), { hints: helps }) : gradeQuestion(q, answers[q.id]);
     total += pts; score += pts * f; details.push({ q, fraction: f });
   });
   return { score, total, percent: total ? Math.round((score / total) * 100) : 0, details };
