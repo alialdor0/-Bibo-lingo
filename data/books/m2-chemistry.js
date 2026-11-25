@@ -4,6 +4,7 @@
 // أرقام الصفحات هي أرقام صفحات الكتاب المطبوع.
 import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from './qhelp';
 import { CHEM_SUMMARIES } from './m2-chemistry-summaries';
+import { CHEM_X } from './m2-chemistry-extras';
 
 const assign = makeAssign('chem');
 
@@ -225,12 +226,19 @@ export const CHEM = {
     { id: 'c13', semester: 2, title: 'الوحدة 3، الفصل 6، الدرس 2: الأملاح', pages: [88, 96] },
   ],
   questions: [
-    ...assign(1, C1), ...assign(2, C2), ...assign(3, C3), ...assign(4, C4),
-    ...assign(5, C5), ...assign(6, C6), ...assign(7, C7), ...assign(8, C8),
-    ...assign(9, C9), ...assign(10, C10), ...assign(11, C11), ...assign(12, C12),
-    ...assign(13, C13),
+    ...assign(1, [...C1, ...((CHEM_X.c1 || {}).qs || [])]), ...assign(2, [...C2, ...((CHEM_X.c2 || {}).qs || [])]), ...assign(3, [...C3, ...((CHEM_X.c3 || {}).qs || [])]), ...assign(4, [...C4, ...((CHEM_X.c4 || {}).qs || [])]),
+    ...assign(5, [...C5, ...((CHEM_X.c5 || {}).qs || [])]), ...assign(6, [...C6, ...((CHEM_X.c6 || {}).qs || [])]), ...assign(7, [...C7, ...((CHEM_X.c7 || {}).qs || [])]), ...assign(8, [...C8, ...((CHEM_X.c8 || {}).qs || [])]),
+    ...assign(9, [...C9, ...((CHEM_X.c9 || {}).qs || [])]), ...assign(10, [...C10, ...((CHEM_X.c10 || {}).qs || [])]), ...assign(11, [...C11, ...((CHEM_X.c11 || {}).qs || [])]), ...assign(12, [...C12, ...((CHEM_X.c12 || {}).qs || [])]),
+    ...assign(13, [...C13, ...((CHEM_X.c13 || {}).qs || [])]),
   ],
 };
 
 // ملخصات كاملة لكل باب.
 CHEM.chapters.forEach((c) => { if (CHEM_SUMMARIES[c.id]) c.summary = CHEM_SUMMARIES[c.id]; });
+
+// إضافات المرحلة المتوسطة: أهداف وتذكير قبل الشرح، ومثال محلول وخطأ شائع وخلاصة بعده.
+CHEM.chapters.forEach((c) => {
+  const x = CHEM_X[c.id];
+  if (!x || !c.summary) return;
+  c.summary = { ...c.summary, sections: [...(x.before || []), ...c.summary.sections, ...(x.after || [])] };
+});

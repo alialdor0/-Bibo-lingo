@@ -3,6 +3,7 @@
 // أرقام الصفحات هي أرقام صفحات الكتاب المطبوع.
 import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from './qhelp';
 import { COMP_SUMMARIES } from './m2-computer-summaries';
+import { COMP_X } from './m2-computer-extras';
 
 const assign = makeAssign('comp');
 
@@ -326,14 +327,21 @@ export const COMP = {
     { id: 'c21', semester: 2, title: 'الوحدة 4، الفصل 2، الدرس 2: إعداد التقارير عن المعلومات المستحصلة', pages: [137, 144] },
   ],
   questions: [
-    ...assign(1, C1), ...assign(2, C2), ...assign(3, C3), ...assign(4, C4),
-    ...assign(5, C5), ...assign(6, C6), ...assign(7, C7), ...assign(8, C8),
-    ...assign(9, C9), ...assign(10, C10), ...assign(11, C11), ...assign(12, C12),
-    ...assign(13, C13), ...assign(14, C14), ...assign(15, C15), ...assign(16, C16),
-    ...assign(17, C17), ...assign(18, C18), ...assign(19, C19), ...assign(20, C20),
-    ...assign(21, C21),
+    ...assign(1, [...C1, ...((COMP_X.c1 || {}).qs || [])]), ...assign(2, [...C2, ...((COMP_X.c2 || {}).qs || [])]), ...assign(3, [...C3, ...((COMP_X.c3 || {}).qs || [])]), ...assign(4, [...C4, ...((COMP_X.c4 || {}).qs || [])]),
+    ...assign(5, [...C5, ...((COMP_X.c5 || {}).qs || [])]), ...assign(6, [...C6, ...((COMP_X.c6 || {}).qs || [])]), ...assign(7, [...C7, ...((COMP_X.c7 || {}).qs || [])]), ...assign(8, [...C8, ...((COMP_X.c8 || {}).qs || [])]),
+    ...assign(9, [...C9, ...((COMP_X.c9 || {}).qs || [])]), ...assign(10, [...C10, ...((COMP_X.c10 || {}).qs || [])]), ...assign(11, [...C11, ...((COMP_X.c11 || {}).qs || [])]), ...assign(12, [...C12, ...((COMP_X.c12 || {}).qs || [])]),
+    ...assign(13, [...C13, ...((COMP_X.c13 || {}).qs || [])]), ...assign(14, [...C14, ...((COMP_X.c14 || {}).qs || [])]), ...assign(15, [...C15, ...((COMP_X.c15 || {}).qs || [])]), ...assign(16, [...C16, ...((COMP_X.c16 || {}).qs || [])]),
+    ...assign(17, [...C17, ...((COMP_X.c17 || {}).qs || [])]), ...assign(18, [...C18, ...((COMP_X.c18 || {}).qs || [])]), ...assign(19, [...C19, ...((COMP_X.c19 || {}).qs || [])]), ...assign(20, [...C20, ...((COMP_X.c20 || {}).qs || [])]),
+    ...assign(21, [...C21, ...((COMP_X.c21 || {}).qs || [])]),
   ],
 };
 
 // ملخصات كاملة لكل باب.
 COMP.chapters.forEach((c) => { if (COMP_SUMMARIES[c.id]) c.summary = COMP_SUMMARIES[c.id]; });
+
+// إضافات المرحلة المتوسطة: أهداف وتذكير قبل الشرح، ومثال محلول وخطأ شائع وخلاصة بعده.
+COMP.chapters.forEach((c) => {
+  const x = COMP_X[c.id];
+  if (!x || !c.summary) return;
+  c.summary = { ...c.summary, sections: [...(x.before || []), ...c.summary.sections, ...(x.after || [])] };
+});

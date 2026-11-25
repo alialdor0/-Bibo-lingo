@@ -3,6 +3,7 @@
 // ورقم الصفحة في pageRef هو رقم الصفحة في الكتاب.
 
 import { mc, tfx, fl, sf, od, mt, pk, makeAssign } from './qhelp';
+import { MATH_X } from './m2-math-extras';
 
 const assign = makeAssign('mth');
 
@@ -349,7 +350,14 @@ export const MTH = {
     },
   ],
   questions: [
-    ...assign(1, M1), ...assign(2, M2), ...assign(3, M3), ...assign(4, M4),
-    ...assign(5, M5), ...assign(6, M6), ...assign(7, M7),
+    ...assign(1, [...M1, ...((MATH_X.c1 || {}).qs || [])]), ...assign(2, [...M2, ...((MATH_X.c2 || {}).qs || [])]), ...assign(3, [...M3, ...((MATH_X.c3 || {}).qs || [])]), ...assign(4, [...M4, ...((MATH_X.c4 || {}).qs || [])]),
+    ...assign(5, [...M5, ...((MATH_X.c5 || {}).qs || [])]), ...assign(6, [...M6, ...((MATH_X.c6 || {}).qs || [])]), ...assign(7, [...M7, ...((MATH_X.c7 || {}).qs || [])]),
   ],
 };
+
+// إضافات المرحلة المتوسطة: أهداف وتذكير قبل الشرح، وأمثلة محلولة وأخطاء شائعة وخلاصة بعده.
+MTH.chapters.forEach((c) => {
+  const x = MATH_X[c.id];
+  if (!x || !c.summary) return;
+  c.summary = { ...c.summary, sections: [...(x.before || []), ...c.summary.sections, ...(x.after || [])] };
+});

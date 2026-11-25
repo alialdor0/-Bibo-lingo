@@ -3,6 +3,7 @@
 // أرقام الصفحات هي أرقام صفحات الكتاب المطبوع.
 import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from './qhelp';
 import { ETH_SUMMARIES } from './m2-ethics-summaries';
+import { ETH_X } from './m2-ethics-extras';
 
 const assign = makeAssign('eth');
 
@@ -356,13 +357,20 @@ export const ETH = {
     { id: 'c20', semester: 2, title: 'الوحدة 5، الدرس 4: أتجنّب مخاطر التكنولوجيا', pages: [122, 127] },
   ],
   questions: [
-    ...assign(1, C1), ...assign(2, C2), ...assign(3, C3), ...assign(4, C4),
-    ...assign(5, C5), ...assign(6, C6), ...assign(7, C7), ...assign(8, C8),
-    ...assign(9, C9), ...assign(10, C10), ...assign(11, C11), ...assign(12, C12),
-    ...assign(13, C13), ...assign(14, C14), ...assign(15, C15), ...assign(16, C16),
-    ...assign(17, C17), ...assign(18, C18), ...assign(19, C19), ...assign(20, C20),
+    ...assign(1, [...C1, ...((ETH_X.c1 || {}).qs || [])]), ...assign(2, [...C2, ...((ETH_X.c2 || {}).qs || [])]), ...assign(3, [...C3, ...((ETH_X.c3 || {}).qs || [])]), ...assign(4, [...C4, ...((ETH_X.c4 || {}).qs || [])]),
+    ...assign(5, [...C5, ...((ETH_X.c5 || {}).qs || [])]), ...assign(6, [...C6, ...((ETH_X.c6 || {}).qs || [])]), ...assign(7, [...C7, ...((ETH_X.c7 || {}).qs || [])]), ...assign(8, [...C8, ...((ETH_X.c8 || {}).qs || [])]),
+    ...assign(9, [...C9, ...((ETH_X.c9 || {}).qs || [])]), ...assign(10, [...C10, ...((ETH_X.c10 || {}).qs || [])]), ...assign(11, [...C11, ...((ETH_X.c11 || {}).qs || [])]), ...assign(12, [...C12, ...((ETH_X.c12 || {}).qs || [])]),
+    ...assign(13, [...C13, ...((ETH_X.c13 || {}).qs || [])]), ...assign(14, [...C14, ...((ETH_X.c14 || {}).qs || [])]), ...assign(15, [...C15, ...((ETH_X.c15 || {}).qs || [])]), ...assign(16, [...C16, ...((ETH_X.c16 || {}).qs || [])]),
+    ...assign(17, [...C17, ...((ETH_X.c17 || {}).qs || [])]), ...assign(18, [...C18, ...((ETH_X.c18 || {}).qs || [])]), ...assign(19, [...C19, ...((ETH_X.c19 || {}).qs || [])]), ...assign(20, [...C20, ...((ETH_X.c20 || {}).qs || [])]),
   ],
 };
 
 // ملخصات كاملة لكل باب.
 ETH.chapters.forEach((c) => { if (ETH_SUMMARIES[c.id]) c.summary = ETH_SUMMARIES[c.id]; });
+
+// إضافات المرحلة المتوسطة: أهداف وتذكير قبل الشرح، وموقف يومي وخطأ شائع وخلاصة عملية بعده.
+ETH.chapters.forEach((c) => {
+  const x = ETH_X[c.id];
+  if (!x || !c.summary) return;
+  c.summary = { ...c.summary, sections: [...(x.before || []), ...c.summary.sections, ...(x.after || [])] };
+});
