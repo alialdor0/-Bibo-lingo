@@ -2,7 +2,7 @@
 // الأسئلة مكتوبة من فصول الكتاب، ورقم الصفحة في pageRef هو رقم الصفحة في الكتاب.
 
 import { mc, tf, tfx, fl, sf, od, mt, pk, makeAssign } from './qhelp';
-import { BIO_SUMMARIES } from './m2-biology-summaries';
+import { BIO_X } from './m2-biology-extras';
 
 const assign = makeAssign('bio');
 
@@ -296,10 +296,14 @@ export const BIO = {
     },
   ],
   questions: [
-    ...assign(1, C1), ...assign(2, C2), ...assign(3, C3), ...assign(4, C4),
-    ...assign(5, C5), ...assign(6, C6), ...assign(7, C7),
+    ...assign(1, [...C1, ...((BIO_X.c1 || {}).qs || [])]), ...assign(2, [...C2, ...((BIO_X.c2 || {}).qs || [])]), ...assign(3, [...C3, ...((BIO_X.c3 || {}).qs || [])]), ...assign(4, [...C4, ...((BIO_X.c4 || {}).qs || [])]),
+    ...assign(5, [...C5, ...((BIO_X.c5 || {}).qs || [])]), ...assign(6, [...C6, ...((BIO_X.c6 || {}).qs || [])]), ...assign(7, [...C7, ...((BIO_X.c7 || {}).qs || [])]),
   ],
 };
 
-// ملخصات كاملة لكل فصل.
-BIO.chapters.forEach((c) => { if (BIO_SUMMARIES[c.id]) c.summary = BIO_SUMMARIES[c.id]; });
+// إضافات المرحلة المتوسطة: أهداف وتذكير وجدول مقارنة قبل الشرح، ومثال محلول وأخطاء شائعة وخلاصة بعده.
+BIO.chapters.forEach((c) => {
+  const x = BIO_X[c.id];
+  if (!x || !c.summary) return;
+  c.summary = { ...c.summary, sections: [...(x.before || []), ...c.summary.sections, ...(x.after || [])] };
+});

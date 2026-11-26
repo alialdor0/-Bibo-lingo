@@ -3,6 +3,7 @@
 // ورقم الصفحة في pageRef هو رقم الصفحة في الكتاب (يقع داخل مدى صفحات الوحدة).
 
 import { mc, tf, tfx, fl, sf, od, mt, pk, makeAssign } from './qhelp';
+import { ENG_X } from './m2-english-extras';
 
 const assign = makeAssign('eng');
 
@@ -396,7 +397,14 @@ export const ENG = {
     },
   ],
   questions: [
-    ...assign(1, U1), ...assign(2, U2), ...assign(3, U3), ...assign(4, U4),
-    ...assign(5, U5), ...assign(6, U6), ...assign(7, U7), ...assign(8, U8),
+    ...assign(1, [...U1, ...((ENG_X.u1 || {}).qs || [])]), ...assign(2, [...U2, ...((ENG_X.u2 || {}).qs || [])]), ...assign(3, [...U3, ...((ENG_X.u3 || {}).qs || [])]), ...assign(4, [...U4, ...((ENG_X.u4 || {}).qs || [])]),
+    ...assign(5, [...U5, ...((ENG_X.u5 || {}).qs || [])]), ...assign(6, [...U6, ...((ENG_X.u6 || {}).qs || [])]), ...assign(7, [...U7, ...((ENG_X.u7 || {}).qs || [])]), ...assign(8, [...U8, ...((ENG_X.u8 || {}).qs || [])]),
   ],
 };
+
+// إضافات المرحلة المتوسطة: أهداف وتذكير وقاعدة في سياق قبل الشرح، ونموذج كتابة ومثال تحويل وأخطاء شائعة وخلاصة بعده.
+ENG.chapters.forEach((c) => {
+  const x = ENG_X[c.id];
+  if (!x || !c.summary) return;
+  c.summary = { ...c.summary, sections: [...(x.before || []), ...c.summary.sections, ...(x.after || [])] };
+});

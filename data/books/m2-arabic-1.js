@@ -5,7 +5,7 @@
 import { mc, tf, tfx, fl, sf, od, pk, makeAssign } from './qhelp';
 import { LIT } from './m2-arabic-lit';
 import { PROSE } from './m2-arabic-prose';
-import { AR1_SUMMARIES } from './m2-arabic-summaries';
+import { AR1_X } from './m2-arabic-1-extras';
 
 const assign = makeAssign('ar1');
 
@@ -324,10 +324,14 @@ export const AR1 = {
     },
   ],
   questions: [
-    ...assign(1, [...U1, ...(LIT.ar1[1] || []), ...(PROSE.ar1[1] || [])]), ...assign(2, [...U2, ...(LIT.ar1[2] || []), ...(PROSE.ar1[2] || [])]), ...assign(3, [...U3, ...(LIT.ar1[3] || []), ...(PROSE.ar1[3] || [])]), ...assign(4, [...U4, ...(LIT.ar1[4] || []), ...(PROSE.ar1[4] || [])]), ...assign(5, [...U5, ...(LIT.ar1[5] || []), ...(PROSE.ar1[5] || [])]),
-    ...assign(6, [...U6, ...(LIT.ar1[6] || []), ...(PROSE.ar1[6] || [])]), ...assign(7, [...U7, ...(LIT.ar1[7] || []), ...(PROSE.ar1[7] || [])]), ...assign(8, [...U8, ...(LIT.ar1[8] || []), ...(PROSE.ar1[8] || [])]), ...assign(9, [...U9, ...(LIT.ar1[9] || []), ...(PROSE.ar1[9] || [])]),
+    ...assign(1, [...U1, ...(LIT.ar1[1] || []), ...(PROSE.ar1[1] || []), ...((AR1_X.u1 || {}).qs || [])]), ...assign(2, [...U2, ...(LIT.ar1[2] || []), ...(PROSE.ar1[2] || []), ...((AR1_X.u2 || {}).qs || [])]), ...assign(3, [...U3, ...(LIT.ar1[3] || []), ...(PROSE.ar1[3] || []), ...((AR1_X.u3 || {}).qs || [])]), ...assign(4, [...U4, ...(LIT.ar1[4] || []), ...(PROSE.ar1[4] || []), ...((AR1_X.u4 || {}).qs || [])]), ...assign(5, [...U5, ...(LIT.ar1[5] || []), ...(PROSE.ar1[5] || []), ...((AR1_X.u5 || {}).qs || [])]),
+    ...assign(6, [...U6, ...(LIT.ar1[6] || []), ...(PROSE.ar1[6] || []), ...((AR1_X.u6 || {}).qs || [])]), ...assign(7, [...U7, ...(LIT.ar1[7] || []), ...(PROSE.ar1[7] || []), ...((AR1_X.u7 || {}).qs || [])]), ...assign(8, [...U8, ...(LIT.ar1[8] || []), ...(PROSE.ar1[8] || []), ...((AR1_X.u8 || {}).qs || [])]), ...assign(9, [...U9, ...(LIT.ar1[9] || []), ...(PROSE.ar1[9] || []), ...((AR1_X.u9 || {}).qs || [])]),
   ],
 };
 
-// ملخصات كاملة لكل وحدة.
-AR1.chapters.forEach((c) => { if (AR1_SUMMARIES[c.id]) c.summary = AR1_SUMMARIES[c.id]; });
+// إضافات المرحلة المتوسطة: أهداف وتذكير وتطبيقات متنوعة قبل الشرح، ومثال إعراب وأخطاء شائعة وخلاصة بعده.
+AR1.chapters.forEach((c) => {
+  const x = AR1_X[c.id];
+  if (!x || !c.summary) return;
+  c.summary = { ...c.summary, sections: [...(x.before || []), ...c.summary.sections, ...(x.after || [])] };
+});
