@@ -3,7 +3,7 @@
 // نصوص آيات الحفظ بالرسم الإملائي المعتاد ليتمرن الطالب على كتابتها.
 
 import { mc, tf, tfx, fl, sf, pk, makeAssign } from './qhelp';
-import { ISL_SUMMARIES } from './m2-islamic-summaries';
+import { ISL_X } from './m2-islamic-extras';
 
 const assign = makeAssign('isl');
 
@@ -430,9 +430,13 @@ export const ISL = {
     },
   ],
   questions: [
-    ...assign(1, [...U1, ...X1]), ...assign(2, [...U2, ...X2]), ...assign(3, [...U3, ...X3]), ...assign(4, [...U4, ...X4]), ...assign(5, [...U5, ...X5]),
+    ...assign(1, [...U1, ...X1, ...((ISL_X.u1 || {}).qs || [])]), ...assign(2, [...U2, ...X2, ...((ISL_X.u2 || {}).qs || [])]), ...assign(3, [...U3, ...X3, ...((ISL_X.u3 || {}).qs || [])]), ...assign(4, [...U4, ...X4, ...((ISL_X.u4 || {}).qs || [])]), ...assign(5, [...U5, ...X5, ...((ISL_X.u5 || {}).qs || [])]),
   ],
 };
 
-// ملخصات كاملة لكل وحدة.
-ISL.chapters.forEach((c) => { if (ISL_SUMMARIES[c.id]) c.summary = ISL_SUMMARIES[c.id]; });
+// إضافات المرحلة المتوسطة: أهداف وتذكير قبل الشرح، وموقف يومي وخطأ شائع وخلاصة عملية بعده.
+ISL.chapters.forEach((c) => {
+  const x = ISL_X[c.id];
+  if (!x || !c.summary) return;
+  c.summary = { ...c.summary, sections: [...(x.before || []), ...c.summary.sections, ...(x.after || [])] };
+});
