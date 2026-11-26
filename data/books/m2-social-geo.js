@@ -3,6 +3,7 @@
 // ورقم الصفحة في pageRef هو رقم الصفحة في الكتاب.
 
 import { mc, tf, tfx, fl, sf, od, mt, pk, makeAssign } from './qhelp';
+import { GEO_X } from './m2-social-geo-extras';
 
 const assign = makeAssign('soc');
 
@@ -341,7 +342,14 @@ export const GEO = {
     },
   ],
   questions: [
-    ...assign(1, G1), ...assign(2, G2), ...assign(3, G3), ...assign(4, G4),
-    ...assign(5, G5), ...assign(6, G6), ...assign(7, G7), ...assign(8, G8),
+    ...assign(1, [...G1, ...((GEO_X.g1 || {}).qs || [])]), ...assign(2, [...G2, ...((GEO_X.g2 || {}).qs || [])]), ...assign(3, [...G3, ...((GEO_X.g3 || {}).qs || [])]), ...assign(4, [...G4, ...((GEO_X.g4 || {}).qs || [])]),
+    ...assign(5, [...G5, ...((GEO_X.g5 || {}).qs || [])]), ...assign(6, [...G6, ...((GEO_X.g6 || {}).qs || [])]), ...assign(7, [...G7, ...((GEO_X.g7 || {}).qs || [])]), ...assign(8, [...G8, ...((GEO_X.g8 || {}).qs || [])]),
   ],
 };
+
+// إضافات المرحلة المتوسطة: أهداف وتذكير وخط زمني/جدول قبل الشرح، وتحليل سبب ونتيجة وأخطاء شائعة وخلاصة بعده.
+GEO.chapters.forEach((c) => {
+  const x = GEO_X[c.id];
+  if (!x || !c.summary) return;
+  c.summary = { ...c.summary, sections: [...(x.before || []), ...c.summary.sections, ...(x.after || [])] };
+});

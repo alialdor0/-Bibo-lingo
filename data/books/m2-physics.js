@@ -3,6 +3,7 @@
 // ورقم الصفحة في pageRef هو رقم الصفحة في الكتاب. وفي المسائل نستعمل (g = 10 m/s²) ما لم يذكر غير ذلك.
 
 import { mc, tfx, fl, sf, od, mt, pk, makeAssign } from './qhelp';
+import { PHY_X } from './m2-physics-extras';
 
 const assign = makeAssign('phy');
 
@@ -326,6 +327,13 @@ export const PHY = {
     },
   ],
   questions: [
-    ...assign(1, P1), ...assign(2, P2), ...assign(3, P3), ...assign(4, P4), ...assign(5, P5), ...assign(6, P6),
+    ...assign(1, [...P1, ...((PHY_X.c1 || {}).qs || [])]), ...assign(2, [...P2, ...((PHY_X.c2 || {}).qs || [])]), ...assign(3, [...P3, ...((PHY_X.c3 || {}).qs || [])]), ...assign(4, [...P4, ...((PHY_X.c4 || {}).qs || [])]), ...assign(5, [...P5, ...((PHY_X.c5 || {}).qs || [])]), ...assign(6, [...P6, ...((PHY_X.c6 || {}).qs || [])]),
   ],
 };
+
+// إضافات المرحلة المتوسطة: أهداف وتذكير وجدول رموز قبل الشرح، وأمثلة محلولة وأخطاء شائعة وخلاصة بعده.
+PHY.chapters.forEach((c) => {
+  const x = PHY_X[c.id];
+  if (!x || !c.summary) return;
+  c.summary = { ...c.summary, sections: [...(x.before || []), ...c.summary.sections, ...(x.after || [])] };
+});

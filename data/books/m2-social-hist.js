@@ -3,6 +3,7 @@
 // ورقم الصفحة في pageRef هو رقم الصفحة في الكتاب.
 
 import { mc, tfx, fl, sf, od, mt, pk, makeAssign } from './qhelp';
+import { HIST_X } from './m2-social-hist-extras';
 
 const assign = makeAssign('soch');
 
@@ -259,6 +260,13 @@ export const HIST = {
     },
   ],
   questions: [
-    ...assign(1, H1), ...assign(2, H2), ...assign(3, H3), ...assign(4, H4),
+    ...assign(1, [...H1, ...((HIST_X.h1 || {}).qs || [])]), ...assign(2, [...H2, ...((HIST_X.h2 || {}).qs || [])]), ...assign(3, [...H3, ...((HIST_X.h3 || {}).qs || [])]), ...assign(4, [...H4, ...((HIST_X.h4 || {}).qs || [])]),
   ],
 };
+
+// إضافات المرحلة المتوسطة: أهداف وتذكير وخط زمني/جدول قبل الشرح، وتحليل سبب ونتيجة وأخطاء شائعة وخلاصة بعده.
+HIST.chapters.forEach((c) => {
+  const x = HIST_X[c.id];
+  if (!x || !c.summary) return;
+  c.summary = { ...c.summary, sections: [...(x.before || []), ...c.summary.sections, ...(x.after || [])] };
+});
