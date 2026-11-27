@@ -134,3 +134,19 @@ test('نوع الشاشة والحركة', () => {
   assert.equal(motionAllowed('off', false), false);
   assert.equal(motionAllowed(undefined, true), true);                        // الافتراضي: متحرك
 });
+
+test('تلميحات المرشد المكتوبة تدخل خطوات المساعدة بالترتيب وتخصم مثل غيرها', () => {
+  const q = { ...mcq, hints: ['تذكّر القاعدة'], lastHint: 'قرّبت لك الجواب' };
+  assert.deepEqual(helpSteps(q).map((s) => s.kind), ['where', 'hint', 'eliminate', 'eliminate', 'hint']);
+  const l = helpLines(q, 5, { chapter: 'الباب' });
+  assert.equal(l[1], 'تذكّر القاعدة');
+  assert.match(l[4], /^تلميح أخير: قرّبت/);
+  // الاستبعاد يُحسب بعد خطوة التلميح دون أن يمس الإجابة الصحيحة
+  assert.deepEqual(eliminatedFor(q, 2), []);
+  assert.deepEqual(eliminatedFor(q, 3), [0]);
+  assert.ok(!eliminatedFor(q, 9).includes(q.answer));
+  assert.match(helpLines(q, 3)[2], /بقي 3 خيارات/);
+  assert.equal(helpPenaltyPct(5), 50);
+  // سؤال صح وخطأ بلا pageRef لكن بتلميح مكتوب
+  assert.deepEqual(helpSteps({ ...tf, hints: ['فكّر'] }).map((s) => s.kind), ['hint']);
+});
