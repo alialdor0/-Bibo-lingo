@@ -7,16 +7,20 @@ export const HELP_TYPES = ['mcq', 'def', 'tf', 'fill', 'order', 'match'];
 export const helpCostPct = Math.round(HINT_COST * 100);
 export const helpPenaltyPct = (n) => Math.round(penaltyOf({ hints: n || 0 }) * 100);
 
-// خطوات المساعدة المتاحة للسؤال بالترتيب: أين أبحث، ثم استبعاد خيارات خاطئة، ثم حرف الإجابة.
+// خطوات المساعدة المتاحة للسؤال بالترتيب: أين أبحث، ثم تلميحات المرشد (إن وُجدت)، ثم استبعاد خيارات خاطئة، ثم حرف الإجابة، ثم التلميح الأخير.
 export function helpSteps(q) {
   if (!q || !HELP_TYPES.includes(q.type)) return [];
   const steps = [];
   if (Number.isInteger(q.pageRef)) steps.push({ kind: 'where' });
+  // تلميحات المرشد المكتوبة مع السؤال (الهيكل الجديد): القاعدة بعد «أين أبحث»، وكل تلميح يخصم مثل غيره.
+  (Array.isArray(q.hints) ? q.hints : []).filter((h) => typeof h === 'string' && h.trim()).forEach((text) => steps.push({ kind: 'hint', text }));
   if ((q.type === 'mcq' || q.type === 'def') && Array.isArray(q.options)) {
     const k = Math.min(2, q.options.length - 2); // يبقى خياران على الأقل
     for (let i = 0; i < k; i += 1) steps.push({ kind: 'eliminate' });
   }
   if (q.type === 'fill' && typeof q.answer === 'string' && q.answer.trim()) steps.push({ kind: 'letter' });
+  // التلميح الأخير (يقرّب الجواب) يأتي بعد الاستبعاد وحرف الإجابة.
+  if (typeof q.lastHint === 'string' && q.lastHint.trim()) steps.push({ kind: 'hint', text: q.lastHint, last: true });
   return steps;
 }
 
@@ -37,6 +41,7 @@ const plural = (n) => (n >= 3 && n <= 10 ? 'حروف' : 'حرفاً');
 
 // نص بيبو لكل خطوة ظهرت. ctx: { chapter } عنوان الباب إن عُرف.
 export function stepLine(q, step, index, ctx = {}) {
+  if (step.kind === 'hint') return step.last ? `تلميح أخير: ${step.text}` : step.text;
   if (step.kind === 'where') return `ابحث في صفحة ${q.pageRef} من الكتاب${ctx.chapter ? `، باب «${ctx.chapter}»` : ''}، واقرأ الفقرة بتمهّل ثم أجب.`;
   if (step.kind === 'eliminate') {
     const left = q.options.length - eliminatedFor(q, index + 1).length;
