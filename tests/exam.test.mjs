@@ -49,13 +49,13 @@ test('الوصل جزئي، والترتيب كامل أو لا شيء', () => {
   assert.equal(gradeQuestion(o, [1, 0, 2]), 0);
 });
 
-test('السؤال الكتابي self: الدرجة من تقييم الطالب بعد ظهور النموذج، ويشترط نقل النموذج', () => {
+test('السؤال الكتابي self: يُصحَّح تلقائياً عند الإرسال، ويكتمل بعده فقط', () => {
   const q = { type: 'self', model: 'الفعل ما دل على حدث في زمن', text: 't' };
-  assert.equal(gradeQuestion(q, { text: 'x', shown: false, rate: 1 }), 0);
+  assert.equal(gradeQuestion(q, { text: 'x', shown: false, rate: 1 }), 0);       // لم يرسل بعد
   assert.equal(gradeQuestion(q, { shown: true, rate: 0.5 }), 0.5);
-  const base = { orig: 'الفعل ما دل', shown: true, rate: 1 };
-  assert.equal(isComplete(q, { ...base, text: '' }), false);
-  assert.equal(isComplete(q, { ...base, text: q.model }), true);
+  assert.equal(isComplete(q, { text: q.model }), false);
+  assert.equal(isComplete(q, { text: q.model, submitted: true, shown: true, rate: 1 }), true);
+  assert.equal(isComplete(q, { text: 'x', submitted: true, shown: true, rate: 0 }), true);
   assert.ok(copyAccuracy(q.model, q.model) === 1);
 });
 
