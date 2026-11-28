@@ -10,7 +10,8 @@ import { PRACTICE_PASS, isComplete, qTitle, shuffledIndices, typeLabel } from '.
 import { lookupQ } from '../utils/qindex';
 import { mergeNotes } from '../utils/notes';
 import { DEFAULT_RATE, speakOnce, stopSpeaking, ttsAvailable } from '../utils/tts';
-import { checkCopy, checkOwn, copyAccuracy, isLatin, minWords, wordsOf } from '../utils/arabic';
+import { AUTO_PASS, answerKeyboard, checkCopy, checkOwn, copyAccuracy, isLatin, isNumericAnswer, judgeAnswer, minWords, wordsOf } from '../utils/arabic';
+import { writtenFeedback } from '../utils/biboSays';
 
 // read: عند الضغط تُقرأ الإجابة المختارة وحدها (بصوت قارئ الشاشة إن كان مفعلاً، وإلا بالقراءة الصوتية)، ويمكن إيقافها من الإعدادات.
 function Opt({ label, selected, onPress, disabled, read }) {
@@ -29,7 +30,12 @@ function Opt({ label, selected, onPress, disabled, read }) {
   );
 }
 
-const Fill = ({ q, answer, onChange }) => <Field label="إجابتك" value={answer || ''} onChangeText={onChange} placeholder="اكتب الإجابة" latin={isLatin(q.answer)} autoCapitalize="none" />;
+const Fill = ({ q, answer, onChange }) => {
+  const kb = answerKeyboard(q.answer, q.accepted || []);
+  const numeric = kb !== 'default';
+  return <Field label={numeric ? 'اكتب الرقم' : 'إجابتك'} value={answer || ''} onChangeText={onChange} placeholder={numeric ? 'اكتب الرقم' : 'اكتب الإجابة'}
+    keyboardType={kb} latin={numeric ? false : isLatin(q.answer)} autoCapitalize="none" />;
+};
 
 const TF = ({ answer, onChange }) => (
   <View>
@@ -206,24 +212,98 @@ function Writing({ q, model, answer, onChange, free, label, need }) {
   );
 }
 
-function Self({ q, answer, onChange }) {
-  return <Writing q={q} model={q.model} answer={answer} onChange={onChange} free={q.free} label="إجابتك" need={q.min || minWords(q.model)} />;
+// كتابة إجابة تُصحَّح تلقائياً: الحقل رقمي إن كان الجواب رقماً وإلا حقل كتابة. يكتب الطالب ثم «أرسل إجابتي»،
+// فتُعدّ صحيحة إذا طابقت النموذج 80٪ فأكثر، ويظهر النموذج وشرحه وتعليق بيبو. قبل الإرسال يستطيع الطالب أن يسأل بيبو عن تلميح
+// (10٪ لكل تلميح) أو أن يطلب منه كتابة الإجابة (50٪). في الاختبار الموقّت (defer) تُحفظ الإجابة دون إظهار النتيجة، ولا مساعدة.
+function WritingAuto({ q, model, answer, onChange, label, defer }) {
+  const { theme } = useApp();
+  const a = answer || {};
+  const [said, setSaid] = useState('');
+  const submitted = !!a.submitted;
+  const filled = !!a.filled;
+  const numeric = isNumericAnswer(model);
+  const pct = Math.round(penaltyOf(a) * 100);
+  const empty = !String(a.text || '').trim();
+  const j = submitted ? judgeAnswer(a.orig !== undefined ? a.orig : a.text, model) : null;
+  const send = () => {
+    const r = judgeAnswer(a.text, model);
+    onChange({ ...a, submitted: true, shown: true, orig: a.text || '', rate: r.pass ? 1 : 0, auto: Math.round(r.similarity * 100) });
+  };
+  const hint = () => {
+    const st = writingHintStep(q, a.text, model, a.hints || 0);
+    if (!st) return;
+    const hints = (a.hints || 0) + 1;
+    const pct2 = Math.round(penaltyOf({ hints }) * 100);
+    onChange({ ...a, text: st.kind === 'word' ? st.text : (a.text || ''), hints });
+    setSaid(`${st.line} خُصم حتى الآن ${pct2}٪ من درجة السؤال.`);
+    try { AccessibilityInfo.announceForAccessibility(`بيبو: ${st.line} الخصم الحالي ${pct2} بالمئة`); } catch (e) {}
+  };
+  const fill = () => Alert.alert('بيبو يسألك', `هل تريدني أن أكتب لك الإجابة؟ ستُكتب الإجابة النموذجية ويُخصم ${Math.round(FILL_PENALTY * 100)}٪ من درجة هذا السؤال، ويُسجَّل ذلك في نتيجتك.`, [
+    { text: 'إلغاء', style: 'cancel' },
+    { text: 'نعم، اكتبها', style: 'destructive', onPress: () => onChange({ ...a, text: model, orig: model, shown: true, submitted: true, filled: true, rate: 1, auto: 100 }) },
+  ]);
+  const exhausted = numeric ? !writingHintStep(q, a.text, model, a.hints || 0) : hintsExhausted(a.text, model);
+
+  return (
+    <View>
+      <Field label={label} value={a.text || ''} multiline={!numeric} editable={!submitted} keyboardType={numeric ? answerKeyboard(model) : 'default'}
+        latin={numeric ? false : isLatin(model)} placeholder={numeric ? 'اكتب الرقم' : 'اكتب إجابتك هنا'} onChangeText={(text) => onChange({ ...a, text })} />
+      {filled || a.hints ? (
+        <View accessible accessibilityLiveRegion="polite">
+          <Txt size={14} weight="700" color={theme.danger}>{filled ? `كتب بيبو الإجابة بطلبك. خُصم ${pct}٪ من درجة هذا السؤال.` : `استعنت بـ ${a.hints} من التلميحات. الخصم من درجة هذا السؤال: ${pct}٪.`}</Txt>
+        </View>
+      ) : null}
+      {!submitted ? (
+        <View>
+          <Btn title="أرسل إجابتي" disabled={empty} onPress={send} />
+          {!defer ? (
+            <View style={{ marginTop: 6 }}>
+              <BiboCharacter key={a.hints || 0} state={a.hints ? 'idea' : 'thinking'} silent={!a.hints} size={52} layout="row"
+                message={said || `اكتب ما تعرفه ثم أرسل إجابتك. وإن احتجت فاسألني، لكن كل تلميح يخصم ${Math.round(HINT_COST * 100)}٪ من درجة السؤال.`} />
+              <Btn title={`اسأل بيبو عن تلميح (خصم ${Math.round(HINT_COST * 100)}٪)`} kind="outline" disabled={exhausted} onPress={hint} />
+              <Btn title={`اطلب من بيبو كتابة الإجابة (خصم ${Math.round(FILL_PENALTY * 100)}٪)`} kind="outline" onPress={fill} />
+              <Txt size={13} color={theme.sub}>{`تُصحَّح إجابتك تلقائياً: تُعدّ صحيحة إذا طابقت الإجابة النموذجية ${Math.round(AUTO_PASS * 100)}٪ فأكثر. لا يزيد الخصم عن ${Math.round(FILL_PENALTY * 100)}٪.`}</Txt>
+            </View>
+          ) : null}
+        </View>
+      ) : defer ? (
+        <Card><Txt weight="700">تم حفظ إجابتك. تظهر النتيجة والإجابة النموذجية بعد تسليم الاختبار.</Txt></Card>
+      ) : (
+        <View>
+          <Card style={{ borderColor: j.pass ? theme.primary : theme.danger, borderWidth: 2 }}>
+            <View accessible accessibilityLiveRegion="polite">
+              <Txt size={20} weight="800" color={j.pass ? theme.primary : theme.danger}>{j.pass ? '✓ صح' : '✗ خطأ'}</Txt>
+            </View>
+            <BiboCharacter state={j.pass ? 'celebrate' : 'encourage'} silent size={52} layout="row" style={{ marginTop: 6 }}
+              message={filled ? `كتبتُ لك الإجابة بطلبك، وخُصم ${pct}٪ من درجة السؤال.` : writtenFeedback({ pass: j.pass, similarity: j.similarity, missing: j.missing, pageRef: q.pageRef, helps: a.hints || 0, model, kind: j.kind, threshold: j.threshold, seed: q.id })} />
+            <AnswerBlock q={q} title="الإجابة النموذجية" text={model} style={{ marginTop: 8 }} />
+          </Card>
+          <SaveCard q={q} model={model} />
+        </View>
+      )}
+    </View>
+  );
 }
 
-function TFX({ q, answer, onChange }) {
+function Self({ q, answer, onChange, defer }) {
+  if (!q.free) return <WritingAuto q={q} model={q.model} answer={answer} onChange={onChange} label="إجابتك" defer={defer} />;
+  return <Writing q={q} model={q.model} answer={answer} onChange={onChange} free label="إجابتك" need={q.min || minWords(q.model)} />;
+}
+
+function TFX({ q, answer, onChange, defer }) {
   const a = answer || {};
   const needFix = a.v === false && !q.answer;
   return (
     <View>
-      <Opt read label="صح" selected={a.v === true} onPress={() => onChange({ ...a, v: true })} />
-      <Opt read label="خطأ" selected={a.v === false} onPress={() => onChange({ ...a, v: false })} />
-      {needFix ? <Writing q={q} model={q.fix} answer={a} onChange={onChange} free={false} label="اكتب الصواب" need={minWords(q.fix)} /> : null}
+      <Opt read label="صح" selected={a.v === true} disabled={!!a.submitted} onPress={() => onChange({ ...a, v: true })} />
+      <Opt read label="خطأ" selected={a.v === false} disabled={!!a.submitted} onPress={() => onChange({ ...a, v: false })} />
+      {needFix ? <WritingAuto q={q} model={q.fix} answer={a} onChange={onChange} label="اكتب الصواب" defer={defer} /> : null}
     </View>
   );
 }
 
 // أجب عن (ن) فقط من عدة فقرات.
-function Pick({ q, answer, onChange }) {
+function Pick({ q, answer, onChange, defer }) {
   const { theme } = useApp();
   const a = answer || {};
   const done = q.items.filter((it) => isComplete(it, a[it.id])).length;
@@ -236,7 +316,7 @@ function Pick({ q, answer, onChange }) {
           <View key={it.id} style={{ marginBottom: 18 }}>
             <Txt size={14} color={theme.sub} style={{ marginBottom: 4 }}>{typeLabel(it)}</Txt>
             <Txt size={18} weight="700" style={{ marginBottom: 10 }}>{`${i + 1}) ${qTitle(it)}`}</Txt>
-            <Body q={it} answer={a[it.id]} onChange={(v) => onChange({ ...a, [it.id]: v })} />
+            <Body q={it} answer={a[it.id]} defer={defer} onChange={(v) => onChange({ ...a, [it.id]: v })} />
           </View>
         );
       })}
@@ -249,7 +329,7 @@ const BODY = { fill: Fill, tf: TF, def: Choice, mcq: Choice, order: Order, match
 // نص السؤال للقراءة: السؤال وحده دون الخيارات ودون الإجابة.
 const spokenText = (q) => qTitle(q);
 
-export default function Question({ q, answer, onChange, eliminated }) {
+export default function Question({ q, answer, onChange, eliminated, defer }) {
   const { theme, settings } = useApp();
   const Body = BODY[q.type];
   const [speaking, setSpeaking] = useState(false);
@@ -269,7 +349,7 @@ export default function Question({ q, answer, onChange, eliminated }) {
         </Pressable>
       ) : <Txt size={20} weight="700" style={{ marginBottom: 16 }}>{qTitle(q)}</Txt>}
       {canSpeak ? <Txt size={12} color={theme.sub} style={{ marginBottom: 12 }}>🔊 اضغط على السؤال لسماعه</Txt> : null}
-      <Body q={q} answer={answer} onChange={onChange} eliminated={eliminated} />
+      <Body q={q} answer={answer} onChange={onChange} eliminated={eliminated} defer={defer} />
     </View>
   );
 }
