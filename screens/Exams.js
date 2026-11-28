@@ -13,6 +13,8 @@ import { buildChallenge } from '../utils/build';
 import { openErrorIds } from '../utils/errors';
 import { ActionGrid, Back, Bar, Btn, Card, Chip, Collapsible, Empty, Row, Section, Txt } from '../components/UI';
 import ExamModeInfo from '../components/ExamModeInfo';
+import BiboCharacter from '../components/BiboCharacter';
+import { examSummaryLine, heroOf } from '../utils/examUi';
 import { getPdfBooks } from '../data/pdfbooks';
 import { buildHighlightExam, highlightIndex } from '../utils/highlightExam';
 import { pdfWithData } from '../utils/highlightExamUI';
@@ -54,6 +56,8 @@ export default function Exams({ onStart, onOpenSub, subject: subjectProp, setSub
   const [fstate, setFstate] = useState('all'); // all | todo | review
   const [openMin, setOpenMin] = useState(false);
   const [openBooks, setOpenBooks] = useState({});
+  const [openFilter, setOpenFilter] = useState(false);
+  const [openMore, setOpenMore] = useState(false);
 
   const exams = useMemo(() => getExams(gradeId), [gradeId]);
   const subjects = useMemo(() => {
@@ -119,14 +123,14 @@ export default function Exams({ onStart, onOpenSub, subject: subjectProp, setSub
           <Txt weight="700">{`أنجزت ${done} من ${all.length} اختباراً`}</Txt>
           <Bar percent={all.length ? (done / all.length) * 100 : 0} label={`اختبارات ${subject}`} color={st.color} />
         </Card>
-        <Section icon="🔎" title="تصفية">
+        <Collapsible title="تصفية" icon="🔎" sub={`${[[0, 'كل الفصول'], [1, 'الفصل الأول'], [2, 'الفصل الثاني']].find(([k]) => k === fsem)[1]}، ${({ all: 'الكل', todo: 'لم أحلها', review: 'تحتاج مراجعة' })[fstate]}`} open={openFilter} onToggle={() => setOpenFilter(!openFilter)}>
           <Row style={{ flexWrap: 'wrap' }}>
             {[[0, 'كل الفصول'], [1, 'الفصل الأول'], [2, 'الفصل الثاني']].map(([k, l]) => <Chip key={k} label={l} active={fsem === k} onPress={() => setFsem(k)} />)}
           </Row>
           <Row style={{ flexWrap: 'wrap' }}>
             {[['all', 'الكل'], ['todo', 'لم أحلها'], ['review', 'تحتاج مراجعة']].map(([k, l]) => <Chip key={k} label={l} active={fstate === k} onPress={() => setFstate(k)} />)}
           </Row>
-        </Section>
+        </Collapsible>
         {list.length === 0 ? <Empty icon="🔍" text="لا توجد اختبارات بهذه التصفية" /> : null}
         {semesters.length ? <Section icon="🏁" title="اختبارات شاملة">{semesters.map((ex) => <ExamRow key={ex.id} ex={ex} last={lastOf(ex)} theme={theme} onPress={() => onStart(ex)} />)}</Section> : null}
         {books.map((b, i) => {
@@ -142,77 +146,76 @@ export default function Exams({ onStart, onOpenSub, subject: subjectProp, setSub
     );
   }
 
-  // ----- الصفحة الرئيسية للاختبارات -----
+  // ----- الصفحة الرئيسية للاختبارات: أخف وأوضح -----
+  // بيبو يقترح خطوة واحدة، ثم أربعة اختصارات، ثم المواد في شبكة مدمجة، والأقسام الخاصة مطوية.
+  const hero = heroOf(suggestion);
+  const special = hlBooks.length > 0 || mBooks.length > 0;
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }}>
-      <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 8 }}>الاختبارات</Txt>
-      <Card>
-        <Txt weight="700">{`أنجزت ${doneAll} من ${exams.length} اختباراً${sum.exams ? `، المعدل ${sum.avg}` : ''}`}</Txt>
-        <Bar percent={exams.length ? (doneAll / exams.length) * 100 : 0} label="إنجاز الاختبارات" />
+      <Txt size={26} weight="800" accessibilityRole="header">الاختبارات</Txt>
+      <Txt color={theme.sub} style={{ marginTop: 2 }}>{examSummaryLine({ done: doneAll, total: exams.length, avg: sum.exams ? sum.avg : 0 })}</Txt>
+      <Bar percent={exams.length ? (doneAll / exams.length) * 100 : 0} label="إنجاز الاختبارات" />
+
+      <Card style={{ borderColor: theme.accent, borderWidth: 2, marginTop: 12 }}>
+        <BiboCharacter state={hero.state} message={hero.say} silent size={56} layout="row" />
+        {suggestion ? (
+          <View>
+            <Txt size={13} color={theme.sub} style={{ marginTop: 10 }}>مقترح لك</Txt>
+            <Txt size={19} weight="800">{suggestion.ex.title}</Txt>
+            <Btn title="ابدأ الاختبار" onPress={() => onStart(suggestion.ex)} />
+          </View>
+        ) : null}
       </Card>
-      <ExamModeInfo />
 
-      {suggestion ? (
-        <Card style={{ borderColor: theme.accent, borderWidth: 2 }}>
-          <Txt size={13} color={theme.sub}>مقترح لك</Txt>
-          <Txt size={18} weight="800">{suggestion.ex.title}</Txt>
-          <Txt color={theme.sub}>{suggestion.weak ? `نتيجتك السابقة ${suggestion.best}. فرصة جيدة لتحسينها.` : `لم تختبر هذا الباب بعد، ${suggestion.c.subject}.`}</Txt>
-          <Btn title="ابدأ الاختبار" onPress={() => onStart(suggestion.ex)} />
-        </Card>
-      ) : null}
+      <ActionGrid items={[
+        { icon: '🔥', label: 'اختبار تحدي', hint: '10 أسئلة موقوتة', onPress: () => onStart(buildChallenge(gradeId, gp)) },
+        { icon: '🔁', label: 'راجع أخطائي', hint: openErr ? `${openErr} تنتظر` : 'لا أخطاء مفتوحة', onPress: () => onOpenSub && onOpenSub('errors') },
+        { icon: '🧩', label: 'اختبار مخصص', hint: 'تختار الوحدات والعدد', onPress: () => onOpenSub && onOpenSub('custom') },
+        { icon: '📈', label: 'اختبار متكيف', hint: 'تتغير صعوبته', onPress: () => onOpenSub && onOpenSub('adaptive') },
+      ]} />
 
-      <Section icon="⚡" title="اختبارات سريعة">
-        <ActionGrid items={[
-          { icon: '🔥', label: 'اختبار تحدي', hint: '10 أسئلة موقوتة', onPress: () => onStart(buildChallenge(gradeId, gp)) },
-          { icon: '🔁', label: 'راجع أخطائي', hint: openErr ? `${openErr} تنتظر` : 'لا أخطاء مفتوحة', onPress: () => onOpenSub && onOpenSub('errors') },
-          { icon: '🧩', label: 'اختبار مخصص', hint: 'تختار الوحدات والعدد', onPress: () => onOpenSub && onOpenSub('custom') },
-          { icon: '📈', label: 'اختبار متكيف', hint: 'تتغير صعوبته', onPress: () => onOpenSub && onOpenSub('adaptive') },
-        ]} />
-      </Section>
-
-      {hlBooks.length ? (
-        <Section icon="🖍️" title="اختبار من تظليلاتي" hint="أسئلة مرتبطة بالصفحات والأسطر التي ظللتها في كتبك.">
-          {hlBooks.map(({ b, n }) => (
-            <Card key={b.id}>
-              <Txt weight="700">{b.title}</Txt>
-              <Txt size={13} color={theme.sub}>{`ظللت ${n} صفحات`}</Txt>
-              <Btn title="اختبرني على تظليلاتي" onPress={() => quizHighlights(b)} />
-            </Card>
-          ))}
-        </Section>
-      ) : null}
-
-      {mBooks.length ? (
-        <Section icon="🏛️" title="الامتحان الوزاري">
-          <Collapsible title="امتحانات المنهج الشامل" sub={`${mBooks.length} مواد، بمؤقت لا يتوقف`} open={openMin} onToggle={() => setOpenMin(!openMin)}>
-            <Card><Txt color={theme.sub}>امتحان شامل لكل المنهج بمؤقت. لا تظهر النتيجة إلا بعد التسليم، ويُسلَّم تلقائياً عند انتهاء الوقت.</Txt></Card>
-            {mBooks.map((b) => {
-              const n = Math.min(b.questions.length, 30);
-              return (
-                <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`الامتحان الوزاري ${b.title}، ${n} سؤالاً، ${minutesFor(n)} دقيقة`} onPress={() => startMinisterial(b)}>
-                  <Card><Txt size={17} weight="700">{`امتحان ${b.title} الوزاري`}</Txt><Txt size={13} color={theme.sub} style={{ marginTop: 2 }}>{`${n} سؤالاً، ${minutesFor(n)} دقيقة`}</Txt></Card>
-                </Pressable>
-              );
-            })}
-          </Collapsible>
-        </Section>
-      ) : null}
-
-      <Section icon="📚" title="اختبارات المواد" hint="اختر مادة لترى اختبارات أبوابها وشاملاتها.">
-        {isSampleContent(gradeId) ? <Card><Txt color={theme.sub}>الأسئلة الحالية تجريبية لعرض الشكل. نضع أسئلة كتب صفك لاحقاً.</Txt></Card> : null}
+      <Txt size={20} weight="800" accessibilityRole="header" style={{ marginTop: 8, marginBottom: 8 }}>المواد</Txt>
+      {isSampleContent(gradeId) ? <Txt size={13} color={theme.sub} style={{ marginBottom: 8 }}>الأسئلة الحالية تجريبية لعرض الشكل. نضع أسئلة كتب صفك لاحقاً.</Txt> : null}
+      <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', marginHorizontal: -4 }}>
         {subjects.map((s) => {
           const done = s.list.filter((ex) => lastOf(ex)).length; const st = styleOf(s.name);
           return (
-            <Pressable key={s.name} accessibilityRole="button" accessibilityLabel={`${s.name}، ${s.list.length} اختباراً، أنجزت ${done}`} onPress={() => { setFsem(0); setFstate('all'); setSubject(s.name); }}>
-              <Card style={{ borderColor: st.color, borderWidth: 2 }}>
-                <Txt size={19} weight="800">{`${st.icon} ${s.name}`}</Txt>
-                <Txt size={13} color={theme.sub}>{`${s.list.length} اختباراً، أنجزت منها ${done}`}</Txt>
-                <Bar percent={s.list.length ? (done / s.list.length) * 100 : 0} label={`اختبارات ${s.name}`} height={6} color={st.color} />
-              </Card>
+            <Pressable key={s.name} accessibilityRole="button" accessibilityLabel={`${s.name}، ${s.list.length} اختباراً، أنجزت ${done}`}
+              onPress={() => { setFsem(0); setFstate('all'); setSubject(s.name); }}
+              style={{ width: '48%', margin: '1%', minHeight: 96, borderRadius: 14, borderWidth: 2, borderColor: st.color, backgroundColor: theme.card, padding: 12, justifyContent: 'space-between' }}>
+              <Txt size={26}>{st.icon}</Txt>
+              <View>
+                <Txt size={16} weight="800">{s.name}</Txt>
+                <Txt size={12} color={theme.sub}>{`${done} من ${s.list.length}`}</Txt>
+                <Bar percent={s.list.length ? (done / s.list.length) * 100 : 0} label={`اختبارات ${s.name}`} height={5} color={st.color} />
+              </View>
             </Pressable>
           );
         })}
-      </Section>
+      </View>
+
+      {special ? (
+        <Collapsible title="اختبارات خاصة" icon="🎓" sub={[hlBooks.length ? 'من تظليلاتي' : '', mBooks.length ? 'امتحانات وزارية' : ''].filter(Boolean).join('، ')} open={openMore} onToggle={() => setOpenMore(!openMore)}>
+          {hlBooks.map(({ b, n }) => (
+            <Card key={b.id}>
+              <Txt weight="700">{`🖍️ ${b.title}`}</Txt>
+              <Txt size={13} color={theme.sub}>{`ظللت ${n} صفحات`}</Txt>
+              <Btn title="اختبرني على تظليلاتي" kind="outline" onPress={() => quizHighlights(b)} />
+            </Card>
+          ))}
+          {mBooks.length ? <Card><Txt color={theme.sub}>امتحان شامل لكل المنهج بمؤقت لا يتوقف. تظهر النتيجة بعد التسليم، ويُسلَّم تلقائياً عند انتهاء الوقت.</Txt></Card> : null}
+          {mBooks.map((b) => {
+            const n = Math.min(b.questions.length, 30);
+            return (
+              <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`الامتحان الوزاري ${b.title}، ${n} سؤالاً، ${minutesFor(n)} دقيقة`} onPress={() => startMinisterial(b)}>
+                <Card><Txt size={17} weight="700">{`🏛️ امتحان ${b.title} الوزاري`}</Txt><Txt size={13} color={theme.sub} style={{ marginTop: 2 }}>{`${n} سؤالاً، ${minutesFor(n)} دقيقة`}</Txt></Card>
+              </Pressable>
+            );
+          })}
+        </Collapsible>
+      ) : null}
+
+      <ExamModeInfo />
     </ScrollView>
   );
 }

@@ -14,6 +14,8 @@ import { biboStateForPercent } from '../utils/biboState';
 import BiboCharacter from '../components/BiboCharacter';
 import BiboMsg from '../components/BiboMsg';
 import { improvementPlan } from '../utils/biboPlan';
+import { starsFor, starsLabel, starsText } from '../utils/examUi';
+import Confetti from '../components/Confetti';
 import { Btn, Card, Chip, Collapsible, Row, Txt } from '../components/UI';
 
 const tomorrowKey = () => ymd(addDays(new Date(), 1));
@@ -54,11 +56,13 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
   };
 
   return (
+    <View style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={{ padding: 20 }}>
       <Celebrate>
       <Card style={{ alignItems: 'center' }}>
         <Txt size={52} weight="800" color={pass ? theme.primary : theme.danger} style={{ textAlign: 'center' }}>{result.percent}</Txt>
         <Txt style={{ textAlign: 'center' }}>من 100</Txt>
+        <Txt size={34} color={theme.accent} accessibilityLabel={starsLabel(starsFor(result.percent))} style={{ textAlign: 'center', marginTop: 2 }}>{starsText(starsFor(result.percent))}</Txt>
         <Txt size={20} weight="700" color={pass ? theme.primary : theme.danger} style={{ textAlign: 'center', marginTop: 6 }}>{pass ? 'ناجح' : 'لم تبلغ حد النجاح بعد'}</Txt>
         <Txt color={theme.sub} style={{ textAlign: 'center', marginTop: 6 }}>{`إجابات صحيحة كاملة: ${full} من ${result.details.length}`}</Txt>
         {result.seconds ? <Txt color={theme.sub} style={{ textAlign: 'center', marginTop: 4 }}>{`الزمن المستغرق: ${fmtTime(result.seconds)}`}</Txt> : null}
@@ -123,5 +127,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
       {onRetry ? <Btn title={exam && exam.minutes ? 'إعادة الامتحان' : 'إعادة الاختبار'} onPress={onRetry} /> : null}
       <Btn title="العودة" kind="outline" onPress={onExit} />
     </ScrollView>
+    <Confetti run={result.percent >= 90} />
+    </View>
   );
 }

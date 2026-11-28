@@ -16,7 +16,8 @@ import BiboCharacter from '../components/BiboCharacter';
 import BiboHelp from '../components/BiboHelp';
 import { eliminatedFor, helpLines, helpSteps } from '../utils/biboHelp';
 import { feedbackLine } from '../utils/biboSays';
-import { modeLine } from '../utils/examModes';
+import { streakCheer, streakOf, timerTone } from '../utils/examUi';
+import FadeIn from '../components/FadeIn';
 import { Btn, Card, Chip, Row, Txt } from '../components/UI';
 import ExamResult from './ExamResult';
 
@@ -134,6 +135,8 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
       onRetry={exam.kind === 'oral' ? null : () => { saved.current = false; endAt.current = Date.now() + (exam.minutes || 0) * 60000; startedAt.current = Date.now(); setLeft(timed ? exam.minutes * 60 : null); setAnswers({}); setChecked({}); setIdx(0); setResult(null); }} />;
   }
   const last = idx === qs.length - 1;
+  const tone = timerTone(left, (exam.minutes || 0) * 60) === 'danger' ? theme.danger : timerTone(left, (exam.minutes || 0) * 60) === 'warn' ? theme.accent : theme.primary;
+  const streak = streakOf(qs, checked, mark ? idx : idx - 1);
   const answeredN = qs.filter((x) => (GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]))).length;
   // الأسئلة الكتابية: لا ينتقل الطالب قبل أن يكتب إجابته ويكملها.
   const blocked = GATED.includes(q.type) && !isComplete(q, answers[q.id]);
@@ -151,46 +154,65 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
   };
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ padding: 20, paddingBottom: 8 }}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Txt weight="700">{`سؤال ${idx + 1} من ${qs.length}`}</Txt>
-          {timed ? (settings.hideTimer ? <Txt color={theme.sub}>المؤقت مخفي</Txt> : <Txt weight="800" color={left <= 60 ? theme.danger : theme.primary}>{`الوقت: ${fmtTime(left)}`}</Txt>) : null}
-          <Pressable accessibilityRole="button" accessibilityLabel="خروج من الاختبار" onPress={confirmExit} style={{ minHeight: 44, justifyContent: 'center' }}><Txt color={theme.danger} weight="700">خروج</Txt></Pressable>
+      <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 }}>
+        <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="خروج من الاختبار" onPress={confirmExit} style={{ minWidth: 48, minHeight: 44, justifyContent: 'center' }}><Txt color={theme.danger} weight="700">✕ خروج</Txt></Pressable>
+          <Txt weight="800" size={17} accessibilityRole="header">{`سؤال ${idx + 1} من ${qs.length}`}</Txt>
+          {timed ? (settings.hideTimer
+            ? <Pressable accessibilityRole="button" accessibilityLabel="أظهر المؤقت" onPress={() => updateSettings({ hideTimer: false })} style={{ minHeight: 44, justifyContent: 'center' }}><Txt color={theme.sub}>⏱ مخفي</Txt></Pressable>
+            : <View accessible accessibilityLabel={`اختبار موقّت. الوقت المتبقي ${fmtTime(left)}`} style={{ borderWidth: 1.5, borderColor: tone, backgroundColor: `${tone}22`, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 4 }}><Txt weight="800" color={tone}>{`⏱ ${fmtTime(left)}`}</Txt></View>)
+            : <View accessible accessibilityLabel="وضع التدريب: تحقق وشرح بعد كل سؤال" style={{ borderWidth: 1.5, borderColor: theme.primary, backgroundColor: `${theme.primary}22`, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 4 }}><Txt weight="800" color={theme.primary}>🟢 تدريب</Txt></View>}
         </Row>
-        <Txt size={13} color={theme.sub} style={{ marginTop: 4 }}>{timed ? 'وضع الاختبار: النتيجة بعد النهاية' : 'وضع التدريب: تحقق وشرح بعد كل سؤال'}</Txt>
-        <View style={{ height: 6, backgroundColor: theme.border, borderRadius: 3, marginTop: 6 }}>
-          <View style={{ height: 6, width: `${((idx + 1) / qs.length) * 100}%`, backgroundColor: timed ? theme.accent : theme.primary, borderRadius: 3 }} />
+        <View style={{ height: 8, backgroundColor: theme.border, borderRadius: 4, marginTop: 8, overflow: 'hidden' }}>
+          <View style={{ height: 8, width: `${((idx + 1) / qs.length) * 100}%`, backgroundColor: timed ? theme.accent : theme.primary, borderRadius: 4 }} />
         </View>
-        <Row style={{ flexWrap: 'wrap', marginTop: 6 }}>
-          <Chip label={navOpen ? 'إخفاء قائمة الأسئلة' : `قائمة الأسئلة (${answeredN} من ${qs.length} مجابة)`} onPress={() => setNavOpen(!navOpen)} />
-          {timed ? <Chip label={settings.hideTimer ? 'أظهر المؤقت' : 'أخفِ المؤقت'} onPress={() => updateSettings({ hideTimer: !settings.hideTimer })} /> : null}
-        </Row>
+        {streak >= 3 ? <Txt size={13} weight="800" color={theme.accent} style={{ marginTop: 6 }}>{`🔥 ${streak} إجابات صحيحة متتالية`}</Txt> : null}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ alignItems: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {qs.map((x, k) => {
+            const a = GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]);
+            const cur = k === idx;
+            return (
+              <Pressable key={x.id} onPress={() => setIdx(k)} hitSlop={6}
+                style={{ width: 30, height: 30, borderRadius: 15, marginHorizontal: 3, alignItems: 'center', justifyContent: 'center', borderWidth: cur ? 3 : 1, borderColor: cur ? theme.accent : theme.border, backgroundColor: a ? theme.primary : theme.card }}>
+                <Txt size={12} weight="800" color={a ? theme.onPrimary : theme.text}>{flags[x.id] ? '⚑' : k + 1}</Txt>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: navOpen }} accessibilityLabel={`قائمة الأسئلة، ${answeredN} من ${qs.length} مجابة`} onPress={() => setNavOpen(!navOpen)} style={{ minHeight: 36, justifyContent: 'center' }}>
+          <Txt size={13} color={theme.sub}>{`${navOpen ? '▴ إخفاء' : '▾ عرض'} قائمة الأسئلة (${answeredN} من ${qs.length} مجابة)`}</Txt>
+        </Pressable>
         {navOpen ? (
-          <Row style={{ flexWrap: 'wrap', marginTop: 4 }}>
-            {qs.map((x, k) => {
-              const a = GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]);
-              return (
-                <Pressable key={x.id} accessibilityRole="button" accessibilityState={{ selected: k === idx }} accessibilityLabel={`سؤال ${k + 1}: ${a ? 'مجاب' : 'غير مجاب'}${flags[x.id] ? '، معلّم للمراجعة' : ''}`} onPress={() => { setIdx(k); setNavOpen(false); }}
-                  style={{ minWidth: 48, minHeight: 48, margin: 3, borderRadius: 10, borderWidth: k === idx ? 3 : 1, borderColor: k === idx ? theme.accent : theme.border, backgroundColor: a ? theme.primary : theme.card, alignItems: 'center', justifyContent: 'center' }}>
-                  <Txt size={15} weight="800" color={a ? theme.onPrimary : theme.text} style={{ textAlign: 'center' }}>{`${k + 1}${flags[x.id] ? '⚑' : ''}`}</Txt>
-                </Pressable>
-              );
-            })}
-          </Row>
+          <View>
+            <Row style={{ flexWrap: 'wrap', marginTop: 4 }}>
+              {qs.map((x, k) => {
+                const a = GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]);
+                return (
+                  <Pressable key={x.id} accessibilityRole="button" accessibilityState={{ selected: k === idx }} accessibilityLabel={`سؤال ${k + 1}: ${a ? 'مجاب' : 'غير مجاب'}${flags[x.id] ? '، معلّم للمراجعة' : ''}`} onPress={() => { setIdx(k); setNavOpen(false); }}
+                    style={{ minWidth: 48, minHeight: 48, margin: 3, borderRadius: 10, borderWidth: k === idx ? 3 : 1, borderColor: k === idx ? theme.accent : theme.border, backgroundColor: a ? theme.primary : theme.card, alignItems: 'center', justifyContent: 'center' }}>
+                    <Txt size={15} weight="800" color={a ? theme.onPrimary : theme.text} style={{ textAlign: 'center' }}>{`${k + 1}${flags[x.id] ? '⚑' : ''}`}</Txt>
+                  </Pressable>
+                );
+              })}
+            </Row>
+            <Txt size={13} color={theme.sub}>ممتلئ: مجاب. ⚑: معلّم للمراجعة.</Txt>
+            {timed ? <Row><Chip label={settings.hideTimer ? 'أظهر المؤقت' : 'أخفِ المؤقت'} onPress={() => updateSettings({ hideTimer: !settings.hideTimer })} /></Row> : null}
+          </View>
         ) : null}
-        {navOpen ? <Txt size={13} color={theme.sub}>ممتلئ: مجاب. ⚑: معلّم للمراجعة.</Txt> : null}
       </View>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 12 }} keyboardShouldPersistTaps="handled">
-        <Txt size={13} color={theme.sub} style={{ marginBottom: 6 }}>{modeLine(exam)}</Txt>
+        <FadeIn key={q.id}>
         <Question key={q.id} q={q} answer={answers[q.id]} eliminated={eliminatedFor(q, helpN)} defer={timed} onChange={(v) => { if (!mark) setAnswers((a) => ({ ...a, [q.id]: v })); }} />
+        </FadeIn>
         {bSteps.length ? <BiboHelp steps={bSteps} n={helpN} lines={bLines} onAsk={askBibo} /> : null}
-        <Row style={{ marginTop: 8 }}><Chip label={flags[q.id] ? '⚑ معلّم للمراجعة (اضغط لإلغاء التعليم)' : 'علّم للمراجعة'} active={!!flags[q.id]} onPress={() => setFlags({ ...flags, [q.id]: !flags[q.id] })} /></Row>
+        <Row style={{ marginTop: 8 }}><Chip label={flags[q.id] ? '⚑ معلّم (اضغط للإلغاء)' : '⚑ علّم للمراجعة'} active={!!flags[q.id]} onPress={() => setFlags({ ...flags, [q.id]: !flags[q.id] })} /></Row>
         {canCheck && !mark ? <Btn title="تحقق من إجابتي" disabled={!isAnswered(answers[q.id])} onPress={check} /> : null}
         {canCheck && mark ? (
           <View style={{ marginTop: 12 }}>
             <View accessible accessibilityLiveRegion="polite">
               <Card style={{ borderColor: mark === 'ok' ? theme.primary : theme.danger, borderWidth: 2 }}>
                 <Txt size={20} weight="800" color={mark === 'ok' ? theme.primary : theme.danger}>{mark === 'ok' ? '✓ صح' : '✗ خطأ'}</Txt>
+                {mark === 'ok' && streakCheer(streak) ? <Txt weight="700" color={theme.accent}>{`🔥 ${streakCheer(streak)}`}</Txt> : null}
                 <BiboCharacter state={mark === 'ok' ? 'celebrate' : 'encourage'} silent size={48} layout="row" message={feedbackLine({ ok: mark === 'ok', seed: q.id, chosen: answerText(q, answers[q.id]), correct: correctText(q), why: q.why, pageRef: q.pageRef, chapter: hit && hit.ch ? hit.ch.title : '', helps: helpN, answered: answers[q.id] !== undefined })} style={{ marginTop: 6 }} />
                 {mark === 'bad' ? <AnswerBlock q={q} answer={answers[q.id]} text={correctText(q)} style={{ marginTop: 6 }} /> : null}
               </Card>
