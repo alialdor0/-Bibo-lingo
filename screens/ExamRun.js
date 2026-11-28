@@ -182,7 +182,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
       </View>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 12 }} keyboardShouldPersistTaps="handled">
         <Txt size={13} color={theme.sub} style={{ marginBottom: 6 }}>{modeLine(exam)}</Txt>
-        <Question key={q.id} q={q} answer={answers[q.id]} eliminated={eliminatedFor(q, helpN)} onChange={(v) => { if (!mark) setAnswers((a) => ({ ...a, [q.id]: v })); }} />
+        <Question key={q.id} q={q} answer={answers[q.id]} eliminated={eliminatedFor(q, helpN)} defer={timed} onChange={(v) => { if (!mark) setAnswers((a) => ({ ...a, [q.id]: v })); }} />
         {bSteps.length ? <BiboHelp steps={bSteps} n={helpN} lines={bLines} onAsk={askBibo} /> : null}
         <Row style={{ marginTop: 8 }}><Chip label={flags[q.id] ? '⚑ معلّم للمراجعة (اضغط لإلغاء التعليم)' : 'علّم للمراجعة'} active={!!flags[q.id]} onPress={() => setFlags({ ...flags, [q.id]: !flags[q.id] })} /></Row>
         {canCheck && !mark ? <Btn title="تحقق من إجابتي" disabled={!isAnswered(answers[q.id])} onPress={check} /> : null}
@@ -190,7 +190,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
           <View style={{ marginTop: 12 }}>
             <View accessible accessibilityLiveRegion="polite">
               <Card style={{ borderColor: mark === 'ok' ? theme.primary : theme.danger, borderWidth: 2 }}>
-                <Txt size={20} weight="800" color={mark === 'ok' ? theme.primary : theme.danger}>{mark === 'ok' ? '✓ إجابة صحيحة' : '✗ إجابة خاطئة'}</Txt>
+                <Txt size={20} weight="800" color={mark === 'ok' ? theme.primary : theme.danger}>{mark === 'ok' ? '✓ صح' : '✗ خطأ'}</Txt>
                 <BiboCharacter state={mark === 'ok' ? 'celebrate' : 'encourage'} silent size={48} layout="row" message={feedbackLine({ ok: mark === 'ok', seed: q.id, chosen: answerText(q, answers[q.id]), correct: correctText(q), why: q.why, pageRef: q.pageRef, chapter: hit && hit.ch ? hit.ch.title : '', helps: helpN, answered: answers[q.id] !== undefined })} style={{ marginTop: 6 }} />
                 {mark === 'bad' ? <AnswerBlock q={q} answer={answers[q.id]} text={correctText(q)} style={{ marginTop: 6 }} /> : null}
               </Card>
