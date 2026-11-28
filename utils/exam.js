@@ -141,6 +141,8 @@ export function isComplete(q, a) {
     // كتب إجابته، ثم ظهر النموذج، ثم كتب النموذج بدقة كافية (إلا الأسئلة الحرة)، ثم قيّم إجابته.
     if (a.oral) return typeof a.rate === 'number';
     if (a.filled) return true; // عبّأ الإجابة النموذجية: اكتمل السؤال وخُصم من درجته
+    if (a.submitted) return typeof a.rate === 'number'; // أرسل إجابته فصُحّحت تلقائياً
+    if (!q.free) return false;
     return wordsOf(own(a)).length >= (q.min || minWords(q.model)) && !!a.shown && (q.free || copyAccuracy(a.text, q.model) >= PRACTICE_PASS) && typeof a.rate === 'number';
   }
   if (q.type === 'tfx') {
@@ -148,7 +150,8 @@ export function isComplete(q, a) {
     if (a.v === true || q.answer === true) return true; // الحكم الخاطئ على عبارة صحيحة لا يحتاج تصحيحاً
     if (a.oral) return typeof a.rate === 'number';
     if (a.filled) return true;
-    return wordsOf(own(a)).length >= minWords(q.fix) && !!a.shown && copyAccuracy(a.text, q.fix) >= PRACTICE_PASS && typeof a.rate === 'number';
+    if (a.submitted) return typeof a.rate === 'number';
+    return false;
   }
   return q.items.filter((it) => isComplete(it, a[it.id])).length >= q.need;
 }

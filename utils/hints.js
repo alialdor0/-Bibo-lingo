@@ -1,7 +1,7 @@
 // التلميحات وتعبئة الإجابة في الأسئلة الكتابية، مع الخصم من درجة السؤال.
 // القاعدة: كل تلميح (كلمة تالية من الإجابة النموذجية) يخصم 10٪، وتعبئة الإجابة كاملة تخصم 50٪،
 // ولا يزيد الخصم عن 50٪ مهما كثرت التلميحات.
-import { cleanWord } from './arabic';
+import { cleanWord, isNumericAnswer, normalizeDigits } from './arabic';
 
 export const HINT_COST = 0.1;
 export const FILL_PENALTY = 0.5;
@@ -56,6 +56,7 @@ export const lettersWord = (n) => (n >= 3 && n <= 10 ? 'حروف' : 'حرفاً'
 // تلميحات الكتابة متدرجة ولا تكشف الحل سريعاً: أين أبحث (إن عُرفت الصفحة)، ثم أول حرف من الكلمة التالية، ثم الكلمة نفسها.
 // n عدد التلميحات المستعملة قبل هذا الطلب. كل طلب يخصم 10٪ كما سبق.
 export function writingHintStep(q, typed, model, n) {
+  if (isNumericAnswer(model)) return numberHintStep(q, model, n);
   const p = pieces(model); const k = matchedPrefix(typed, model);
   if (k >= p.length) return null;
   const stage = q && Number.isInteger(q.pageRef) ? (n || 0) : (n || 0) + 1; // 0 أين أبحث، 1 الحرف، 2 فأكثر الكلمة
@@ -66,4 +67,14 @@ export function writingHintStep(q, typed, model, n) {
   }
   const h = nextHint(typed, model);
   return { kind: 'word', text: h.text, word: h.word, line: `الكلمة التالية: «${h.word}». أكمل من عندك.` };
+}
+
+// الإجابة رقم: أين أبحث، ثم عدد خانات الرقم، ثم أول خانة. ولا يكتب الرقم عنه (للرقم زر «اكتب الإجابة»).
+export function numberHintStep(q, model, n) {
+  const digits = Array.from(normalizeDigits(String(model)).replace(/[^0-9]/g, ''));
+  const stages = [];
+  if (q && Number.isInteger(q.pageRef)) stages.push({ kind: 'where', line: `ابحث في صفحة ${q.pageRef} من الكتاب، فالرقم هناك.` });
+  stages.push({ kind: 'digits', line: `الإجابة رقم من ${digits.length} ${digits.length === 1 ? 'خانة' : 'خانات'}.` });
+  if (digits.length > 1) stages.push({ kind: 'first', line: `يبدأ الرقم بالخانة «${digits[0]}».` });
+  return stages[n || 0] || null;
 }

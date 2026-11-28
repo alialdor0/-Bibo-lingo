@@ -72,3 +72,15 @@ export function feedbackLine({ ok, seed, chosen, correct, why, pageRef, chapter,
     : ' الخطوة التالية: اقرأ الشرح أدناه ثم جرّب سؤالاً مشابهاً.';
   return `${cause}${reason}${next}`;
 }
+
+// تعليق بيبو بعد تصحيح الإجابة الكتابية تلقائياً (80٪): النسبة، وأهم ما غاب، والخطوة التالية.
+const PASS_LEADS = ['أحسنت!', 'ممتاز!', 'رائع!', 'صحيح!'];
+export function writtenFeedback({ pass, similarity, missing = [], pageRef, helps = 0, model, kind = 'text', threshold = 0.8, seed = '' }) {
+  const pct = Math.round((similarity || 0) * 100);
+  if (kind === 'number') return pass ? 'أحسنت! الرقم صحيح.' : `الرقم الصحيح هو ${model}.${Number.isInteger(pageRef) ? ` راجع صفحة ${pageRef} وتأكد منه.` : ''}`;
+  if (pass) return `${PASS_LEADS[hash(seed) % PASS_LEADS.length]} إجابتك تطابق ${pct}٪ من الإجابة النموذجية.${helps ? ' لكنك استعنت بي، فجرّب المرة القادمة بمفردك.' : ''}`;
+  const need = Math.round(threshold * 100);
+  const gone = missing.length ? ` من أهم ما غاب عنها: ${missing.join('، ')}.` : '';
+  const next = Number.isInteger(pageRef) ? ` الخطوة التالية: راجع صفحة ${pageRef} ثم أعد صياغتها بالنموذج.` : ' الخطوة التالية: اقرأ الإجابة النموذجية أدناه وقارنها بإجابتك.';
+  return `إجابتك تطابق ${pct}٪ فقط، والمطلوب ${need}٪.${gone}${next}`;
+}
