@@ -61,7 +61,7 @@ export function explain(gradeId, q, answer) {
     if (!isAnswered(answer)) out.wrong = 'لم تجب عن هذا السؤال.';
     else if (f >= 1) out.ok = 'إجابتك صحيحة. أحسنت.';
     else if (f > 0) out.wrong = 'إجابتك صحيحة جزئياً. راجع الإجابة الصحيحة أعلاه وأكمل ما نقص.';
-    else if (['mcq', 'def', 'fill', 'tf', 'order', 'match'].includes(q.type)) out.wrong = `إجابتك: ${answerText(q, answer)}. قارنها بالإجابة الصحيحة أعلاه.`;
+    else if (['mcq', 'def', 'fill', 'tf', 'order', 'match', 'assemble'].includes(q.type)) out.wrong = `إجابتك: ${answerText(q, answer)}. قارنها بالإجابة الصحيحة أعلاه.`;
     else out.wrong = 'إجابتك لم تطابق الصواب. قارنها بالإجابة الصحيحة أعلاه.';
   }
   return out;

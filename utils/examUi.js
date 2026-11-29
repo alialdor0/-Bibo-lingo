@@ -26,3 +26,6 @@ export function heroOf(suggestion) {
     ? { state: 'encourage', say: `نتيجتك السابقة في هذا الباب ${suggestion.best}. فرصة جيدة لتحسينها.` }
     : { state: 'idea', say: 'لم تختبر هذا الباب بعد. جرّبه الآن وسأساعدك.' };
 }
+
+// لون بشفافية (للخلفيات الخفيفة): يضيف قناة الشفافية إن كان اللون سداسياً، وإلا يبقيه كما هو.
+export const tint = (color, alphaHex) => (/^#[0-9a-fA-F]{6}$/.test(String(color)) ? `${color}${alphaHex}` : color);

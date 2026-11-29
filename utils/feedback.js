@@ -22,22 +22,26 @@ async function ensureMode(audio) {
   try { await audio.setAudioModeAsync({ playsInSilentMode: true }); } catch (e) {}
 }
 
-async function playOrThrow(name) {
+async function playOrThrow(name, rate = 1) {
   const audio = require('expo-audio');
   await ensureMode(audio);
   if (!players[name]) players[name] = audio.createAudioPlayer(SOUNDS[name]());
   const p = players[name];
   p.seekTo(0);
+  try { p.setPlaybackRate(rate); } catch (e) {}
   p.play();
 }
-function play(name) {
+function play(name, rate = 1) {
   if (!cfg.sfx) return;
-  playOrThrow(name).catch(() => {});
+  playOrThrow(name, rate).catch(() => {});
 }
 
 export const tap = () => buzz('light');
 export const success = () => { buzz('ok'); play('ok'); };
 export const fail = () => { buzz('bad'); play('bad'); };
+// إجابة صحيحة ضمن سلسلة: الصوت نفسه يتسارع قليلاً مع كل إجابة متتالية، فيشعر الطالب بالحماس يتصاعد.
+export const comboRate = (streak) => Math.min(1.35, 1 + 0.06 * Math.max(0, (streak || 1) - 1));
+export const successCombo = (streak) => { buzz('ok'); play('ok', comboRate(streak)); };
 
 // لزر «جرّب الصوت» في الإعدادات: يرجع نص الخطأ إن فشل، أو null عند النجاح.
 export async function testSound() {

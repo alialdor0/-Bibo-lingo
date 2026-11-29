@@ -51,5 +51,5 @@ export function seenSet(gradeId, gp) {
 }
 
 // صعوبة تقريبية بحسب نوع السؤال.
-export const DIFF = { easy: ['tf', 'mcq', 'def'], medium: ['fill', 'order', 'match', 'tfx'], hard: ['self', 'pick'] };
+export const DIFF = { easy: ['tf', 'mcq', 'def'], medium: ['fill', 'order', 'match', 'tfx', 'assemble'], hard: ['self', 'pick'] };
 export const difficultyOf = (q) => (DIFF.easy.includes(q.type) ? 'easy' : DIFF.medium.includes(q.type) ? 'medium' : 'hard');

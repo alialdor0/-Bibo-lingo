@@ -1,6 +1,7 @@
 // تصحيح الأسئلة وحساب الدرجات.
 import { copyAccuracy, minWords, wordsOf } from './arabic';
 import { applyPenalty } from './hints';
+import { checkAssemble, pickedTexts } from './assemble';
 export const PASS_MARK = 50;
 export const PRACTICE_PASS = 0.8;
 // الأسئلة الكتابية: لا ينتقل الطالب إلى السؤال التالي قبل إكمال الإجابة.
@@ -8,7 +9,7 @@ export const GATED = ['self', 'tfx', 'pick'];
 export const TYPE_LABEL = {
   fill: 'أكمل الفراغ', tf: 'صح أم خطأ', def: 'اختر التعريف الصحيح',
   mcq: 'اختر الإجابة الصحيحة', order: 'رتب كما يأتي', match: 'صِل بين العمودين',
-  self: 'اكتب إجابتك ثم قارنها', tfx: 'صح أم خطأ، وصحّح الخطأ', pick: 'أجب عن المطلوب فقط',
+  self: 'اكتب إجابتك ثم قارنها', assemble: 'ركّب الجواب من القطع', tfx: 'صح أم خطأ، وصحّح الخطأ', pick: 'أجب عن المطلوب فقط',
 };
 // تسمية السؤال الكتابي بحسب نوعه (عرّف، علّل، أعرب...).
 export const SELF_LABEL = { define: 'عرّف', why: 'علّل', list: 'اذكر', diff: 'ما الفرق', irab: 'أعرب', other: 'أجب', essay: 'اكتب موضوعاً (إنشاء)', happen: 'ماذا يحدث؟' };
@@ -45,6 +46,7 @@ export function gradeQuestion(q, a) {
     case 'tf': return a === q.answer ? 1 : 0;
     case 'def':
     case 'mcq': return a === q.answer ? 1 : 0;
+    case 'assemble': return Array.isArray(a) && checkAssemble(q, a).ok ? 1 : 0;
     case 'order': return a.length === q.items.length && a.every((v, i) => v === i) ? 1 : 0;
     case 'match': return q.pairs.filter((_, i) => a[i] === i).length / q.pairs.length;
     // سؤال كتابي: يقيّم الطالب إجابته بنفسه بعد رؤية الإجابة النموذجية.
@@ -79,6 +81,7 @@ export function correctText(q) {
   if (q.type === 'tf') return q.answer ? 'صح' : 'خطأ';
   if (q.type === 'def' || q.type === 'mcq') return q.options[q.answer];
   if (q.type === 'order') return q.items.join(' ← ');
+  if (q.type === 'assemble') return q.answerText;
   if (q.type === 'self') return q.model;
   if (q.type === 'tfx') return q.answer ? 'صح' : `خطأ، والصواب: ${q.fix}`;
   if (q.type === 'pick') return q.items.map((it, i) => `${i + 1}) ${qTitle(it)} ${correctText(it)}`).join('\n');
@@ -92,6 +95,7 @@ export function answerText(q, a) {
   if (q.type === 'tf') return a ? 'صح' : 'خطأ';
   if (q.type === 'def' || q.type === 'mcq') return q.options[a];
   if (q.type === 'order') return a.map((i) => q.items[i]).join(' ← ');
+  if (q.type === 'assemble') return pickedTexts(q, a).join(q.mode === 'words' ? ' ' : '');
   if (q.type === 'self') return (a.oral ? 'أجاب شفهياً' : (a.orig !== undefined ? a.orig : a.text)) || 'لم تكتب إجابة';
   if (q.type === 'tfx') return `${a.v === true ? 'صح' : a.v === false ? 'خطأ' : 'لم تحدد'}${(a.orig !== undefined ? a.orig : a.text) ? `، ${a.orig !== undefined ? a.orig : a.text}` : ''}`;
   if (q.type === 'pick') {

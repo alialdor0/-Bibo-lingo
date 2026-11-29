@@ -4,7 +4,7 @@ import { HINT_COST, penaltyOf } from './hints';
 import { isNumericAnswer, normalizeDigits } from './arabic';
 
 // الأسئلة الكتابية (self وtfx) لها تلميحاتها الخاصة داخل الحقل، وpick تتكوّن من أسئلة فرعية.
-export const HELP_TYPES = ['mcq', 'def', 'tf', 'fill', 'order', 'match'];
+export const HELP_TYPES = ['mcq', 'def', 'tf', 'fill', 'order', 'match', 'assemble'];
 export const helpCostPct = Math.round(HINT_COST * 100);
 export const helpPenaltyPct = (n) => Math.round(penaltyOf({ hints: n || 0 }) * 100);
 
@@ -18,8 +18,16 @@ export function helpSteps(q) {
     for (let i = 0; i < k; i += 1) steps.push({ kind: 'eliminate' });
   }
   if (q.type === 'fill' && typeof q.answer === 'string' && q.answer.trim()) steps.push({ kind: 'letter' });
+  // التركيب: يكشف بيبو القطعة الأولى ثم الثانية (ويبقى على الطالب قطعتان على الأقل).
+  if (q.type === 'assemble' && Array.isArray(q.parts)) {
+    const k = Math.min(2, q.parts.length - 2);
+    for (let i = 0; i < k; i += 1) steps.push({ kind: 'reveal' });
+  }
   return steps;
 }
+
+// عدد القطع التي كشفها بيبو في سؤال التركيب بعد n مساعدة (تُوضع مقفلة في مكانها).
+export const revealedFor = (q, n) => helpSteps(q).slice(0, n || 0).filter((s) => s.kind === 'reveal').length;
 
 // أرقام الخيارات الخاطئة التي استبعدها بيبو بعد n مساعدة (تحديدية: أول الخيارات الخاطئة بالترتيب).
 export function eliminatedFor(q, n) {
@@ -42,6 +50,11 @@ export function stepLine(q, step, index, ctx = {}) {
   if (step.kind === 'eliminate') {
     const left = q.options.length - eliminatedFor(q, index + 1).length;
     return `استبعدت لك خياراً خاطئاً. بقي ${left} خيارات.`;
+  }
+  if (step.kind === 'reveal') {
+    const n = revealedFor(q, index + 1);
+    const first = q.parts.slice(0, n).join(q.mode === 'words' ? ' ' : '');
+    return n === 1 ? `وضعت لك القطعة الأولى: «${first}». أكمل أنت الباقي.` : `وضعت لك أول قطعتين: «${first}». أكمل أنت الباقي.`;
   }
   if (isNumericAnswer(q.answer)) {
     const d = Array.from(normalizeDigits(String(q.answer)).replace(/[^0-9]/g, ''));
