@@ -21,6 +21,7 @@ function prompt(q) {
   if (q.type === 'tf') return { hint: 'قل: صح أم خطأ؟', lines: [] };
   if (q.type === 'tfx') return { hint: 'قل: صح أم خطأ؟ وإن كانت خطأ فما الصواب؟', lines: [] };
   if (q.type === 'fill') return { hint: 'اقرأ الجملة واطلب من الطالب أن يكمل الكلمة الناقصة.', lines: [] };
+  if (q.type === 'assemble') return { hint: q.mode === 'words' ? 'اقرأ الكلمات مفرّقة واطلب من الطالب أن ينطق الجملة مرتبة.' : 'اطلب من الطالب أن ينطق الإجابة الصحيحة.', lines: q.pool.map((x) => `• ${x.t}`) };
   if (q.type === 'order') return { hint: 'اطلب من الطالب أن يرتب العناصر الآتية بالترتيب الصحيح.', lines: [...q.items].reverse().map((x) => `• ${x}`) };
   if (q.type === 'match') return { hint: 'اطلب من الطالب أن يصل كل عنصر بما يناسبه.', lines: ['العناصر:', ...q.pairs.map((p) => `• ${p[0]}`), 'ما يناسبها:', ...[...q.pairs].reverse().map((p) => `• ${p[1]}`)] };
   return { hint: 'اقرأ السؤال واطلب من الطالب أن يجيب بصوته.', lines: [] };
@@ -102,7 +103,7 @@ export default function Oral({ onBack }) {
     );
   }
   const q = qs[i]; const pr = prompt(q); const tfTrue = q.type === 'tfx' && q.answer === true;
-  const full = q.type === 'tf' || q.type === 'mcq' || q.type === 'def' || q.type === 'fill' || q.type === 'order' || tfTrue;
+  const full = q.type === 'tf' || q.type === 'mcq' || q.type === 'def' || q.type === 'fill' || q.type === 'order' || q.type === 'assemble' || tfTrue;
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }}>
       <Txt weight="700">{`سؤال ${i + 1} من ${qs.length}${round > 1 ? ` (الجولة ${round})` : ''}`}</Txt>

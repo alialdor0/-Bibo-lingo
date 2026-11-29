@@ -14,7 +14,8 @@ import { openErrorIds } from '../utils/errors';
 import { ActionGrid, Back, Bar, Btn, Card, Chip, Collapsible, Empty, Row, Section, Txt } from '../components/UI';
 import ExamModeInfo from '../components/ExamModeInfo';
 import BiboCharacter from '../components/BiboCharacter';
-import { examSummaryLine, heroOf } from '../utils/examUi';
+import { examSummaryLine, heroOf, tint } from '../utils/examUi';
+import { levelOf } from '../utils/journey';
 import { getPdfBooks } from '../data/pdfbooks';
 import { buildHighlightExam, highlightIndex } from '../utils/highlightExam';
 import { pdfWithData } from '../utils/highlightExamUI';
@@ -154,6 +155,7 @@ export default function Exams({ onStart, onOpenSub, subject: subjectProp, setSub
     <ScrollView contentContainerStyle={{ padding: 20 }}>
       <Txt size={26} weight="800" accessibilityRole="header">الاختبارات</Txt>
       <Txt color={theme.sub} style={{ marginTop: 2 }}>{examSummaryLine({ done: doneAll, total: exams.length, avg: sum.exams ? sum.avg : 0 })}</Txt>
+      <Txt size={14} weight="700" color={theme.accent} style={{ marginTop: 2 }}>{`🪶 ${levelOf(gp.feathers || 0).feathers} • ${levelOf(gp.feathers || 0).title}`}</Txt>
       <Bar percent={exams.length ? (doneAll / exams.length) * 100 : 0} label="إنجاز الاختبارات" />
 
       <Card style={{ borderColor: theme.accent, borderWidth: 2, marginTop: 12 }}>
@@ -182,8 +184,8 @@ export default function Exams({ onStart, onOpenSub, subject: subjectProp, setSub
           return (
             <Pressable key={s.name} accessibilityRole="button" accessibilityLabel={`${s.name}، ${s.list.length} اختباراً، أنجزت ${done}`}
               onPress={() => { setFsem(0); setFstate('all'); setSubject(s.name); }}
-              style={{ width: '48%', margin: '1%', minHeight: 96, borderRadius: 14, borderWidth: 2, borderColor: st.color, backgroundColor: theme.card, padding: 12, justifyContent: 'space-between' }}>
-              <Txt size={26}>{st.icon}</Txt>
+              style={{ width: '48%', margin: '1%', minHeight: 104, borderRadius: 16, borderWidth: 2, borderColor: st.color, backgroundColor: tint(st.color, '1A'), padding: 12, justifyContent: 'space-between' }}>
+              <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: tint(st.color, '40'), alignItems: 'center', justifyContent: 'center' }}><Txt size={24}>{st.icon}</Txt></View>
               <View>
                 <Txt size={16} weight="800">{s.name}</Txt>
                 <Txt size={12} color={theme.sub}>{`${done} من ${s.list.length}`}</Txt>

@@ -8,16 +8,21 @@ import { isOfficialKind } from '../utils/examPolicy';
 import { appendEvents, makeEvent } from '../utils/learningEvents';
 import { lookupQ } from '../utils/qindex';
 import { addTo, todayKey } from '../utils/activity';
-import { fail, success } from '../utils/feedback';
+import { fail, successCombo } from '../utils/feedback';
+import { assistSummary } from '../utils/hints';
+import { comboMultiplier, journeyResult, levelOf, liveFeathers, pickQuest } from '../utils/journey';
 import Question from '../components/Questions';
 import Explain from '../components/Explain';
 import AnswerBlock from '../components/AnswerBlock';
 import BiboCharacter from '../components/BiboCharacter';
 import BiboHelp from '../components/BiboHelp';
-import { eliminatedFor, helpLines, helpSteps } from '../utils/biboHelp';
+import { eliminatedFor, helpLines, helpSteps, revealedFor } from '../utils/biboHelp';
 import { feedbackLine } from '../utils/biboSays';
-import { streakCheer, streakOf, timerTone } from '../utils/examUi';
+import { streakCheer, timerTone } from '../utils/examUi';
 import FadeIn from '../components/FadeIn';
+import BiboIcon from '../components/BiboIcon';
+import ExamIntro from '../components/ExamIntro';
+import FeatherPop from '../components/FeatherPop';
 import { Btn, Card, Chip, Row, Txt } from '../components/UI';
 import ExamResult from './ExamResult';
 
@@ -35,16 +40,25 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
   const startedAt = useRef(Date.now() - (elapsedSecs || 0) * 1000);
   const [left, setLeft] = useState(timed ? exam.minutes * 60 : null);
   const latest = useRef({});
+  // رحلة بيبو: تهيئة قبل البدء، وتحدي جولة، وريش يتضاعف مع السلسلة.
+  const resumed = !!(initialAnswers || finishAtOnce || elapsedSecs);
+  const [started, setStarted] = useState(resumed);
+  const prevPercents = (((progress[gradeId] || {}).results) || []).filter((x) => x.examId === exam.id).map((x) => x.percent);
+  const lastBest = prevPercents.length ? Math.max(...prevPercents) : null;
+  const [quest] = useState(() => (exam.kind === 'oral' || resumed ? null : pickQuest({ examId: exam.id, attempts: prevPercents.length, lastBest, timed: !!exam.minutes, questionCount: exam.questions.length })));
+  const [pop, setPop] = useState(null);
   const qs = exam.questions;
   const q = qs[idx];
   // في اختبارات التدريب (غير الموقوتة): زر «تحقق» يعطي إشارة الصواب أو الخطأ فوراً للأسئلة التي يصححها التطبيق.
-  const canCheck = !timed && ['mcq', 'def', 'tf', 'fill', 'order', 'match'].includes(q.type);
+  const canCheck = !timed && ['mcq', 'def', 'tf', 'fill', 'order', 'match', 'assemble'].includes(q.type);
   const mark = checked[q.id];
   const check = () => {
     const ok = gradeQuestion(q, answers[q.id]) === 1;
     setChecked((c) => ({ ...c, [q.id]: ok ? 'ok' : 'bad' }));
-    if (ok) success(); else fail();
-    try { AccessibilityInfo.announceForAccessibility(ok ? 'إجابة صحيحة' : `إجابة خاطئة. الإجابة الصحيحة: ${correctText(q)}`); } catch (e) {}
+    const now = liveFeathers(qs, answers, idx); const gain = now.total - liveFeathers(qs, answers, idx - 1).total;
+    if (ok) successCombo(now.streak || 1); else fail();
+    if (gain > 0) setPop({ gain, k: Date.now(), q: q.id }); else setPop(null);
+    try { AccessibilityInfo.announceForAccessibility(ok ? `إجابة صحيحة${gain > 0 ? `. ${gain} ريش${now.streak >= 3 ? `، وسلسلة ${now.streak}` : ''}` : ''}` : `إجابة خاطئة. الإجابة الصحيحة: ${correctText(q)}`); } catch (e) {}
   };
 
   const confirmExit = () => Alert.alert('الخروج من الاختبار', 'ستفقد إجاباتك إن خرجت الآن.', [
@@ -52,9 +66,9 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
   ]);
 
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { if (result) onExit(); else confirmExit(); return true; });
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { if (result || !started) onExit(); else confirmExit(); return true; });
     return () => sub.remove();
-  }, [result]);
+  }, [result, started]);
 
   const finish = () => {
     if (saved.current) return;
@@ -72,6 +86,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
     // الجواهر لاختبارات المنهج فقط: أول محاولة 2 + درجتك÷10، وفي الإعادة تُكسب فقط عند تحسّن الدرجة.
     const prev = old.filter((x) => x.examId === exam.id).map((x) => x.percent);
     const gems = !official ? 0 : prev.length ? Math.max(0, Math.floor((r.percent - Math.max(...prev)) / 10)) : 2 + Math.floor(r.percent / 10);
+    const jr = (exam.kind === 'oral' || !quest) ? null : journeyResult({ details: r.details, percent: r.percent, helped: assistSummary(r.details, answers).questions > 0, prevBest: prev.length ? Math.max(...prev) : null, quest, before: (progress[gradeId] || {}).feathers || 0 });
     const wrongList = r.details.filter((d) => d.fraction < 1);
     const wrongNotes = wrongList.map((d) => ({ kind: 'wrong', key: `wrong:${d.q.id}`, title: qTitle(d.q), body: correctText(d.q), subject: exam.subject }));
     const correct = r.details.filter((d) => d.fraction >= 1).length;
@@ -94,6 +109,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
         }],
         $gems: gems + er.gems,
       };
+      if (jr) out.feathers = (gp.feathers || 0) + jr.gain;
       // خطوات مسار إنقاذ الدرجة: التدريب والاختبار القصير.
       if (exam.rescueStep && gp.rescue) {
         const steps = [...(gp.rescue.steps || [false, false, false])]; steps[exam.rescueStep - 1] = true;
@@ -101,7 +117,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
       }
       return out;
     });
-    setResult({ ...r, gems: gems + masteredGems, seconds });
+    setResult({ ...r, gems: gems + masteredGems, seconds, journey: jr });
     try { AccessibilityInfo.announceForAccessibility(`انتهى الاختبار. نتيجتك ${r.percent} من 100`); } catch (e) {}
   };
   latest.current = { finish, result };
@@ -109,7 +125,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
   useEffect(() => { if (finishAtOnce) finish(); }, []);
   // المؤقت: يعتمد على الساعة فلا يتوقف عند إخفاء التطبيق، ويسلّم الإجابات تلقائياً عند انتهاء الوقت.
   useEffect(() => {
-    if (!timed || result) return undefined;
+    if (!timed || result || !started) return undefined;
     const id = setInterval(() => {
       const l = Math.max(0, Math.ceil((endAt.current - Date.now()) / 1000));
       setLeft(l);
@@ -119,7 +135,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
       }
     }, 1000);
     return () => clearInterval(id);
-  }, [result]);
+  }, [result, started]);
 
   const askFinish = () => {
     const n = qs.filter((x) => !(GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]))).length;
@@ -130,13 +146,17 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
     ]);
   };
 
+  const start = () => { endAt.current = Date.now() + (exam.minutes || 0) * 60000; startedAt.current = Date.now(); setLeft(timed ? exam.minutes * 60 : null); setStarted(true); };
+  if (!started) return <ExamIntro exam={exam} quest={quest} lastBest={lastBest} level={levelOf((progress[gradeId] || {}).feathers || 0)} onStart={start} onExit={onExit} />;
   if (result) {
     return <ExamResult exam={exam} result={result} answers={answers} onExit={onExit} onOpenChapter={onOpenChapter} onOpenPage={onOpenPage} onOpenRescue={onOpenRescue} onOpenErrors={onOpenErrors}
       onRetry={exam.kind === 'oral' ? null : () => { saved.current = false; endAt.current = Date.now() + (exam.minutes || 0) * 60000; startedAt.current = Date.now(); setLeft(timed ? exam.minutes * 60 : null); setAnswers({}); setChecked({}); setIdx(0); setResult(null); }} />;
   }
   const last = idx === qs.length - 1;
   const tone = timerTone(left, (exam.minutes || 0) * 60) === 'danger' ? theme.danger : timerTone(left, (exam.minutes || 0) * 60) === 'warn' ? theme.accent : theme.primary;
-  const streak = streakOf(qs, checked, mark ? idx : idx - 1);
+  const resolvedNow = !!mark || (GATED.includes(q.type) && isComplete(q, answers[q.id]));
+  const run = liveFeathers(qs, answers, resolvedNow ? idx : idx - 1);
+  const streak = run.streak;
   const answeredN = qs.filter((x) => (GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]))).length;
   // الأسئلة الكتابية: لا ينتقل الطالب قبل أن يكتب إجابته ويكملها.
   const blocked = GATED.includes(q.type) && !isComplete(q, answers[q.id]);
@@ -166,7 +186,15 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
         <View style={{ height: 8, backgroundColor: theme.border, borderRadius: 4, marginTop: 8, overflow: 'hidden' }}>
           <View style={{ height: 8, width: `${((idx + 1) / qs.length) * 100}%`, backgroundColor: timed ? theme.accent : theme.primary, borderRadius: 4 }} />
         </View>
-        {streak >= 3 ? <Txt size={13} weight="800" color={theme.accent} style={{ marginTop: 6 }}>{`🔥 ${streak} إجابات صحيحة متتالية`}</Txt> : null}
+        {!timed ? (
+          <Row style={{ alignItems: 'center', marginTop: 6, flexWrap: 'wrap' }}>
+            <View accessible accessibilityLabel={`ريشك في هذه الجولة ${run.total}`} style={{ minWidth: 64, marginEnd: 10 }}>
+              <Txt weight="800" color={theme.accent}>{`🪶 ${run.total}`}</Txt>
+              <FeatherPop pop={pop} />
+            </View>
+            {streak >= 3 ? <Txt size={13} weight="800" color={theme.accent}>{`🔥 ${streak} متتالية ×${comboMultiplier(streak)}`}</Txt> : null}
+          </Row>
+        ) : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ alignItems: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {qs.map((x, k) => {
             const a = GATED.includes(x.type) ? isComplete(x, answers[x.id]) : isAnswered(answers[x.id]);
@@ -174,7 +202,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
             return (
               <Pressable key={x.id} onPress={() => setIdx(k)} hitSlop={6}
                 style={{ width: 30, height: 30, borderRadius: 15, marginHorizontal: 3, alignItems: 'center', justifyContent: 'center', borderWidth: cur ? 3 : 1, borderColor: cur ? theme.accent : theme.border, backgroundColor: a ? theme.primary : theme.card }}>
-                <Txt size={12} weight="800" color={a ? theme.onPrimary : theme.text}>{flags[x.id] ? '⚑' : k + 1}</Txt>
+                {cur ? <BiboIcon size={22} /> : <Txt size={12} weight="800" color={a ? theme.onPrimary : theme.text}>{flags[x.id] ? '⚑' : k + 1}</Txt>}
               </Pressable>
             );
           })}
@@ -202,7 +230,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
       </View>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 12 }} keyboardShouldPersistTaps="handled">
         <FadeIn key={q.id}>
-        <Question key={q.id} q={q} answer={answers[q.id]} eliminated={eliminatedFor(q, helpN)} defer={timed} onChange={(v) => { if (!mark) setAnswers((a) => ({ ...a, [q.id]: v })); }} />
+        <Question key={q.id} q={q} answer={answers[q.id]} eliminated={eliminatedFor(q, helpN)} revealed={revealedFor(q, helpN)} defer={timed} onChange={(v) => { if (!mark) setAnswers((a) => ({ ...a, [q.id]: v })); }} />
         </FadeIn>
         {bSteps.length ? <BiboHelp steps={bSteps} n={helpN} lines={bLines} onAsk={askBibo} /> : null}
         <Row style={{ marginTop: 8 }}><Chip label={flags[q.id] ? '⚑ معلّم (اضغط للإلغاء)' : '⚑ علّم للمراجعة'} active={!!flags[q.id]} onPress={() => setFlags({ ...flags, [q.id]: !flags[q.id] })} /></Row>
@@ -212,8 +240,9 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
             <View accessible accessibilityLiveRegion="polite">
               <Card style={{ borderColor: mark === 'ok' ? theme.primary : theme.danger, borderWidth: 2 }}>
                 <Txt size={20} weight="800" color={mark === 'ok' ? theme.primary : theme.danger}>{mark === 'ok' ? '✓ صح' : '✗ خطأ'}</Txt>
+                {mark === 'ok' && pop && pop.q === q.id ? <Txt weight="800" color={theme.accent}>{`+${pop.gain} 🪶`}</Txt> : null}
                 {mark === 'ok' && streakCheer(streak) ? <Txt weight="700" color={theme.accent}>{`🔥 ${streakCheer(streak)}`}</Txt> : null}
-                <BiboCharacter state={mark === 'ok' ? 'celebrate' : 'encourage'} silent size={48} layout="row" message={feedbackLine({ ok: mark === 'ok', seed: q.id, chosen: answerText(q, answers[q.id]), correct: correctText(q), why: q.why, pageRef: q.pageRef, chapter: hit && hit.ch ? hit.ch.title : '', helps: helpN, answered: answers[q.id] !== undefined })} style={{ marginTop: 6 }} />
+                <BiboCharacter state={mark === 'ok' ? 'celebrate' : 'encourage'} silent intensity={1 + Math.min(1.2, streak * 0.25)} size={48} layout="row" message={feedbackLine({ ok: mark === 'ok', seed: q.id, chosen: answerText(q, answers[q.id]), correct: correctText(q), why: q.why, pageRef: q.pageRef, chapter: hit && hit.ch ? hit.ch.title : '', helps: helpN, answered: answers[q.id] !== undefined })} style={{ marginTop: 6 }} />
                 {mark === 'bad' ? <AnswerBlock q={q} answer={answers[q.id]} text={correctText(q)} style={{ marginTop: 6 }} /> : null}
               </Card>
             </View>

@@ -16,6 +16,7 @@ import BiboMsg from '../components/BiboMsg';
 import { improvementPlan } from '../utils/biboPlan';
 import { starsFor, starsLabel, starsText } from '../utils/examUi';
 import Confetti from '../components/Confetti';
+import JourneyCard from '../components/JourneyCard';
 import { Btn, Card, Chip, Collapsible, Row, Txt } from '../components/UI';
 
 const tomorrowKey = () => ymd(addDays(new Date(), 1));
@@ -76,6 +77,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
       {assist.questions ? (
         <BiboMsg color={theme.danger} text={`ساعدتك في ${assist.questions} من الأسئلة${assist.hints ? ` (مساعدات: ${assist.hints})` : ''}${assist.filled ? ` (كتابة كاملة: ${assist.filled})` : ''}، وخُصم ذلك من درجتك. لا بأس، المهم أن تتعلم من الإجابة.`} />
       ) : null}
+      {result.journey ? <JourneyCard j={result.journey} /> : null}
       {rescueDone ? <Card><Txt weight="700">انتهى الاختبار القصير. افتح «مسار تحسين الدرجة» لترى مقدار تحسنك.</Txt></Card> : null}
 
       <Card style={{ borderColor: theme.primary, borderWidth: 2 }}>
@@ -127,7 +129,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
       {onRetry ? <Btn title={exam && exam.minutes ? 'إعادة الامتحان' : 'إعادة الاختبار'} onPress={onRetry} /> : null}
       <Btn title="العودة" kind="outline" onPress={onExit} />
     </ScrollView>
-    <Confetti run={result.percent >= 90} />
+    <Confetti run={result.percent >= 90 || !!(result.journey && (result.journey.record || result.journey.levelUp))} />
     </View>
   );
 }
