@@ -13,6 +13,7 @@ import ListenBar from './ListenBar';
 import ReadText from './ReadText';
 import { splitSentences } from '../utils/tts';
 import Question from './Questions';
+import LessonSteps from './LessonSteps';
 import { allQuestions } from '../utils/build';
 import { gradeQuestion, isAnswered, correctText } from '../utils/exam';
 
@@ -35,6 +36,7 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
   const [cAns, setCAns] = useState(undefined);
   const [cRes, setCRes] = useState(null);
   const [cur, setCur] = useState(-1); // الجملة المقروءة الآن
+  const [lessonOn, setLessonOn] = useState(false); // دروس الباب بالخطوات (إن وُجدت)
   const scrollRef = useRef(null); const ys = useRef({});
   // اقتراح استراحة بعد 15 دقيقة من القراءة المتواصلة في هذه الشاشة.
   useEffect(() => {
@@ -54,6 +56,7 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
 
   if (!hit) return <ScrollView contentContainerStyle={{ padding: 20 }}><Card><Txt>تعذر العثور على هذا الباب.</Txt></Card><Btn title={backLabel} kind="outline" onPress={onBack} /></ScrollView>;
   const { book, ch } = hit; const s = ch.summary; const exam = chapterExam(gradeId, book, ch);
+  if (lessonOn && ch.lesson) return <LessonSteps lesson={ch.lesson} chapterTitle={ch.title} onBack={() => setLessonOn(false)} onStartExam={() => { setLessonOn(false); onStart(exam); }} />;
   // مقاطع النص المقروءة: المقدمة، عناوين الأقسام ونصوصها، والتعريفات.
   const blocks = [{ key: 'intro', card: 'intro', parts: splitSentences(s.intro) }];
   s.sections.forEach((x, k) => { blocks.push({ key: `h${k}`, card: `sec${k}`, parts: [x.h] }); blocks.push({ key: `b${k}`, card: `sec${k}`, parts: splitSentences(x.body) }); });
@@ -136,6 +139,7 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
           <Btn title={savedLearn ? '✓ محفوظة في مفكرتي' : 'احفظ في مفكرتي'} disabled={!learn.trim() || savedLearn} onPress={saveLearn} />
         </Card>
       ) : null}
+      {ch.lesson ? <Btn title="تعلّم الباب خطوة بخطوة ثم تمرّن" onPress={() => setLessonOn(true)} /> : null}
       {exam.questions.length ? <Btn title={`اختبر نفسك (الصفحات ${ch.pages[0]} إلى ${ch.pages[1]})`} kind="outline" onPress={() => onStart(exam)} /> : null}
       <Btn title={backLabel} kind="outline" onPress={onBack} />
     </ScrollView>

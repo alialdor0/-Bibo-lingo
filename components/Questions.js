@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Alert, Pressable, Text, View } from 'react-native';
 import { useApp } from '../context/AppContext';
-import { Btn, Card, Field, Txt } from './UI';
+import { Btn, Card, Chip, Field, Row, Txt } from './UI';
 import AnswerBlock from './AnswerBlock';
 import BiboCharacter from './BiboCharacter';
 import { speakNow } from '../utils/speak';
@@ -12,6 +12,7 @@ import { mergeNotes } from '../utils/notes';
 import { DEFAULT_RATE, speakOnce, stopSpeaking, ttsAvailable } from '../utils/tts';
 import { AUTO_PASS, answerKeyboard, checkCopy, checkOwn, copyAccuracy, isLatin, isNumericAnswer, judgeAnswer, minWords, wordsOf } from '../utils/arabic';
 import { writtenFeedback } from '../utils/biboSays';
+import { guideInstruction, lockedIds } from '../utils/assemble';
 
 // read: عند الضغط تُقرأ الإجابة المختارة وحدها (بصوت قارئ الشاشة إن كان مفعلاً، وإلا بالقراءة الصوتية)، ويمكن إيقافها من الإعدادات.
 function Opt({ label, selected, onPress, disabled, read }) {
@@ -64,6 +65,39 @@ function Order({ q, answer, onChange }) {
         : chosen.map((i, n) => <Opt read key={i} selected label={`${n + 1}. ${q.items[i]}`} onPress={() => onChange(chosen.filter((x) => x !== i))} />)}
       <Txt weight="700" style={{ marginTop: 10, marginBottom: 8 }}>العناصر</Txt>
       {shown.filter((i) => !chosen.includes(i)).map((i) => <Opt read key={i} label={q.items[i]} onPress={() => onChange([...chosen, i])} />)}
+    </View>
+  );
+}
+
+// تركيب: جملة مفرّقة أو حروف كلمة أو أرقام عدد. لا كتابة: يضغط الطالب القطع بالترتيب، ويضغط القطعة المرتبة ليعيدها.
+// القطع التي كشفها بيبو (revealed) تثبت في أول الجواب ولا تُزال. الجواب المخزَّن مصفوفة معرّفات القطع.
+function Assemble({ q, answer, onChange, revealed }) {
+  const picked = Array.isArray(answer) ? answer : [];
+  const lock = useMemo(() => lockedIds(q, revealed || 0), [q.id, revealed]);
+  useEffect(() => {
+    if (!lock.length) return;
+    const want = [...lock, ...picked.filter((id) => !lock.includes(id))];
+    if (want.length !== picked.length || want.some((v, i) => v !== picked[i])) onChange(want);
+  }, [lock]);
+  const text = (id) => (q.pool.find((x) => x.id === id) || {}).t;
+  const ltr = /^[A-Za-z0-9]/.test(String(q.parts[0]));
+  const dir = { flexDirection: ltr ? 'row' : 'row-reverse', flexWrap: 'wrap' };
+  const left = q.pool.filter((x) => !picked.includes(x.id));
+  return (
+    <View>
+      <BiboCharacter state="thinking" silent size={48} layout="row" message={guideInstruction(q)} />
+      <Txt weight="700" style={{ marginTop: 8, marginBottom: 6 }}>{q.mode === 'words' ? 'جملتك' : q.mode === 'digits' ? 'عددك' : 'كلمتك'}</Txt>
+      <View style={[{ minHeight: 58, padding: 6, borderRadius: 12, borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center' }, dir]}>
+        {picked.length === 0 ? <Txt size={14}>اضغط على القطع بالترتيب…</Txt> : null}
+        {picked.map((id) => (lock.includes(id)
+          ? <Chip key={id} active label={text(id)} a11yLabel={`${text(id)} (وضعه بيبو)`} />
+          : <Chip key={id} active label={text(id)} a11yLabel={`${text(id)}. اضغط لإزالته`} onPress={() => onChange(picked.filter((x) => x !== id))} />))}
+      </View>
+      <Txt weight="700" style={{ marginTop: 12, marginBottom: 6 }}>القطع</Txt>
+      <View style={dir}>
+        {left.map((x) => <Chip key={x.id} label={x.t} onPress={() => onChange([...picked, x.id])} />)}
+      </View>
+      {picked.length > lock.length ? <Row><Chip label="مسح" onPress={() => onChange([...lock])} /></Row> : null}
     </View>
   );
 }
@@ -324,12 +358,12 @@ function Pick({ q, answer, onChange, defer }) {
   );
 }
 
-const BODY = { fill: Fill, tf: TF, def: Choice, mcq: Choice, order: Order, match: Match, self: Self, tfx: TFX, pick: Pick };
+const BODY = { fill: Fill, tf: TF, def: Choice, mcq: Choice, order: Order, match: Match, self: Self, tfx: TFX, pick: Pick, assemble: Assemble };
 
 // نص السؤال للقراءة: السؤال وحده دون الخيارات ودون الإجابة.
 const spokenText = (q) => qTitle(q);
 
-export default function Question({ q, answer, onChange, eliminated, defer }) {
+export default function Question({ q, answer, onChange, eliminated, defer, revealed }) {
   const { theme, settings } = useApp();
   const Body = BODY[q.type];
   const [speaking, setSpeaking] = useState(false);
@@ -349,7 +383,7 @@ export default function Question({ q, answer, onChange, eliminated, defer }) {
         </Pressable>
       ) : <Txt size={20} weight="700" style={{ marginBottom: 16 }}>{qTitle(q)}</Txt>}
       {canSpeak ? <Txt size={12} color={theme.sub} style={{ marginBottom: 12 }}>🔊 اضغط على السؤال لسماعه</Txt> : null}
-      <Body q={q} answer={answer} onChange={onChange} eliminated={eliminated} defer={defer} />
+      <Body q={q} answer={answer} onChange={onChange} eliminated={eliminated} defer={defer} revealed={revealed} />
     </View>
   );
 }
