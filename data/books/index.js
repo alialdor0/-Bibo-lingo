@@ -17,6 +17,7 @@ import { P5_MEX } from './p5-mathex';
 import { P5_SCI } from './p5-science';
 import { P5_AR } from './p5-arabic';
 import { P5_EN } from './p5-english';
+import { convertWritten } from '../../utils/assemble';
 
 // كتب حقيقية لكل صف تُضاف هنا. الصفوف التي ليس لها كتب حقيقية تعرض الكتب التجريبية.
 // ملاحظات الثاني المتوسط (m2) بعد إضافات المرحلة المتوسطة:
@@ -28,7 +29,15 @@ const REAL_BOOKS = {
   p5: [P5_SOC, P5_ISL, P5_MATH, P5_MEX, P5_SCI, P5_AR, P5_EN],
 };
 
-export const getBooks = (gradeId) => REAL_BOOKS[gradeId] || SAMPLE_BOOKS;
+// الأسئلة الكتابية القصيرة (الإكمال والإجابات القصيرة) تتحول إلى «تركيب»: جملة مفرّقة أو حروف أو أرقام يركّبها الطالب.
+// تُحوَّل مرة واحدة لكل صف وتُخزَّن، فتبقى المعرّفات والكائنات ثابتة. الإجابات الطويلة تبقى كما هي.
+const CONVERTED = {};
+export const getBooks = (gradeId) => {
+  if (!CONVERTED[gradeId]) {
+    CONVERTED[gradeId] = (REAL_BOOKS[gradeId] || SAMPLE_BOOKS).map((b) => ({ ...b, questions: convertWritten(b.questions).questions }));
+  }
+  return CONVERTED[gradeId];
+};
 export const isSampleContent = (gradeId) => !REAL_BOOKS[gradeId];
 
 const inPages = (q, [from, to]) => q.pageRef >= from && q.pageRef <= to;
