@@ -7,7 +7,7 @@ import { MISSIONS } from '../data/fieldActivities.js';
 import { safetyIssues } from '../utils/missions.js';
 import { EXPLANATIONS } from '../data/explanationCatalog.js';
 
-const TYPES = ['mcq', 'def', 'tf', 'tfx', 'fill', 'order', 'match', 'self', 'pick'];
+const TYPES = ['mcq', 'def', 'tf', 'tfx', 'fill', 'order', 'match', 'self', 'pick', 'assemble'];
 const errors = []; const warnings = [];
 const err = (where, msg) => errors.push(`${where}: ${msg}`);
 const warn = (where, msg) => warnings.push(`${where}: ${msg}`);
@@ -35,6 +35,10 @@ function checkLeaf(q, where, top) {
     case 'fill':
       if (!str(q.answer)) err(where, 'إجابة الإكمال فارغة');
       if (q.accepted !== undefined && !(Array.isArray(q.accepted) && q.accepted.every(str))) err(where, 'accepted ليست مصفوفة نصوص صالحة');
+      break;
+    case 'assemble':
+      if (!Array.isArray(q.parts) || q.parts.length < 2 && q.mode === 'words' || q.parts.some((x) => !str(x))) err(where, 'قطع التركيب غير صالحة');
+      else if (!Array.isArray(q.pool) || q.parts.some((p) => !q.pool.some((x) => x.t === p))) err(where, 'مجموعة القطع لا تحوي كل أجزاء الجواب');
       break;
     case 'order':
       if (!Array.isArray(q.items) || q.items.length < 2 || q.items.some((x) => !str(x))) err(where, 'عناصر الترتيب غير صالحة');
