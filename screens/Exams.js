@@ -16,6 +16,7 @@ import ExamModeInfo from '../components/ExamModeInfo';
 import BiboCharacter from '../components/BiboCharacter';
 import { examSummaryLine, heroOf, tint } from '../utils/examUi';
 import { levelOf } from '../utils/journey';
+import { lessonChapters } from '../utils/lessons';
 import { getPdfBooks } from '../data/pdfbooks';
 import { buildHighlightExam, highlightIndex } from '../utils/highlightExam';
 import { pdfWithData } from '../utils/highlightExamUI';
@@ -169,6 +170,7 @@ export default function Exams({ onStart, onOpenSub, subject: subjectProp, setSub
         ) : null}
       </Card>
 
+      {lessonChapters(gradeId).length ? <Btn title="📚 تعلّم خطوة بخطوة قبل التمرين" kind="outline" onPress={() => onOpenSub && onOpenSub('lessons')} /> : null}
       <ActionGrid items={[
         { icon: '🔥', label: 'اختبار تحدي', hint: '10 أسئلة موقوتة', onPress: () => onStart(buildChallenge(gradeId, gp)) },
         { icon: '🔁', label: 'راجع أخطائي', hint: openErr ? `${openErr} تنتظر` : 'لا أخطاء مفتوحة', onPress: () => onOpenSub && onOpenSub('errors') },

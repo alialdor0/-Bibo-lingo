@@ -8,6 +8,9 @@ import { syncReminders } from '../utils/reminders';
 import { dayOf, goalOf, goalPercent, minutesOf, todayKey } from '../utils/activity';
 import { coachPlan } from '../utils/coach';
 import CoachCard from '../components/CoachCard';
+import LessonsPromo from '../components/LessonsPromo';
+import Lessons from './Lessons';
+import { lessonChapters, lessonDone, nextLesson } from '../utils/lessons';
 import { examFromIds, withoutWriting } from '../utils/build';
 import { identityOf, overview } from '../utils/stats';
 import { BADGES } from '../utils/badges';
@@ -142,6 +145,10 @@ export default function Home({ onChangeGrade }) {
     setPending(ex);
   };
   const openChapter = (bookId, chapterId) => { setRun(null); setSummary({ bookId, chapterId }); };
+  // فتح درس «خطوة بخطوة» لباب مباشرة (من الرئيسية أو الاختبارات أو التذكير قبل التمرين وبعد النتيجة).
+  const openLesson = (l) => { setRun(null); setPending(null); setSub(null); setTab('home'); setSummary({ bookId: l.bookId, chapterId: l.chapterId, lesson: true }); };
+  const lessonAll = lessonChapters(gradeId);
+  const lessonNext = nextLesson(gradeId, gp);
   // فتح صفحة من كتاب PDF (من نتيجة اختبار التظليلات).
   const openPage = (bookId, page) => { setRun(null); setLibTarget({ kind: 'reader', bookId, page }); go('library'); };
   const openItem = (it) => {
@@ -174,10 +181,11 @@ export default function Home({ onChangeGrade }) {
 
   let body;
   if (pending) body = <ModePick exam={pending} onBack={() => setPending(null)} onChoose={(m) => { const ex = pending; setPending(null); launch(ex, m); }} />;
-  else if (run) body = <ExamRun key={run.id} exam={run} onExit={() => setRun(null)} onOpenChapter={openChapter} onOpenPage={openPage} onOpenRescue={() => { setRun(null); setTab('home'); setSub('rescue'); }} onOpenErrors={() => { setRun(null); setTab('home'); setSub('errors'); }} />;
-  else if (summary) body = <SummaryView key={`${summary.bookId}:${summary.chapterId}`} bookId={summary.bookId} chapterId={summary.chapterId} onBack={() => setSummary(null)} onStart={start} />;
+  else if (run) body = <ExamRun key={run.id} exam={run} onExit={() => setRun(null)} onOpenChapter={openChapter} onOpenPage={openPage} onOpenRescue={() => { setRun(null); setTab('home'); setSub('rescue'); }} onOpenErrors={() => { setRun(null); setTab('home'); setSub('errors'); }} onOpenLesson={openLesson} />;
+  else if (summary) body = <SummaryView key={`${summary.bookId}:${summary.chapterId}:${summary.lesson ? 'l' : 's'}`} bookId={summary.bookId} chapterId={summary.chapterId} startInLesson={!!summary.lesson} onBack={() => setSummary(null)} onStart={start} />;
   else if (tab === 'home' && sub === 'homework') body = <Homework onBack={back} remStatus={remStatus} />;
   else if (tab === 'home' && sub === 'schedule') body = <Schedule onBack={back} onGoHomework={() => setSub('homework')} />;
+  else if (tab === 'home' && sub === 'lessons') body = <Lessons onBack={back} onOpenLesson={openLesson} />;
   else if (tab === 'home' && sub === 'errors') body = <Errors onBack={back} onStart={start} onOpenChapter={openChapter} />;
   else if (tab === 'home' && sub === 'focus') body = <Focus onBack={back} />;
   else if (tab === 'home' && sub === 'custom') body = <CustomExam onBack={back} onStart={start} />;
@@ -187,7 +195,7 @@ export default function Home({ onChangeGrade }) {
   else if (tab === 'home' && sub === 'party') body = <Party onBack={back} />;
   else if (tab === 'home' && sub === 'missions') body = <ActivityMission onBack={back} />;
   else if (tab === 'home' && sub === 'readiness') body = <MinisterialReadiness onBack={back} onOpenChapter={openChapter} />;
-  else if (tab === 'home' && sub === 'subject' && subjectName) body = <Subject name={subjectName} onBack={back} onOpenChapter={openChapter} onStart={start} />;
+  else if (tab === 'home' && sub === 'subject' && subjectName) body = <Subject name={subjectName} onBack={back} onOpenChapter={openChapter} onOpenLesson={openLesson} onStart={start} />;
   else if (tab === 'exams') body = <Exams onStart={start} subject={examSubject} setSubject={setExamSubject} onOpenSub={(n) => { setTab('home'); setSub(n); }} />;
   else if (tab === 'library') body = <Library onStart={start} target={libTarget} onTargetDone={() => setLibTarget(null)} />;
   else if (tab === 'notebook') body = <Notebook onOpenChapter={openChapter} intent={nbIntent} onIntentDone={() => setNbIntent(null)} />;
@@ -326,6 +334,7 @@ export default function Home({ onChangeGrade }) {
         ) : null}
 
         <CoachCard plan={plan} onDo={doTask} onDismiss={dismiss} />
+        {lessonAll.length ? <LessonsPromo next={lessonNext} done={lessonAll.filter((l) => lessonDone(gp, l.key)).length} total={lessonAll.length} onOpen={openLesson} onAll={() => setSub('lessons')} /> : null}
 
         {visibleOrder(settings).map((k) => SEC[k] || null)}
         {settings.simpleHome ? (

@@ -21,7 +21,7 @@ import { Btn, Card, Chip, Collapsible, Row, Txt } from '../components/UI';
 
 const tomorrowKey = () => ymd(addDays(new Date(), 1));
 
-export default function ExamResult({ exam, result, answers, onRetry, onExit, onOpenChapter, onOpenPage, onOpenRescue, onOpenErrors }) {
+export default function ExamResult({ exam, result, answers, onRetry, onExit, onOpenChapter, onOpenPage, onOpenRescue, onOpenErrors, onOpenLesson, lessonWeak }) {
   const { theme, gradeId, patchGrade } = useApp();
   const [laterDone, setLaterDone] = useState(false);
   const [openSec, setOpenSec] = useState(null); // يُحسب الافتراضي بعد معرفة عدد الأخطاء
@@ -46,11 +46,12 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
   // رابط للباب الذي ينتمي إليه سؤال (في تقرير الأبواب نستعمل سؤالاً من الباب).
   const openOf = (qid) => { const h = lookupQ(gradeId, qid); if (h && h.ch && onOpenChapter) onOpenChapter(h.book.id, h.ch.id); };
 
-  const plan = improvementPlan({ percent: result.percent, wrongCount: wrong.length, weakTitle: weak[0] && weak[0].title, canRescue });
+  const plan = improvementPlan({ percent: result.percent, wrongCount: wrong.length, weakTitle: weak[0] && weak[0].title, canRescue, lessonTitle: lessonWeak && onOpenLesson ? lessonWeak.title : '' });
   const sec = openSec || { report: false, wrong: wrong.length > 0 && wrong.length <= 5 };
   const toggleSec = (k) => setOpenSec({ ...sec, [k]: !sec[k] });
   const doAction = (a) => {
-    if (a === 'rescue') startRescue(false);
+    if (a === 'lesson') { if (lessonWeak && onOpenLesson) onOpenLesson(lessonWeak); }
+    else if (a === 'rescue') startRescue(false);
     else if (a === 'errors') { if (onOpenErrors) onOpenErrors(); }
     else if (a === 'chapter') { if (weak[0] && weak[0].qid) openOf(weak[0].qid); }
     else if (a === 'exit') onExit();
@@ -94,6 +95,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
         {plan.steps.map((st, i) => (
           <View key={i} style={{ marginTop: 6 }}>
             <Txt>{`${i + 1}. ${st.text}`}</Txt>
+            {st.action === 'lesson' && plan.main.action !== 'lesson' && onOpenLesson ? <Row><Chip label="ابدأ الدرس" onPress={() => doAction('lesson')} /></Row> : null}
             {st.action === 'errors' && plan.main.action !== 'errors' && onOpenErrors ? <Row><Chip label="افتح مراجعة الأخطاء" onPress={() => doAction('errors')} /></Row> : null}
             {st.action === 'chapter' && weak[0] && weak[0].qid && onOpenChapter ? <Row><Chip label="افتح ملخص الباب" onPress={() => doAction('chapter')} /></Row> : null}
           </View>

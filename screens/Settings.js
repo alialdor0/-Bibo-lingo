@@ -9,6 +9,7 @@ import { clearPinFor, movePinFor, pinHash, setPinFor, studentPinHash } from '../
 import { userKey } from '../utils/profiles';
 import PolicyText from '../components/PolicyText';
 import { SUPPORT_EMAIL, supportMailto, supportReport } from '../utils/support';
+import { errorReport, loadLastError } from '../utils/crashGuard';
 import appJson from '../app.json';
 import SaveStatus from '../components/SaveStatus';
 import ContentManager from '../components/ContentManager';
@@ -51,6 +52,8 @@ export default function Settings({ onChangeGrade, innerBack }) {
   const [showRestore, setShowRestore] = useState(false);
   const [copies, setCopies] = useState([]);
   const [pin1, setPin1] = useState(''); const [pin2, setPin2] = useState(''); const [pinOld, setPinOld] = useState('');
+  const [lastErr, setLastErr] = useState(null);
+  useEffect(() => { loadLastError().then(setLastErr).catch(() => {}); }, []);
   const [sp1, setSp1] = useState(''); const [sp2, setSp2] = useState(''); const [spOld, setSpOld] = useState('');
   const order = fullOrder(settings);
   const move = (k, d) => { const a = [...order]; const i = a.indexOf(k); const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; updateSettings({ homeOrder: a }); };
@@ -363,6 +366,7 @@ export default function Settings({ onChangeGrade, innerBack }) {
           <Section icon="🛟" title="الدعم والإصدار">
             <Txt color={theme.sub}>{`إصدار التطبيق: ${APP_VERSION}`}</Txt>
             <Btn title="الإبلاغ عن مشكلة" kind="outline" onPress={reportProblem} />
+            {lastErr ? <Btn title="مشاركة آخر خطأ حدث" kind="outline" onPress={() => Share.share({ message: errorReport(lastErr, APP_VERSION) }).catch(() => {})} /> : null}
           </Section>
         </View>
       )}

@@ -13,7 +13,7 @@ import { remainingText, statusOf, styleOf, titleText } from '../data/subjectStyl
 import { contentStatusOf } from '../data/contentStatus';
 import { Back, Bar, Btn, Card, Chip, H, Row, Txt } from '../components/UI';
 
-export default function Subject({ name, onBack, onOpenChapter, onStart }) {
+export default function Subject({ name, onBack, onOpenChapter, onOpenLesson, onStart }) {
   const { theme, gradeId, progress } = useApp();
   const gp = progress[gradeId] || {};
   const idx = qIndex(gradeId); const cp = chapterProgress(gradeId, gp);
@@ -53,6 +53,7 @@ export default function Subject({ name, onBack, onOpenChapter, onStart }) {
             <Txt color={theme.sub}>{`${c.book.title}، الصفحات ${c.ch.pages[0]} إلى ${c.ch.pages[1]}${p.best !== null ? `، أفضل نتيجة ${p.best}` : ''}`}</Txt>
             <Row style={{ flexWrap: 'wrap' }}>
               <Chip label={p.read ? 'الملخص' : 'ابدأ الدرس'} onPress={() => onOpenChapter(c.book.id, c.ch.id)} />
+              {c.ch.lesson && onOpenLesson ? <Chip label="📚 خطوة بخطوة" onPress={() => onOpenLesson({ bookId: c.book.id, chapterId: c.ch.id })} /> : null}
               {ex.questions.length ? <Chip label="اختبار الوحدة" onPress={() => onStart(ex)} /> : null}
             </Row>
           </Card>

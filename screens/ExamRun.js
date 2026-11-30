@@ -8,9 +8,10 @@ import { isOfficialKind } from '../utils/examPolicy';
 import { appendEvents, makeEvent } from '../utils/learningEvents';
 import { lookupQ } from '../utils/qindex';
 import { addTo, todayKey } from '../utils/activity';
-import { fail, successCombo } from '../utils/feedback';
+import { fail, success, successCombo } from '../utils/feedback';
 import { assistSummary } from '../utils/hints';
 import { comboMultiplier, journeyResult, levelOf, liveFeathers, pickQuest } from '../utils/journey';
+import { lessonForWeakness, lessonTargetFor } from '../utils/lessons';
 import Question from '../components/Questions';
 import Explain from '../components/Explain';
 import AnswerBlock from '../components/AnswerBlock';
@@ -26,7 +27,7 @@ import FeatherPop from '../components/FeatherPop';
 import { Btn, Card, Chip, Row, Txt } from '../components/UI';
 import ExamResult from './ExamResult';
 
-export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpenRescue, onOpenErrors, initialAnswers, finishAtOnce, elapsedSecs }) {
+export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpenRescue, onOpenErrors, onOpenLesson, initialAnswers, finishAtOnce, elapsedSecs }) {
   const { theme, gradeId, progress, patchGrade, settings, updateSettings } = useApp();
   const [flags, setFlags] = useState({});
   const [navOpen, setNavOpen] = useState(false);
@@ -47,6 +48,8 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
   const lastBest = prevPercents.length ? Math.max(...prevPercents) : null;
   const [quest] = useState(() => (exam.kind === 'oral' || resumed ? null : pickQuest({ examId: exam.id, attempts: prevPercents.length, lastBest, timed: !!exam.minutes, questionCount: exam.questions.length })));
   const [pop, setPop] = useState(null);
+  // تذكير قبل التمرين: درس خطوة بخطوة لم يتعلمه الطالب بعد في باب هذا الاختبار.
+  const [lessonTarget] = useState(() => (exam.kind === 'oral' || resumed ? null : lessonTargetFor(gradeId, exam, progress[gradeId] || {})));
   const qs = exam.questions;
   const q = qs[idx];
   // في اختبارات التدريب (غير الموقوتة): زر «تحقق» يعطي إشارة الصواب أو الخطأ فوراً للأسئلة التي يصححها التطبيق.
@@ -147,9 +150,9 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
   };
 
   const start = () => { endAt.current = Date.now() + (exam.minutes || 0) * 60000; startedAt.current = Date.now(); setLeft(timed ? exam.minutes * 60 : null); setStarted(true); };
-  if (!started) return <ExamIntro exam={exam} quest={quest} lastBest={lastBest} level={levelOf((progress[gradeId] || {}).feathers || 0)} onStart={start} onExit={onExit} />;
+  if (!started) return <ExamIntro exam={exam} quest={quest} lastBest={lastBest} level={levelOf((progress[gradeId] || {}).feathers || 0)} lessonTarget={lessonTarget} onOpenLesson={onOpenLesson} onStart={start} onExit={onExit} />;
   if (result) {
-    return <ExamResult exam={exam} result={result} answers={answers} onExit={onExit} onOpenChapter={onOpenChapter} onOpenPage={onOpenPage} onOpenRescue={onOpenRescue} onOpenErrors={onOpenErrors}
+    return <ExamResult exam={exam} result={result} answers={answers} onExit={onExit} onOpenChapter={onOpenChapter} onOpenPage={onOpenPage} onOpenRescue={onOpenRescue} onOpenErrors={onOpenErrors} onOpenLesson={onOpenLesson} lessonWeak={exam.kind === 'oral' ? null : lessonForWeakness(gradeId, result.details)}
       onRetry={exam.kind === 'oral' ? null : () => { saved.current = false; endAt.current = Date.now() + (exam.minutes || 0) * 60000; startedAt.current = Date.now(); setLeft(timed ? exam.minutes * 60 : null); setAnswers({}); setChecked({}); setIdx(0); setResult(null); }} />;
   }
   const last = idx === qs.length - 1;
