@@ -5,6 +5,8 @@ import { StatusBar } from 'expo-status-bar';
 import { AppProvider, useApp } from './context/AppContext';
 import { SettingsProvider } from './context/SettingsContext';
 import ErrorBoundary from './components/ErrorBoundary';
+import CrashScreen from './components/CrashScreen';
+import { describeError, installCrashGuard, saveLastError } from './utils/crashGuard';
 import Login from './screens/Login';
 import Pick from './screens/Pick';
 import Home from './screens/Home';
@@ -59,15 +61,25 @@ function Root() {
   );
 }
 
+// يلتقط الاستثناءات التي لا تلتقطها شاشة الخطأ (مثل خطأ داخل دالة زر)، فلا يُغلق التطبيق دون سبب.
+function CrashGate({ children }) {
+  const [fatal, setFatal] = useState(null);
+  useEffect(() => installCrashGuard((e) => { saveLastError(e); setFatal(describeError(e)); }), []);
+  if (fatal) return <CrashScreen info={fatal} onRetry={() => setFatal(null)} />;
+  return children;
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
       <ErrorBoundary>
+        <CrashGate>
         <SettingsProvider>
         <AppProvider>
           <Root />
         </AppProvider>
         </SettingsProvider>
+        </CrashGate>
       </ErrorBoundary>
     </SafeAreaProvider>
   );
