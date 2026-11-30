@@ -69,3 +69,16 @@ test('تعليمات بيبو بصيغة المخاطب', () => {
   assert.match(guideInstruction({ ...q, meaning: 'كتاب' }), /اضغط/);
   assert.deepEqual(pickedTexts(q, idsFor(q, ['a', 'b'])), ['a', 'b']);
 });
+
+test('المطلوب من السؤال: الافتراضي وq.task وأنماط التركيب', async () => {
+  const { taskOf } = await import('../utils/exam.js');
+  assert.match(taskOf({ type: 'mcq' }), /الإجابة الصحيحة/);
+  assert.equal(taskOf({ type: 'mcq', task: 'ضع is أو are' }), 'ضع is أو are');
+  assert.match(taskOf({ type: 'assemble', mode: 'letters' }), /الحروف/);
+  assert.match(taskOf({ type: 'assemble', mode: 'digits' }), /الأرقام/);
+  assert.match(taskOf({ type: 'self', model: 'x' }), /أرسل إجابتي/);              // كتابية تُصحَّح تلقائياً
+  assert.match(taskOf({ type: 'self', free: true }), /قيّم نفسك/);                  // المقال بتقييم الطالب
+  assert.match(taskOf({ type: 'tfx' }), /اكتب التصحيح/);
+  assert.match(taskOf({ type: 'fill', answer: '١٩٤٨' }), /اكتب العدد/);
+  assert.match(taskOf({ type: 'fill', answer: 'الماء' }), /أكمل الفراغ/);
+});

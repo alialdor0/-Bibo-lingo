@@ -92,3 +92,13 @@ test('جلسة قصيرة: الأقدم موعداً أولاً وبحد أقص�
   assert.equal(dueLabel({ due: day(5) }, t0), 'بعد 5 أيام');
   assert.equal(dueLabel({}, t0), 'اليوم');
 });
+
+test('خطة بيبو: الدرس خطوة رئيسية عند النتيجة الضعيفة فقط', () => {
+  const weak = improvementPlan({ percent: 40, wrongCount: 6, weakTitle: 'ب', canRescue: true, lessonTitle: 'الأعداد الكبيرة' });
+  assert.equal(weak.main.action, 'lesson'); assert.match(weak.main.title, /الأعداد الكبيرة.*خطوة بخطوة/);
+  assert.equal(weak.steps[0].action, 'lesson'); assert.ok(weak.steps.length <= 3); assert.match(weak.say, /شرحاً من البداية/);
+  const mid = improvementPlan({ percent: 70, wrongCount: 3, lessonTitle: 'الأعداد الكبيرة' });
+  assert.equal(mid.main.action, 'errors'); assert.ok(!mid.steps.some((s) => s.action === 'lesson'));
+  assert.equal(improvementPlan({ percent: 20, wrongCount: 8, canRescue: true }).main.action, 'rescue');   // بلا درس: كما كان
+  assert.equal(improvementPlan({ percent: 20, wrongCount: 0, lessonTitle: 'x' }).main.action, 'exit');     // بلا أخطاء لا داعي للدرس
+});
