@@ -6,6 +6,7 @@ import { explain } from '../utils/explain';
 import { answerSpeech } from '../utils/answerSpeech';
 import { speakNow } from '../utils/speak';
 import { DEFAULT_RATE, stopSpeaking } from '../utils/tts';
+import { groupDigits } from '../utils/numfmt';
 import { Txt } from './UI';
 
 export default function AnswerBlock({ q, answer, title = 'الإجابة الصحيحة', text, color, withExplain = true, style }) {
@@ -24,7 +25,7 @@ export default function AnswerBlock({ q, answer, title = 'الإجابة الص�
       accessibilityHint={withExplain ? 'اضغط مرتين لسماع الإجابة ثم الشرح' : 'اضغط مرتين لسماع الإجابة'} onPress={press}
       style={[{ padding: 6, borderRadius: 10, borderWidth: 1, borderColor: on ? theme.accent : 'transparent', backgroundColor: on ? `${theme.accent}33` : 'transparent' }, style]}>
       <Txt weight="700" color={color || theme.primary}>{title}</Txt>
-      <Txt>{text}</Txt>
+      <Txt>{groupDigits(text)}</Txt>
       <Txt size={12} color={theme.sub} style={{ marginTop: 2 }}>{on ? '🔊 اضغط لإيقاف القراءة' : '🔊 اضغط لسماع الإجابة والشرح'}</Txt>
     </Pressable>
   );

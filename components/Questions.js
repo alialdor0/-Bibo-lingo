@@ -6,13 +6,14 @@ import AnswerBlock from './AnswerBlock';
 import BiboCharacter from './BiboCharacter';
 import { speakNow } from '../utils/speak';
 import { FILL_PENALTY, HINT_COST, hintsExhausted, penaltyOf, writingHintStep } from '../utils/hints';
-import { PRACTICE_PASS, isComplete, qTitle, shuffledIndices, typeLabel } from '../utils/exam';
+import { PRACTICE_PASS, isComplete, qTitle, shuffledIndices, taskOf, typeLabel } from '../utils/exam';
 import { lookupQ } from '../utils/qindex';
 import { mergeNotes } from '../utils/notes';
 import { DEFAULT_RATE, speakOnce, stopSpeaking, ttsAvailable } from '../utils/tts';
 import { AUTO_PASS, answerKeyboard, checkCopy, checkOwn, copyAccuracy, isLatin, isNumericAnswer, judgeAnswer, minWords, wordsOf } from '../utils/arabic';
 import { writtenFeedback } from '../utils/biboSays';
 import { guideInstruction, lockedIds } from '../utils/assemble';
+import { groupDigits } from '../utils/numfmt';
 
 // read: عند الضغط تُقرأ الإجابة المختارة وحدها (بصوت قارئ الشاشة إن كان مفعلاً، وإلا بالقراءة الصوتية)، ويمكن إيقافها من الإعدادات.
 function Opt({ label, selected, onPress, disabled, read }) {
@@ -72,6 +73,7 @@ function Order({ q, answer, onChange }) {
 // تركيب: جملة مفرّقة أو حروف كلمة أو أرقام عدد. لا كتابة: يضغط الطالب القطع بالترتيب، ويضغط القطعة المرتبة ليعيدها.
 // القطع التي كشفها بيبو (revealed) تثبت في أول الجواب ولا تُزال. الجواب المخزَّن مصفوفة معرّفات القطع.
 function Assemble({ q, answer, onChange, revealed }) {
+  const { theme } = useApp();
   const picked = Array.isArray(answer) ? answer : [];
   const lock = useMemo(() => lockedIds(q, revealed || 0), [q.id, revealed]);
   useEffect(() => {
@@ -80,8 +82,11 @@ function Assemble({ q, answer, onChange, revealed }) {
     if (want.length !== picked.length || want.some((v, i) => v !== picked[i])) onChange(want);
   }, [lock]);
   const text = (id) => (q.pool.find((x) => x.id === id) || {}).t;
-  const ltr = /^[A-Za-z0-9]/.test(String(q.parts[0]));
-  const dir = { flexDirection: ltr ? 'row' : 'row-reverse', flexWrap: 'wrap' };
+  // الأعداد والكلمات الإنكليزية تُرتَّب من اليسار إلى اليمين، والكلمات العربية من اليمين إلى اليسار. نحدد الاتجاه صراحةً
+  // بدل الاعتماد على row/row-reverse لأنهما تنعكسان تلقائياً على الهاتف الذي لغته عربية (فكانت 73 تظهر 37).
+  const ltr = q.mode === 'digits' || !q.parts.some((x) => /[\u0600-\u06FF]/.test(String(x)));
+  const dir = { direction: ltr ? 'ltr' : 'rtl', flexDirection: 'row', flexWrap: 'wrap' };
+  const built = q.mode === 'digits' ? picked.map(text).join('') : '';
   const left = q.pool.filter((x) => !picked.includes(x.id));
   return (
     <View>
@@ -93,6 +98,7 @@ function Assemble({ q, answer, onChange, revealed }) {
           ? <Chip key={id} active label={text(id)} a11yLabel={`${text(id)} (وضعه بيبو)`} />
           : <Chip key={id} active label={text(id)} a11yLabel={`${text(id)}. اضغط لإزالته`} onPress={() => onChange(picked.filter((x) => x !== id))} />))}
       </View>
+      {built ? <Txt size={22} weight="800" color={theme.primary} style={{ marginTop: 6 }} accessibilityLabel={`عددك الآن ${built}`}>{groupDigits(built)}</Txt> : null}
       <Txt weight="700" style={{ marginTop: 12, marginBottom: 6 }}>القطع</Txt>
       <View style={dir}>
         {left.map((x) => <Chip key={x.id} label={x.t} onPress={() => onChange([...picked, x.id])} />)}
@@ -376,6 +382,7 @@ export default function Question({ q, answer, onChange, eliminated, defer, revea
   return (
     <View>
       <Txt size={14} color={theme.sub} style={{ marginBottom: 6 }}>{typeLabel(q)}</Txt>
+      {taskOf(q) ? <Txt size={14} weight="700" color={theme.primary} style={{ marginBottom: 8 }}>{`المطلوب: ${taskOf(q)}`}</Txt> : null}
       {canSpeak ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`${qTitle(q)}. اضغط لسماع السؤال`} accessibilityHint="يقرأ السؤال بصوت عالٍ" onPress={toggleSpeak}
           style={{ marginBottom: 6, padding: 8, borderRadius: 10, backgroundColor: speaking ? `${theme.accent}55` : 'transparent', borderWidth: 1, borderColor: speaking ? theme.accent : 'transparent' }}>

@@ -17,7 +17,7 @@ import LessonSteps from './LessonSteps';
 import { allQuestions } from '../utils/build';
 import { gradeQuestion, isAnswered, correctText } from '../utils/exam';
 
-export default function SummaryView({ bookId, chapterId, onBack, onStart, backLabel = 'رجوع' }) {
+export default function SummaryView({ bookId, chapterId, onBack, onStart, backLabel = 'رجوع', startInLesson = false }) {
   const { theme, gradeId, progress, patchGrade, logActivity, updateProgress, recordEvents } = useApp();
   const hit = findChapter(gradeId, chapterKey(bookId, chapterId));
   const gp = progress[gradeId] || {};
@@ -36,7 +36,7 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
   const [cAns, setCAns] = useState(undefined);
   const [cRes, setCRes] = useState(null);
   const [cur, setCur] = useState(-1); // الجملة المقروءة الآن
-  const [lessonOn, setLessonOn] = useState(false); // دروس الباب بالخطوات (إن وُجدت)
+  const [lessonOn, setLessonOn] = useState(!!startInLesson); // دروس الباب بالخطوات (إن وُجدت)
   const scrollRef = useRef(null); const ys = useRef({});
   // اقتراح استراحة بعد 15 دقيقة من القراءة المتواصلة في هذه الشاشة.
   useEffect(() => {
@@ -56,7 +56,10 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
 
   if (!hit) return <ScrollView contentContainerStyle={{ padding: 20 }}><Card><Txt>تعذر العثور على هذا الباب.</Txt></Card><Btn title={backLabel} kind="outline" onPress={onBack} /></ScrollView>;
   const { book, ch } = hit; const s = ch.summary; const exam = chapterExam(gradeId, book, ch);
-  if (lessonOn && ch.lesson) return <LessonSteps lesson={ch.lesson} chapterTitle={ch.title} onBack={() => setLessonOn(false)} onStartExam={() => { setLessonOn(false); onStart(exam); }} />;
+  if (lessonOn && ch.lesson) {
+    return <LessonSteps lesson={ch.lesson} chapterTitle={ch.title} lessonKey={key} onBack={() => setLessonOn(false)} onStartExam={() => { setLessonOn(false); onStart(exam); }}
+      onComplete={() => patchGrade(gradeId, (g) => ({ lessonsDone: { ...(g.lessonsDone || {}), [key]: new Date().toISOString() } }))} />;
+  }
   // مقاطع النص المقروءة: المقدمة، عناوين الأقسام ونصوصها، والتعريفات.
   const blocks = [{ key: 'intro', card: 'intro', parts: splitSentences(s.intro) }];
   s.sections.forEach((x, k) => { blocks.push({ key: `h${k}`, card: `sec${k}`, parts: [x.h] }); blocks.push({ key: `b${k}`, card: `sec${k}`, parts: splitSentences(x.body) }); });

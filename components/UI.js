@@ -3,15 +3,18 @@ import { AccessibilityInfo, Animated, Pressable, Text, TextInput, View } from 'r
 import { useApp } from '../context/AppContext';
 import { tap } from '../utils/feedback';
 import { isLatin } from '../utils/arabic';
+import { fixNumbers } from '../utils/numfmt';
 
 export function Txt({ size = 16, weight = '400', color, style, children, ...p }) {
   const { theme, scale } = useApp();
   // نص إنجليزي في أغلبه: يُعرض من اليسار إلى اليمين حتى لا تختلط علامات الترقيم.
   const plain = typeof children === 'string' ? children : (Array.isArray(children) && children.every((c) => typeof c === 'string' || typeof c === 'number') ? children.join('') : null);
   const ltr = plain !== null && isLatin(plain);
+  // الأعداد المجمَّعة بمسافات تبقى من اليسار إلى اليمين (7 000 000 000)، فلا تنعكس مجموعاتها داخل الفقرة العربية.
+  const shown = typeof children === 'string' ? fixNumbers(children) : (Array.isArray(children) ? children.map((c) => (typeof c === 'string' ? fixNumbers(c) : c)) : children);
   return (
     <Text {...p} style={[{ fontSize: scale(size), fontWeight: weight, color: color || theme.text, textAlign: ltr ? 'left' : 'right', writingDirection: ltr ? 'ltr' : 'rtl' }, style]}>
-      {children}
+      {shown}
     </Text>
   );
 }

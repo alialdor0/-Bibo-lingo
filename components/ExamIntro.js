@@ -7,7 +7,7 @@ import { Btn, Card, Txt } from './UI';
 
 // شاشة تهيئة قبل أي اختبار: في الموقّت «هل أنت مستعد؟» مع القواعد، وفي التدريب تحدي الجولة ورقمك السابق ومستوى بيبو.
 // لا يبدأ المؤقت ولا تُحتسب الدقائق قبل الضغط على «ابدأ».
-export default function ExamIntro({ exam, quest, lastBest, level, onStart, onExit }) {
+export default function ExamIntro({ exam, quest, lastBest, level, lessonTarget, onOpenLesson, onStart, onExit }) {
   const { theme } = useApp();
   const mode = modeOf(exam);
   const timed = mode === 'timed';
@@ -36,6 +36,12 @@ export default function ExamIntro({ exam, quest, lastBest, level, onStart, onExi
         <Txt weight="800" style={{ marginBottom: 4 }}>{`${MODE_INFO[mode].icon} ${MODE_INFO[mode].title}`}</Txt>
         {rules.map((t, i) => <Txt key={i} style={{ marginTop: 2 }}>{`• ${t}`}</Txt>)}
       </Card>
+      {lessonTarget && onOpenLesson ? (
+        <Card style={{ borderColor: theme.accent, borderWidth: 2 }}>
+          <BiboCharacter state="idea" silent size={52} layout="row" message={`قبل أن نبدأ: هل تعلّمت «${lessonTarget.title}»؟ خذ الدرس أولاً وسيكون التمرين أسهل.`} />
+          <Btn title="📚 تعلّم خطوة بخطوة أولاً" kind="outline" onPress={() => onOpenLesson(lessonTarget)} />
+        </Card>
+      ) : null}
       <Btn title={timed ? 'ابدأ الآن' : 'ابدأ التدريب'} onPress={onStart} />
       <Btn title="لاحقاً" kind="outline" onPress={onExit} />
     </ScrollView>
