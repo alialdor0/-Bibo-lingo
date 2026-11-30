@@ -1,0 +1,58 @@
+// «تعلّم خطوة بخطوة»: أي أبواب لها دروس، وأيها تعلّمه الطالب، وأي درس نقترحه قبل التمرين أو بعد نتيجة ضعيفة،
+// ونص القراءة الصوتية لكل شاشة من شاشات الدرس. منطق صرف يُختبر خارج الواجهة.
+import { getBooks } from '../data/books';
+import { chapterKey, lookupQ } from './qindex';
+import { splitSentences } from './tts';
+
+export const lessonOf = (ch) => (ch && ch.lesson && Array.isArray(ch.lesson.topics) && ch.lesson.topics.length ? ch.lesson : null);
+
+export function lessonChapters(gradeId) {
+  const out = [];
+  getBooks(gradeId).forEach((book) => (book.chapters || []).forEach((ch) => {
+    const l = lessonOf(ch);
+    if (l) out.push({ key: chapterKey(book.id, ch.id), bookId: book.id, chapterId: ch.id, title: ch.title, subject: book.subject || book.title, topics: l.topics.length });
+  }));
+  return out;
+}
+export const lessonDone = (gp, key) => !!(gp && gp.lessonsDone && gp.lessonsDone[key]);
+export const nextLesson = (gradeId, gp) => lessonChapters(gradeId).find((l) => !lessonDone(gp, l.key)) || null;
+
+const countBy = (gradeId, items, onlyOpen, gp) => {
+  const count = {};
+  items.forEach((q) => { const h = lookupQ(gradeId, q.id); if (h && h.ch && lessonOf(h.ch)) { const k = chapterKey(h.book.id, h.ch.id); count[k] = (count[k] || 0) + 1; } });
+  const keys = Object.keys(count).filter((k) => !onlyOpen || !lessonDone(gp, k)).sort((a, b) => count[b] - count[a]);
+  return keys.length ? lessonChapters(gradeId).find((l) => l.key === keys[0]) || null : null;
+};
+// قبل التمرين: الباب الأكثر تمثيلاً بين أسئلة الاختبار مما لم يتعلّمه الطالب بعد (أو لا شيء).
+export const lessonTargetFor = (gradeId, exam, gp) => countBy(gradeId, (exam && exam.questions) || [], true, gp);
+// بعد نتيجة ضعيفة: الباب الذي أخطأ فيه الطالب أكثر، ولو كان تعلّمه من قبل (فالإعادة مفيدة عند الضعف).
+export const lessonForWeakness = (gradeId, details) => countBy(gradeId, (details || []).filter((d) => d.fraction < 1).map((d) => d.q), false, null);
+
+// جمل القراءة الصوتية لشاشة الدرس الحالية. phase: intro | steps | guided. ti: رقم الدرس (-1 ترحيب، وbasic عدد الدروس = النهاية).
+export function lessonSpeech({ lesson, chapterTitle, ti, phase, si }) {
+  const topics = lesson.topics || [];
+  let parts = [];
+  if (ti === -1) parts = [chapterTitle, lesson.welcome || 'مرحباً بك! سنتعلم هذا الباب خطوة خطوة.', `دروس هذا الباب: ${topics.map((x) => x.title).join('، ')}`];
+  else if (ti >= topics.length) parts = ['أحسنت! أنهيت كل الدروس.', 'الآن حان وقت الأسئلة، وسأبقى بجانبك.'];
+  else {
+    const t = topics[ti];
+    if (phase === 'intro') parts = [t.title, t.bibo && t.bibo.say, 'ماذا سنتعلم؟', t.learn, 'الفكرة', t.idea, (t.examples || []).length ? 'أمثلة' : '', ...(t.examples || []), t.tip ? `نصيحة: ${t.tip}` : ''];
+    else if (phase === 'steps') { const st = (t.steps || [])[si] || {}; parts = [`الخطوة ${si + 1} من ${(t.steps || []).length}`, st.title, st.body, st.eg ? `مثال: ${st.eg}` : '']; }
+    else { const steps = (t.guided && t.guided.steps) || []; parts = [(t.bibo && t.bibo.tryIt) || 'الآن دورك', t.guided && t.guided.text, `الخطوة ${si + 1} من ${steps.length}`, (steps[si] || {}).ask]; }
+  }
+  return parts.filter(Boolean).flatMap((x) => splitSentences(x));
+}
+
+// أين نعود عند الضغط على «رجوع» داخل الدرس: مستوى واحد للخلف. null = الخروج إلى الملخص.
+export function lessonBack({ ti, phase, si, topics }) {
+  const n = topics.length;
+  if (ti === -1) return null;
+  if (ti >= n) return { ti: n - 1, phase: 'intro', si: 0 };
+  const t = topics[ti];
+  if (phase === 'guided') {
+    if (si > 0) return { ti, phase: 'guided', si: si - 1 };
+    return (t.steps || []).length ? { ti, phase: 'steps', si: t.steps.length - 1 } : { ti, phase: 'intro', si: 0 };
+  }
+  if (phase === 'steps') return si > 0 ? { ti, phase: 'steps', si: si - 1 } : { ti, phase: 'intro', si: 0 };
+  return ti > 0 ? { ti: ti - 1, phase: 'intro', si: 0 } : { ti: -1, phase: 'intro', si: 0 };
+}

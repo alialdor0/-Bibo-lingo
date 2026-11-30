@@ -1,7 +1,8 @@
 // تصحيح الأسئلة وحساب الدرجات.
-import { copyAccuracy, minWords, wordsOf } from './arabic';
+import { copyAccuracy, isNumericAnswer, minWords, wordsOf } from './arabic';
 import { applyPenalty } from './hints';
 import { checkAssemble, pickedTexts } from './assemble';
+import { groupDigits } from './numfmt';
 export const PASS_MARK = 50;
 export const PRACTICE_PASS = 0.8;
 // الأسئلة الكتابية: لا ينتقل الطالب إلى السؤال التالي قبل إكمال الإجابة.
@@ -13,6 +14,33 @@ export const TYPE_LABEL = {
 };
 // تسمية السؤال الكتابي بحسب نوعه (عرّف، علّل، أعرب...).
 export const SELF_LABEL = { define: 'عرّف', why: 'علّل', list: 'اذكر', diff: 'ما الفرق', irab: 'أعرب', other: 'أجب', essay: 'اكتب موضوعاً (إنشاء)', happen: 'ماذا يحدث؟' };
+// «المطلوب» من السؤال بجملة واضحة للطالب. q.task يتقدم على الافتراضي (مثلاً: «ضع is أو are في الفراغ»).
+const TASK_DEFAULT = {
+  mcq: 'اقرأ السؤال جيداً ثم اضغط على الإجابة الصحيحة (إجابة واحدة فقط).',
+  def: 'اختر التعريف الصحيح من الخيارات.',
+  tf: 'اقرأ العبارة ثم قرّر: هل هي صحيحة أم خاطئة؟',
+  tfx: 'قرّر هل العبارة صحيحة أم خاطئة، وإن كانت خاطئة فاكتب التصحيح ثم اضغط «أرسل إجابتي».',
+  fill: 'أكمل الفراغ بالكلمة أو العدد المناسب.',
+  order: 'رتّب العناصر بالترتيب الصحيح: اضغط عليها واحداً بعد الآخر.',
+  match: 'صِل كل عنصر بما يناسبه من العمود الآخر.',
+  self: 'أجب بكلماتك ثم قارن إجابتك بالنموذج وقيّم نفسك.',
+  pick: 'أجب عن الفقرة المطلوبة فقط.',
+};
+const TASK_ASSEMBLE = {
+  words: 'رتّب الكلمات المفرّقة لتكوّن جملة صحيحة: اضغط على كل كلمة بحسب موضعها.',
+  letters: 'ركّب الكلمة من الحروف المفرّقة: اضغط على الحروف بالترتيب الصحيح.',
+  digits: 'ركّب العدد من الأرقام: اضغط على الأرقام بالترتيب الصحيح، وانتبه فبعضها زائد.',
+};
+// الإجابة الكتابية (غير الحرة) تُصحَّح تلقائياً عند تطابق 80٪، والحرة (المقال) بتقييم الطالب نفسه. والجواب الرقمي يُكتب بلوحة أرقام.
+const TASK_SELF_AUTO = 'اكتب إجابتك ثم اضغط «أرسل إجابتي»؛ تُصحَّح تلقائياً إذا طابقت النموذج 80٪ فأكثر.';
+const TASK_FILL_NUMBER = 'اكتب العدد المناسب في الفراغ.';
+export const taskOf = (q) => {
+  if (q.task) return q.task;
+  if (q.type === 'assemble') return TASK_ASSEMBLE[q.mode] || TASK_ASSEMBLE.words;
+  if (q.type === 'self') return q.free ? TASK_DEFAULT.self : TASK_SELF_AUTO;
+  if (q.type === 'fill' && isNumericAnswer(q.answer)) return TASK_FILL_NUMBER;
+  return TASK_DEFAULT[q.type] || '';
+};
 export const typeLabel = (q) => (q.type === 'self' ? SELF_LABEL[q.kind] || TYPE_LABEL.self : TYPE_LABEL[q.type]);
 export const qTitle = (q) => (q.type === 'def' ? `ما تعريف: ${q.term}؟` : q.text);
 
@@ -81,7 +109,7 @@ export function correctText(q) {
   if (q.type === 'tf') return q.answer ? 'صح' : 'خطأ';
   if (q.type === 'def' || q.type === 'mcq') return q.options[q.answer];
   if (q.type === 'order') return q.items.join(' ← ');
-  if (q.type === 'assemble') return q.answerText;
+  if (q.type === 'assemble') return q.mode === 'digits' ? groupDigits(q.answerText) : q.answerText;
   if (q.type === 'self') return q.model;
   if (q.type === 'tfx') return q.answer ? 'صح' : `خطأ، والصواب: ${q.fix}`;
   if (q.type === 'pick') return q.items.map((it, i) => `${i + 1}) ${qTitle(it)} ${correctText(it)}`).join('\n');
@@ -95,7 +123,7 @@ export function answerText(q, a) {
   if (q.type === 'tf') return a ? 'صح' : 'خطأ';
   if (q.type === 'def' || q.type === 'mcq') return q.options[a];
   if (q.type === 'order') return a.map((i) => q.items[i]).join(' ← ');
-  if (q.type === 'assemble') return pickedTexts(q, a).join(q.mode === 'words' ? ' ' : '');
+  if (q.type === 'assemble') { const t = pickedTexts(q, a).join(q.mode === 'words' ? ' ' : ''); return q.mode === 'digits' ? groupDigits(t) : t; }
   if (q.type === 'self') return (a.oral ? 'أجاب شفهياً' : (a.orig !== undefined ? a.orig : a.text)) || 'لم تكتب إجابة';
   if (q.type === 'tfx') return `${a.v === true ? 'صح' : a.v === false ? 'خطأ' : 'لم تحدد'}${(a.orig !== undefined ? a.orig : a.text) ? `، ${a.orig !== undefined ? a.orig : a.text}` : ''}`;
   if (q.type === 'pick') {

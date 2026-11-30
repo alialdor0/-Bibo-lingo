@@ -1,13 +1,14 @@
 // صوت بيبو لكل حالة. أي فشل صامت لا يوقف التطبيق (نفس أسلوب feedback.js).
-// على الآيفون لا يُسمع الصوت مع مفتاح الصامت إلا بالإعداد playsInSilentMode.
+// نُنشئ مشغّلاً واحداً لكل صوت ونعيد استعماله، ولا نُتلفه أثناء التشغيل (إنشاء المشغّلات وإتلافها في كل مرة قد يوقف
+// التطبيق على بعض أجهزة أندرويد). على الآيفون لا يُسمع الصوت مع مفتاح الصامت إلا بالإعداد playsInSilentMode.
 import { BIBO_SOUNDS } from '../data/biboAssets';
 
-let active = null; let sub = null; let modeReady = false;
+const players = {};
+let current = null; let modeReady = false;
 
 export function stopBiboSound() {
-  try { if (sub) sub.remove(); } catch (e) {}
-  try { if (active) active.remove(); } catch (e) {}
-  active = null; sub = null;
+  try { if (current) { current.pause(); current.seekTo(0); } } catch (e) {}
+  current = null;
 }
 
 export async function playBiboSound(state) {
@@ -17,12 +18,10 @@ export async function playBiboSound(state) {
     const audio = require('expo-audio');
     if (!modeReady) { modeReady = true; try { await audio.setAudioModeAsync({ playsInSilentMode: true }); } catch (e) {} }
     stopBiboSound();
-    const p = audio.createAudioPlayer(file);
-    p.volume = 0.85;
-    active = p;
-    sub = p.addListener('playbackStatusUpdate', (st) => {
-      if (st && st.didJustFinish) { try { if (sub) sub.remove(); p.remove(); } catch (e) {} if (active === p) { active = null; sub = null; } }
-    });
+    let p = players[state];
+    if (!p) { p = audio.createAudioPlayer(file); p.volume = 0.85; players[state] = p; }
+    current = p;
+    try { p.seekTo(0); } catch (e) {}
     p.play();
     return true;
   } catch (e) { return false; }
