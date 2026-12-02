@@ -2,7 +2,7 @@
 // ثلاث وحدات: جغرافية العراق، وتاريخنا وحضارتنا وهويتنا، والتربية الوطنية والاجتماعية. كل درس باب مستقل في التطبيق.
 // الكتاب لا يحدد الفصل الدراسي لكل وحدة، فجعلنا ما ينتهي بصفحة 64 في الفصل الأول، وما بعدها في الفصل الثاني.
 // أرقام الصفحات هي أرقام صفحات الكتاب المطبوع.
-import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from './qhelp';
+import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from '../qhelp';
 import { P5_SOC_SUMMARIES } from './p5-social-summaries';
 
 const assign = makeAssign('p5-soc');
