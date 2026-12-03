@@ -11,8 +11,8 @@ const tf = { id: 'q3', type: 'tf', text: 'ع', answer: true };
 
 test('خطوات المساعدة بحسب نوع السؤال', () => {
   assert.deepEqual(helpSteps(mcq).map((s) => s.kind), ['where', 'eliminate', 'eliminate']);
-  assert.deepEqual(helpSteps(fill).map((s) => s.kind), ['where', 'letter']);
-  assert.deepEqual(helpSteps(tf), []);                       // بلا pageRef لا توجد خطوة
+  assert.deepEqual(helpSteps(fill).map((s) => s.kind), ['where', 'letter', 'mask']);
+  assert.deepEqual(helpSteps(tf).map((s) => s.kind), ['think']);   // بلا pageRef: تلميح التفكير فقط
   assert.deepEqual(helpSteps({ type: 'self' }), []);         // الكتابي له تلميحاته الخاصة
   assert.equal(helpSteps({ ...mcq, options: ['أ', 'ب'] }).filter((s) => s.kind === 'eliminate').length, 0);
 });
