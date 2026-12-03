@@ -10,6 +10,7 @@ import AnswerBlock from '../components/AnswerBlock';
 import { assistSummary } from '../utils/hints';
 import Celebrate from '../components/Celebrate';
 import { resultCheer } from '../utils/cheer';
+import { callName } from '../utils/addressee';
 import { biboStateForPercent } from '../utils/biboState';
 import BiboCharacter from '../components/BiboCharacter';
 import BiboMsg from '../components/BiboMsg';
@@ -22,7 +23,8 @@ import { Btn, Card, Chip, Collapsible, Row, Txt } from '../components/UI';
 const tomorrowKey = () => ymd(addDays(new Date(), 1));
 
 export default function ExamResult({ exam, result, answers, onRetry, onExit, onOpenChapter, onOpenPage, onOpenRescue, onOpenErrors, onOpenLesson, lessonWeak }) {
-  const { theme, gradeId, patchGrade } = useApp();
+  const { theme, gradeId, patchGrade, user, settings } = useApp();
+  const nm = callName(user, settings);
   const [laterDone, setLaterDone] = useState(false);
   const [openSec, setOpenSec] = useState(null); // يُحسب الافتراضي بعد معرفة عدد الأخطاء
   const pass = result.percent >= PASS_MARK;
@@ -62,6 +64,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
     <ScrollView contentContainerStyle={{ padding: 20 }}>
       <Celebrate>
       <Card style={{ alignItems: 'center' }}>
+        {nm ? <Txt weight="700" color={theme.sub} style={{ textAlign: 'center', marginBottom: 4 }}>{`${nm}، هذه نتيجتك`}</Txt> : null}
         <Txt size={52} weight="800" color={pass ? theme.primary : theme.danger} style={{ textAlign: 'center' }}>{result.percent}</Txt>
         <Txt style={{ textAlign: 'center' }}>من 100</Txt>
         <Txt size={34} color={theme.accent} accessibilityLabel={starsLabel(starsFor(result.percent))} style={{ textAlign: 'center', marginTop: 2 }}>{starsText(starsFor(result.percent))}</Txt>

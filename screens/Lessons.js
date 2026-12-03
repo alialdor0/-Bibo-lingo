@@ -2,12 +2,14 @@ import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { lessonChapters, lessonDone, nextLesson } from '../utils/lessons';
+import { callName, callTag } from '../utils/addressee';
 import BiboCharacter from '../components/BiboCharacter';
 import { Back, Btn, Card, Txt } from '../components/UI';
 
 // قائمة الأبواب التي لها دروس «خطوة بخطوة»، مجمّعة بحسب المادة، مع ما تعلّمه الطالب وما بقي.
 export default function Lessons({ onBack, onOpenLesson }) {
-  const { theme, gradeId, progress } = useApp();
+  const { theme, gradeId, progress, user, settings } = useApp();
+  const tag = callTag(callName(user, settings));
   const gp = progress[gradeId] || {};
   const list = lessonChapters(gradeId);
   const done = list.filter((l) => lessonDone(gp, l.key)).length;
@@ -18,7 +20,7 @@ export default function Lessons({ onBack, onOpenLesson }) {
       <Back onPress={onBack} label="رجوع" />
       <Txt size={26} weight="800" accessibilityRole="header">تعلّم خطوة بخطوة</Txt>
       <BiboCharacter state="idea" silent size={60} layout="row" style={{ marginVertical: 10 }}
-        message={list.length ? 'أشرح لك كل باب بخطوات صغيرة، ثم تتمرن معي خطوة خطوة. اختر باباً لنبدأ.' : 'لا توجد دروس بالخطوات لهذا الصف بعد. سنضيفها قريباً.'} />
+        message={list.length ? `أهلاً${tag}! أشرح لك كل باب بخطوات صغيرة، ثم تتمرن معي خطوة خطوة. اختر باباً لنبدأ.` : 'لا توجد دروس بالخطوات لهذا الصف بعد. سنضيفها قريباً.'} />
       {list.length ? <Txt color={theme.sub} style={{ marginBottom: 8 }}>{`تعلّمت ${done} من ${list.length} أبواب`}</Txt> : null}
       {next ? <Btn title={`ابدأ: ${next.title}`} onPress={() => onOpenLesson(next)} /> : null}
       {subjects.map((s) => (

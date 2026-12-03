@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Linking, Platform, ScrollView, Share, Switch, View } from 'react-native';
 import { useApp } from '../context/AppContext';
+import { firstName } from '../utils/addressee';
 import { SECTIONS, findGrade } from '../data/stages';
 import { addSnapshot, deleteSnapshot, fmtWhen, listSnapshots, makeBackupText, parseBackup, previewOf, readBackupText } from '../utils/backup';
 import { testSound } from '../utils/feedback';
@@ -219,6 +220,12 @@ export default function Settings({ onChangeGrade, innerBack }) {
         </Row>
       </Card>
   );
+  const B_name = (
+      <Card>
+        <Txt weight="700" size={18} style={{ marginBottom: 6 }}>مخاطبتي باسمي</Txt>
+        <Toggle label="ذكر اسمي في التمارين والدروس" hint={`يخاطبك التطبيق باسمك الأول (${firstName(user && user.name) || 'كما في معلوماتك'}) في الأسئلة والدروس وتعليقات بيبو`} value={settings.useName !== false} onChange={(v) => updateSettings({ useName: v })} />
+      </Card>
+  );
   const B_tts = (
       <Card>
         <Txt weight="700" size={18} style={{ marginBottom: 6 }}>القراءة الصوتية</Txt>
@@ -337,7 +344,7 @@ export default function Settings({ onChangeGrade, innerBack }) {
     { key: 'sound', icon: '🔊', title: 'الأصوات والقراءة', sub: `${settings.sfx ? 'المؤثرات مفعّلة' : 'المؤثرات متوقفة'}، ${ttsAvailable() ? 'القراءة الصوتية متاحة' : 'القراءة غير متاحة'}`, blocks: [B_sfx, B_tts] },
     { key: 'bibo', icon: '🐦', title: 'بيبو المعلم', sub: `${({ quiet: 'هادئ', normal: 'معتدل', full: 'كثير' })[settings.biboLevel || 'normal']}${settings.biboHelper === false ? '، الزر مخفي' : ''}`, blocks: [B_bibo] },
     { key: 'notif', icon: '🔔', title: 'الإشعارات والتذكيرات', sub: settings.notifications && !settings.offline ? 'مفعّلة' : 'متوقفة', blocks: [B_notif] },
-    { key: 'learn', icon: '🧭', title: 'التعلم والرئيسية', sub: `الاختبارات الكتابية: ${({ ask: 'أسأل كل مرة', all: 'كل الأسئلة', nowrite: 'بلا كتابة' })[settings.modePref || 'ask']}${settings.simpleHome ? '، الوضع البسيط' : ''}`, blocks: [B_mode, B_home] },
+    { key: 'learn', icon: '🧭', title: 'التعلم والرئيسية', sub: `الاختبارات الكتابية: ${({ ask: 'أسأل كل مرة', all: 'كل الأسئلة', nowrite: 'بلا كتابة' })[settings.modePref || 'ask']}${settings.simpleHome ? '، الوضع البسيط' : ''}`, blocks: [B_mode, B_name, B_home] },
     { key: 'security', icon: '🔒', title: 'الأمان والخصوصية', sub: `${settings.appPin ? 'قفل التطبيق مفعّل' : 'قفل التطبيق غير مفعّل'}، ${myPin ? 'ملفك محمي' : 'ملفك غير محمي'}`, blocks: [B_lock, B_studentLock] },
     { key: 'content', icon: '📦', title: 'المحتوى والعمل دون اتصال', sub: 'ما هو مضمَّن وجاهز دون إنترنت', blocks: [<ContentManager key="cm" />] },
     { key: 'privacy', icon: '📄', title: 'سياسة الخصوصية وشروط الاستخدام', sub: 'ما يحفظه التطبيق وما لا يرسله', blocks: [<PolicyText key="pt" />] },

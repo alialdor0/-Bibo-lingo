@@ -8,6 +8,7 @@ import { isOfficialKind } from '../utils/examPolicy';
 import { appendEvents, makeEvent } from '../utils/learningEvents';
 import { lookupQ } from '../utils/qindex';
 import { relatedIdea } from '../utils/explain';
+import { callName, callTag } from '../utils/addressee';
 import { addTo, todayKey } from '../utils/activity';
 import { fail, success, successCombo } from '../utils/feedback';
 import { assistSummary } from '../utils/hints';
@@ -37,7 +38,8 @@ const sectionFor = (gradeId, q) => {
 };
 
 export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpenRescue, onOpenErrors, onOpenLesson, initialAnswers, finishAtOnce, elapsedSecs }) {
-  const { theme, gradeId, progress, patchGrade, settings, updateSettings } = useApp();
+  const { theme, gradeId, progress, patchGrade, settings, updateSettings, user } = useApp();
+  const nm = callName(user, settings);
   const [flags, setFlags] = useState({});
   const [navOpen, setNavOpen] = useState(false);
   const [idx, setIdx] = useState(0);
@@ -191,7 +193,10 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
       <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 }}>
         <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
           <Pressable accessibilityRole="button" accessibilityLabel="خروج من الاختبار" onPress={confirmExit} style={{ minWidth: 48, minHeight: 44, justifyContent: 'center' }}><Txt color={theme.danger} weight="700">✕ خروج</Txt></Pressable>
-          <Txt weight="800" size={17} accessibilityRole="header">{`سؤال ${idx + 1} من ${qs.length}`}</Txt>
+          <View accessible accessibilityRole="header" accessibilityLabel={`${nm ? `${nm}، ` : ''}سؤال ${idx + 1} من ${qs.length}`} style={{ alignItems: 'center' }}>
+            <Txt weight="800" size={17}>{`سؤال ${idx + 1} من ${qs.length}`}</Txt>
+            {nm ? <Txt size={12} color={theme.sub}>{`تمرين ${nm}`}</Txt> : null}
+          </View>
           {timed ? (settings.hideTimer
             ? <Pressable accessibilityRole="button" accessibilityLabel="أظهر المؤقت" onPress={() => updateSettings({ hideTimer: false })} style={{ minHeight: 44, justifyContent: 'center' }}><Txt color={theme.sub}>⏱ مخفي</Txt></Pressable>
             : <View accessible accessibilityLabel={`اختبار موقّت. الوقت المتبقي ${fmtTime(left)}`} style={{ borderWidth: 1.5, borderColor: tone, backgroundColor: `${tone}22`, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 4 }}><Txt weight="800" color={tone}>{`⏱ ${fmtTime(left)}`}</Txt></View>)
@@ -256,7 +261,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
                 <Txt size={20} weight="800" color={mark === 'ok' ? theme.primary : theme.danger}>{mark === 'ok' ? '✓ صح' : '✗ خطأ'}</Txt>
                 {mark === 'ok' && pop && pop.q === q.id ? <Txt weight="800" color={theme.accent}>{`+${pop.gain} 🪶`}</Txt> : null}
                 {mark === 'ok' && streakCheer(streak) ? <Txt weight="700" color={theme.accent}>{`🔥 ${streakCheer(streak)}`}</Txt> : null}
-                <BiboCharacter state={mark === 'ok' ? 'celebrate' : 'encourage'} silent intensity={1 + Math.min(1.2, streak * 0.25)} size={48} layout="row" message={feedbackLine({ ok: mark === 'ok', seed: q.id, chosen: answerText(q, answers[q.id]), correct: correctText(q), why: q.why, pageRef: q.pageRef, chapter: hit && hit.ch ? hit.ch.title : '', helps: helpN, answered: answers[q.id] !== undefined })} style={{ marginTop: 6 }} />
+                <BiboCharacter state={mark === 'ok' ? 'celebrate' : 'encourage'} silent intensity={1 + Math.min(1.2, streak * 0.25)} size={48} layout="row" message={feedbackLine({ ok: mark === 'ok', seed: q.id, chosen: answerText(q, answers[q.id]), correct: correctText(q), why: q.why, pageRef: q.pageRef, chapter: hit && hit.ch ? hit.ch.title : '', helps: helpN, answered: answers[q.id] !== undefined , tag: callTag(nm) })} style={{ marginTop: 6 }} />
                 {mark === 'bad' ? <AnswerBlock q={q} answer={answers[q.id]} text={correctText(q)} style={{ marginTop: 6 }} /> : null}
               </Card>
             </View>
