@@ -16,7 +16,7 @@ a = ap.parse_args()
 OCR_LANG = os.environ.get('OCR_LANG', 'ara+eng')
 GRADES_ONLY = [g.strip() for g in os.environ.get('BOOK_GRADES', '').split(',') if g.strip()]      # فارغ = كل الصفوف
 TEXT_ONLY = [g.strip() for g in os.environ.get('TEXT_ONLY_GRADES', '').split(',') if g.strip()]  # صفوف بلا صور صفحات
-VERSION = 7  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
+VERSION = 8  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
 
 def sha1(path):
     h = hashlib.sha1()
@@ -51,13 +51,15 @@ def extract_text(pdf, n):
     try:
         from pdfminer.high_level import extract_pages
         from pdfminer.layout import LAParams
-        from arabic_text import page_blocks_ex, text_to_blocks, text_quality, is_garbled
+        from arabic_text import page_blocks_ex, text_to_blocks, text_quality, is_garbled, damage_ratio
         lp = LAParams(char_margin=2.0, line_margin=0.5, boxes_flow=None)
         for i, layout in enumerate(extract_pages(pdf, laparams=lp), 1):
             try: b3 = page_blocks_ex(layout)
             except Exception: b3 = []
             # كلمات مقطّعة إلى حروف: نعيد المحاولة بفاصل أوسع بين الكلمات ونختار الأنظف، وإلا نتركها للتعرف الضوئي
-            if b3 and is_garbled('\n'.join(x for _, x, _ in b3)):
+            if b3 and damage_ratio('\n'.join(x for _, x, _ in b3)) > 0.02:
+                bad.add(i)   # رموز تالفة من ترميز الخط: توسيع الفراغ بين الكلمات لا يفيد، والعلاج بالتعرف الضوئي
+            elif b3 and is_garbled('\n'.join(x for _, x, _ in b3)):
                 best = (text_quality('\n'.join(x for _, x, _ in b3))[0], b3)
                 for gr in (0.45, 0.7, 1.0):
                     try: alt = page_blocks_ex(layout, gap_ratio=gr)
@@ -90,18 +92,22 @@ def ocr_missing(pdf, text, ink, bad=()):
         import pytesseract
         from arabic_text import text_quality
     except Exception: return pages
+    ar = lambda s: len(re.findall(r'[\u0621-\u064A]', s))
     for i in range(1, len(ink) + 1):
         if i not in bad and (len(text.get(str(i), '').strip()) >= 40 or ink[i - 1] < 0.02): continue
         tmp = tempfile.mkdtemp()
         try:
-            subprocess.run(['pdftoppm', '-f', str(i), '-l', str(i), '-r', '200', '-gray', '-png', pdf, os.path.join(tmp, 'o')], check=True)
+            # الصفحة التالفة الترميز نقرؤها بدقة أعلى، فالتشكيل والنقاط الصغيرة تحتاجها
+            subprocess.run(['pdftoppm', '-f', str(i), '-l', str(i), '-r', '300' if i in bad else '200', '-gray', '-png', pdf, os.path.join(tmp, 'o')], check=True)
             png = glob.glob(os.path.join(tmp, 'o-*.png'))[0]
             t = pytesseract.image_to_string(Image.open(png), lang=OCR_LANG, timeout=90)
             t = unicodedata.normalize('NFKC', t)
             t = re.sub(r'[\u064B-\u065F\u0670\u0640\u200e\u200f\u202a-\u202e\u2066-\u2069]', '', t)
             t = '\n'.join(ln.strip() for ln in t.split('\n') if ln.strip())
             # لا نستبدل نصاً بآخر أسوأ منه: نقارن الجودة قبل القبول
-            if len(t) >= 20 and (i not in bad or text_quality(t)[0] < text_quality(text.get(str(i), ''))[0]): text[str(i)] = t; pages.append(i)
+            orig = text.get(str(i), '')
+            # صفحة نصها تالف: لا نقبل نتيجة تعرف ضوئي إلا إن بقي فيها معظم حروفها العربية وكانت أنظف (وإلا فهي أسوأ)
+            if len(t) >= 20 and (i not in bad or (ar(t) >= 0.5 * ar(orig) and text_quality(t)[0] < text_quality(orig)[0])): text[str(i)] = t; pages.append(i)
         except Exception as e:
             print('تعذر التعرف الضوئي للصفحة', i, e, file=sys.stderr)
         finally:
@@ -136,13 +142,22 @@ def convert(pdf, out, meta_base, side, text_only=False):
     text, blocks, headings, bad = extract_text(pdf, n)
     ocr_pages = ocr_missing(pdf, text, ink, bad)
     if bad: print(f'  صفحات نصها مقطّع: {len(bad)}، أُعيدت بالتعرف الضوئي: {len([p for p in ocr_pages if p in bad])}')
+    damaged = []
     try:
-        from arabic_text import text_to_blocks
+        from arabic_text import text_to_blocks, strip_damage, DAMAGE
         for pg in ocr_pages: blocks[str(pg)] = text_to_blocks(text[str(pg)])
-    except Exception: pass
+        # ما لم يُقرأ بالتعرف الضوئي: نسجّل الصفحات التالفة ثم ننظف نصها (حذف الرموز التالفة وإصلاح ازدواج الهمزة)
+        for k in list(text):
+            if int(k) in ocr_pages: continue
+            if DAMAGE in text[k]: damaged.append(int(k))
+            text[k] = strip_damage(text[k])
+            if k in blocks: blocks[k] = [(kind, strip_damage(x)) for kind, x in blocks[k]]
+    except Exception as e: print('تعذر تنظيف النص:', e, file=sys.stderr)
+    damaged.sort()
+    if damaged: print(f'  تنبيه: {len(damaged)} صفحة ترميز خطها تالف ولم يُقرأ نصها بالتعرف الضوئي (يلزم tesseract-ocr-ara): {damaged[:15]}')
     # البيانات الصغيرة (العنوان والفهرس...) داخل التطبيق، أما النص الكامل فملف منفصل يُحمَّل عند فتح الكتاب فقط
     meta = dict(meta_base, count=n, offset=int(side.get('offset', 0)), size=[W, H], sheet={'cols': a.cols, 'rows': a.rows},
-                sample=False, textOnly=bool(text_only), toc=(side.get('toc') or auto_toc(headings)), ocr=ocr_pages)
+                sample=False, textOnly=bool(text_only), toc=(side.get('toc') or auto_toc(headings)), ocr=ocr_pages, damaged=damaged)
     json.dump(meta, open(os.path.join(out, 'book.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     json.dump({'text': text, 'blocks': blocks}, open(os.path.join(out, 'data.yml'), 'w', encoding='utf-8'), ensure_ascii=False)
     imgs = ', '.join(f"require('./s{s + 1}.jpg')" for s in range(sheets))

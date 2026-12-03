@@ -14,7 +14,12 @@ def _glyphs(layout):
             for c in o: walk(c)
     walk(layout); return out
 
-def _is_mark(t): return all(unicodedata.category(ch) == 'Mn' for ch in t)
+# علامات التشكيل بصيغة العرض (فتحة وضمة وكسرة وشدة ومركباتها): تُخرجها بعض الخطوط رموزاً بعرض صفر وسط الكلمة.
+# تطبيعها يعطي «مسافة + علامة»، فتتقطع الكلمة (النب ي، يهت م). لذلك تُعامل علامةً وتُحذف.
+PRES_DIAC = re.compile(r'[\uFC5E-\uFC63\uFCF2-\uFCF4\uFE70-\uFE7F]')
+def _is_mark(t):
+    if all(unicodedata.category(ch) == 'Mn' for ch in t): return True
+    return bool(PRES_DIAC.search(t)) and not PRES_DIAC.sub('', t).strip()
 
 def _dedupe(gl):
     # بعض الكتب ترسم الحرف مرتين بإزاحة صغيرة لتعطي أثر الخط العريض، فيُستخرج مكرراً
@@ -158,6 +163,8 @@ def _flow_blocks_single(gl, gap_ratio=0.28):
         if not txt.strip(): continue
         names = [str(getattr(g, 'fontname', '')).lower() for g in base]
         bold = sum(1 for n in names if 'bold' in n or 'black' in n or 'heavy' in n) / max(len(names), 1)
+        # سطر خطه من خطوط المصحف (QCF_P001 مثلاً): رموزه تخرج حروفاً لاتينية بلا معنى، فنضع مكانه ملاحظة
+        if names and sum(1 for n in names if QURAN_FONT.search(n)) / len(names) > 0.5: txt = QURAN_NOTE
         lines.append({'t': txt, 'x0': min(g.x0 for g in base), 'x1': max(g.x1 for g in base), 'cy': r['cy'],
                       'size': _median([round(g.size * 2) / 2 for g in base]), 'bold': bold, 'n': len(txt)})
     # أرقام الصفحات المنفردة تُحذف (يعرضها القارئ في رأس الصفحة)
@@ -264,8 +271,12 @@ def _line_text(glyphs, gap_ratio):
         else: units.append((k, t))
     return ' '.join(t for _, t in reversed(units))
 
-PRES = re.compile(r'[\uFB50-\uFDFF\uFE70-\uFEFF]')
+# أشكال العرض «ب» (FE70-FEFF) هي ما تُخرجه خطوط كثيرة للنص العربي العادي، فلا تدل وحدها على خط قرآني.
+# أما «أ» (FB50-FDFF) فنادرة في النص العادي (سوى بعض لامات الربط)، وكثرتها في سطر تعني رموز خط المصحف.
+PRES = re.compile(r'[\uFB50-\uFDFF]')
 KEEP_PRES = set('\uFDF2\uFDFA\uFDFB')
+# خطوط المصحف تُعرف بأسمائها: QCF_P001 ... (مجمع الملك فهد) وغيرها.
+QURAN_FONT = re.compile(r'qcf|kfgqpc|uthman|quran|mushaf|hafs|amiriquran', re.I)
 MARKS = re.compile(r'[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]')
 QURAN_NOTE = '[آيات قرآنية بخط خاص، لا يتوفر نصها هنا]'
 
@@ -274,7 +285,7 @@ def _finish(txt):
     if len(chars) >= 4:
         pres = [c for c in chars if PRES.match(c) and c not in KEEP_PRES]
         if len(pres) / len(chars) > 0.5: return QURAN_NOTE
-    t = unicodedata.normalize('NFKC', txt)
+    t = unicodedata.normalize('NFKC', PRES_DIAC.sub('', txt))
     t = MARKS.sub('', t)   # حركات التشكيل تُحذف: مواضعها في هذه الملفات غير موثوقة وقد تغيّر النطق
     t = re.sub(r'[\u200e\u200f\u202a-\u202e\u2066-\u2069]', '', t)
     return re.sub(r'[ \t]+', ' ', t).strip()
@@ -303,16 +314,34 @@ def _post(t):
 _AR_WORD = re.compile(r'[\u0621-\u064A]+')
 _ALLOWED_SINGLE = set('وأبتثجحخدذرزسشصضطظعغفقكلمنهي')   # حروف الترقيم الهجائي مثل (أ) (ب) تُحتسب قليلة
 
+DAMAGE = '\ufffd'   # رمز الاستبدال: تضعه الأداة حين لا يعرف الخط حرفاً (ترميز تالف في الملف)
+_AR_LETTER = re.compile(r'[\u0621-\u064A]')
+
+def damage_ratio(text):
+    """نسبة الرموز التالفة (U+FFFD) إلى حروف النص العربي. بعض دور النشر تُخرج خطوطاً ينقصها ربط الحروف بالنص،
+    فتضيع ألفات وسينات وصادات... ولا يمكن استعادتها من طبقة النص، ويلزمها التعرف الضوئي على صورة الصفحة."""
+    t = text or ''
+    d = t.count(DAMAGE)
+    return d / max(len(_AR_LETTER.findall(t)) + d, 1)
+
 def text_quality(text):
     """يرجع (درجة، عدد الكلمات): كلما صغرت الدرجة كان النص أنظف. 0 تعني سليماً."""
     words = _AR_WORD.findall(text or '')
     n = len(words)
-    if n < 8: return 0.0, n
+    dmg = min(1.0, damage_ratio(text) * 10)      # 2٪ رموز تالفة تعطي 0.2، أي فوق حدّ القبول
+    if n < 8: return dmg, n
     singles = sum(1 for w in words if len(w) == 1)
     avg = sum(len(w) for w in words) / n
-    score = singles / n + (0.5 if avg < 2.4 else 0.0)
+    score = singles / n + (0.5 if avg < 2.4 else 0.0) + dmg
     return score, n
+
+def strip_damage(t):
+    """ما بقي من تلف بعد تعذّر التعرف الضوئي: نحذف الرموز التالفة، ونصلح ازدواج الهمزة (اأ، اإ، وؤ) الناتج عن
+    خطوط ترسم الألف والهمزة رمزين، فتخرج «أقرأ» هكذا «اأقراأ»."""
+    t = (t or '').replace(DAMAGE, '')
+    t = re.sub(r'ا(?=[أإ])', '', t)
+    return re.sub(r'و(?=ؤ)', '', t)
 
 def is_garbled(text, limit=0.18):
     score, n = text_quality(text)
-    return n >= 8 and score > limit
+    return score > limit and (n >= 8 or damage_ratio(text) > 0.02)
