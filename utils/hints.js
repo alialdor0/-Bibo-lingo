@@ -1,7 +1,7 @@
 // التلميحات وتعبئة الإجابة في الأسئلة الكتابية، مع الخصم من درجة السؤال.
 // القاعدة: كل تلميح (كلمة تالية من الإجابة النموذجية) يخصم 10٪، وتعبئة الإجابة كاملة تخصم 50٪،
 // ولا يزيد الخصم عن 50٪ مهما كثرت التلميحات.
-import { cleanWord, isNumericAnswer, normalizeDigits } from './arabic';
+import { cleanWord, isFraction, isNumericAnswer, normalizeDigits } from './arabic';
 
 export const HINT_COST = 0.1;
 export const FILL_PENALTY = 0.5;
@@ -52,18 +52,20 @@ export function assistSummary(details, answers) {
 }
 
 export const lettersWord = (n) => (n >= 3 && n <= 10 ? 'حروف' : 'حرفاً');
+// عدد الحروف بصيغة سليمة بعد «من»: حرف واحد، حرفين، 5 حروف، 12 حرفاً.
+export const lettersCount = (n) => (n === 1 ? 'حرف واحد' : n === 2 ? 'حرفين' : `${n} ${lettersWord(n)}`);
 
 // تلميحات الكتابة متدرجة ولا تكشف الحل سريعاً: أين أبحث (إن عُرفت الصفحة)، ثم أول حرف من الكلمة التالية، ثم الكلمة نفسها.
 // n عدد التلميحات المستعملة قبل هذا الطلب. كل طلب يخصم 10٪ كما سبق.
 export function writingHintStep(q, typed, model, n) {
-  if (isNumericAnswer(model)) return numberHintStep(q, model, n);
+  if (isNumericAnswer(model)) return isFraction(model) ? fractionHintStep(q, model, n) : numberHintStep(q, model, n);
   const p = pieces(model); const k = matchedPrefix(typed, model);
   if (k >= p.length) return null;
   const stage = q && Number.isInteger(q.pageRef) ? (n || 0) : (n || 0) + 1; // 0 أين أبحث، 1 الحرف، 2 فأكثر الكلمة
   if (stage === 0) return { kind: 'where', line: `ابحث في صفحة ${q.pageRef} من الكتاب، فالإجابة هناك. فكّر ثم اكتب ما تتذكره.` };
   if (stage === 1) {
     const chars = Array.from(p[k]).filter((c) => /[\p{L}\p{N}]/u.test(c));
-    return { kind: 'letter', line: `الكلمة التالية تبدأ بحرف «${chars[0] || ''}» وتتكون من ${chars.length} ${lettersWord(chars.length)}. حاول تخمينها.` };
+    return { kind: 'letter', line: `الكلمة التالية تبدأ بحرف «${chars[0] || ''}» وتتكون من ${lettersCount(chars.length)}. حاول تخمينها.` };
   }
   const h = nextHint(typed, model);
   return { kind: 'word', text: h.text, word: h.word, line: `الكلمة التالية: «${h.word}». أكمل من عندك.` };
@@ -76,5 +78,15 @@ export function numberHintStep(q, model, n) {
   if (q && Number.isInteger(q.pageRef)) stages.push({ kind: 'where', line: `ابحث في صفحة ${q.pageRef} من الكتاب، فالرقم هناك.` });
   stages.push({ kind: 'digits', line: `الإجابة رقم من ${digits.length} ${digits.length === 1 ? 'خانة' : 'خانات'}.` });
   if (digits.length > 1) stages.push({ kind: 'first', line: `يبدأ الرقم بالخانة «${digits[0]}».` });
+  return stages[n || 0] || null;
+}
+
+// الإجابة كسر: أين أبحث، ثم شكل الكتابة، ثم المقام (ويبقى البسط على الطالب).
+export function fractionHintStep(q, model, n) {
+  const m = normalizeDigits(String(model)).match(/(-?\d+)\s*\/\s*(\d+)/);
+  const stages = [];
+  if (q && Number.isInteger(q.pageRef)) stages.push({ kind: 'where', line: `ابحث في صفحة ${q.pageRef} من الكتاب، فالكسر هناك.` });
+  stages.push({ kind: 'form', line: 'الإجابة كسر: عدد فوق عدد. اكتبه هكذا: البسط ثم خط مائل ثم المقام.' });
+  if (m) stages.push({ kind: 'den', line: `مقام الكسر «${m[2]}». أوجد البسط.` });
   return stages[n || 0] || null;
 }

@@ -1,5 +1,5 @@
 // تصحيح الأسئلة وحساب الدرجات.
-import { copyAccuracy, isNumericAnswer, minWords, wordsOf } from './arabic';
+import { copyAccuracy, isNumericAnswer, minWords, sameQuantity, wordsOf } from './arabic';
 import { applyPenalty } from './hints';
 import { checkAssemble, pickedTexts } from './assemble';
 import { groupDigits } from './numfmt';
@@ -70,7 +70,11 @@ export function gradeQuestion(q, a) {
   // الاختبار الشفهي: ولي الأمر يقيّم الإجابة مباشرة (0 أو 0.5 أو 1) لأي نوع سؤال.
   if (a && typeof a === 'object' && !Array.isArray(a) && a.oral) return Math.max(0, Math.min(1, a.rate || 0));
   switch (q.type) {
-    case 'fill': return [q.answer, ...(q.accepted || [])].some((x) => norm(x) === norm(a)) ? 1 : 0;
+    // أكمل الفراغ: مطابقة النص بعد التوحيد، وإن كان الجواب عدداً فبقيمته (7 000 = 7,000 = ٧٠٠٠، و«5 سم» تقبل 5).
+    case 'fill': {
+      const keys = [q.answer, ...(q.accepted || [])];
+      return keys.some((x) => norm(x) === norm(a) || sameQuantity(a, x) === true) ? 1 : 0;
+    }
     case 'tf': return a === q.answer ? 1 : 0;
     case 'def':
     case 'mcq': return a === q.answer ? 1 : 0;
