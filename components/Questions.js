@@ -3,6 +3,7 @@ import { AccessibilityInfo, Alert, Pressable, Text, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { Btn, Card, Chip, Field, Pill, Row, Txt } from './UI';
 import { levelOf } from '../utils/qlevel';
+import { assignMatch, groupLabel, matchGroups } from '../utils/matchUi';
 import AnswerBlock from './AnswerBlock';
 import BiboCharacter from './BiboCharacter';
 import { speakNow } from '../utils/speak';
@@ -112,14 +113,12 @@ function Assemble({ q, answer, onChange, revealed }) {
 function Match({ q, answer, onChange }) {
   const { theme } = useApp();
   const [sel, setSel] = useState(null);
-  const rights = useMemo(() => shuffledIndices(q.pairs.length, q.id), [q.id]);
+  // الخيار المتكرر نصاً يظهر مرة واحدة ويُستعمل بقدر تكراره (انظر utils/matchUi.js)
+  const groups = useMemo(() => matchGroups(q.pairs, shuffledIndices(q.pairs.length, q.id)), [q.id]);
   const a = answer || {};
-  const assign = (r) => {
+  const assign = (g) => {
     if (sel === null) return;
-    const next = {};
-    Object.keys(a).forEach((k) => { if (a[k] !== r) next[k] = a[k]; });
-    next[sel] = r;
-    onChange(next);
+    onChange(assignMatch(q.pairs, a, sel, g));
     setSel(null);
   };
   return (
@@ -129,7 +128,8 @@ function Match({ q, answer, onChange }) {
         <Opt read key={i} selected={sel === i} label={a[i] !== undefined ? `${p[0]} ← ${q.pairs[a[i]][1]}` : p[0]} onPress={() => setSel(sel === i ? null : i)} />
       ))}
       <Txt weight="700" color={theme.text} style={{ marginTop: 10, marginBottom: 8 }}>الخيارات</Txt>
-      {rights.map((r) => <Opt read key={r} label={q.pairs[r][1]} disabled={sel === null} onPress={() => assign(r)} />)}
+      {groups.some((g) => g.cap > 1) ? <Txt size={13} color={theme.sub} style={{ marginBottom: 6 }}>بعض الخيارات تنطبق على أكثر من عنصر، فتُستعمل أكثر من مرة. كتبنا بجانب كل منها كم بقي.</Txt> : null}
+      {groups.map((g) => <Opt read key={g.rep} label={groupLabel(q.pairs, a, g)} disabled={sel === null} onPress={() => assign(g)} />)}
     </View>
   );
 }
