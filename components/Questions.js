@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Alert, Pressable, Text, View } from 'react-native';
 import { useApp } from '../context/AppContext';
-import { Btn, Card, Chip, Field, Row, Txt } from './UI';
+import { Btn, Card, Chip, Field, Pill, Row, Txt } from './UI';
+import { levelOf } from '../utils/qlevel';
 import AnswerBlock from './AnswerBlock';
 import BiboCharacter from './BiboCharacter';
 import { speakNow } from '../utils/speak';
@@ -381,7 +382,10 @@ export default function Question({ q, answer, onChange, eliminated, defer, revea
   };
   return (
     <View>
-      <Txt size={14} color={theme.sub} style={{ marginBottom: 6 }}>{typeLabel(q)}</Txt>
+      <Row style={{ flexWrap: 'wrap', marginBottom: 6 }}>
+        <Pill label={typeLabel(q)} />
+        {levelOf(q) ? <Pill icon={levelOf(q).icon} label={levelOf(q).label} a11yLabel={`المستوى: ${levelOf(q).label}. ${levelOf(q).hint}`} /> : null}
+      </Row>
       {taskOf(q) ? <Txt size={14} weight="700" color={theme.primary} style={{ marginBottom: 8 }}>{`المطلوب: ${taskOf(q)}`}</Txt> : null}
       {canSpeak ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`${qTitle(q)}. اضغط لسماع السؤال`} accessibilityHint="يقرأ السؤال بصوت عالٍ" onPress={toggleSpeak}

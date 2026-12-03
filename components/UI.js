@@ -23,7 +23,8 @@ export const Row = ({ style, children }) => <View style={[{ flexDirection: 'row-
 
 export function Card({ style, children }) {
   const { theme } = useApp();
-  return <View style={[{ backgroundColor: theme.card, borderColor: theme.border, borderWidth: 1, borderRadius: 14, padding: 16, marginBottom: 12 }, style]}>{children}</View>;
+  // بطاقة بحواف ناعمة وظل خفيف (الظل لا يحمل معلومة، فيبقى الحد للتباين)
+  return <View style={[{ backgroundColor: theme.card, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: 16, marginBottom: 12, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 }, style]}>{children}</View>;
 }
 
 export function Btn({ title, onPress, kind = 'primary', disabled }) {
@@ -33,7 +34,7 @@ export function Btn({ title, onPress, kind = 'primary', disabled }) {
     <Pressable
       accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!disabled }}
       disabled={disabled} onPress={() => { tap(); if (onPress) onPress(); }}
-      style={{ backgroundColor: primary ? theme.primary : 'transparent', borderColor: theme.primary, borderWidth: 1.5, borderRadius: 12, paddingVertical: 14, alignItems: 'center', opacity: disabled ? 0.45 : 1, marginTop: 8 }}>
+      style={({ pressed }) => ({ backgroundColor: primary ? theme.primary : 'transparent', borderColor: theme.primary, borderWidth: 1.5, borderRadius: 14, minHeight: 50, paddingVertical: 14, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.45 : (pressed ? 0.82 : 1), marginTop: 8 })}>
       <Txt weight="700" color={primary ? theme.onPrimary : theme.primary} style={{ textAlign: 'center' }}>{title}</Txt>
     </Pressable>
   );
@@ -44,9 +45,20 @@ export function Chip({ label, active, onPress, a11yLabel }) {
   return (
     <Pressable
       accessibilityRole="button" accessibilityLabel={a11yLabel || label} accessibilityState={{ selected: !!active }} onPress={() => { tap(); if (onPress) onPress(); }}
-      style={{ minWidth: 52, minHeight: 44, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1.5, borderColor: active ? theme.primary : theme.border, backgroundColor: active ? theme.primary : theme.card, marginLeft: 8, marginBottom: 8, alignItems: 'center' }}>
+      style={{ minWidth: 52, minHeight: 44, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1.5, borderColor: active ? theme.primary : theme.border, backgroundColor: active ? theme.primary : theme.card, marginLeft: 8, marginBottom: 8, alignItems: 'center' }}>
       <Txt weight="700" color={active ? theme.onPrimary : theme.text} style={{ textAlign: 'center' }}>{label}</Txt>
     </Pressable>
+  );
+}
+
+// شارة صغيرة للمعلومة (نوع السؤال، مستواه): نص مقروء دائماً، والأيقونة زينة
+export function Pill({ label, icon, a11yLabel }) {
+  const { theme } = useApp();
+  return (
+    <View accessible accessibilityLabel={a11yLabel || label} style={{ flexDirection: 'row-reverse', alignItems: 'center', borderWidth: 1, borderColor: theme.border, backgroundColor: theme.card, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 3, marginLeft: 6, marginBottom: 4 }}>
+      {icon ? <Txt size={12} style={{ marginStart: 4 }}>{icon}</Txt> : null}
+      <Txt size={12} weight="700" color={theme.sub}>{label}</Txt>
+    </View>
   );
 }
 

@@ -7,28 +7,32 @@ import { Alert, BackHandler, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { gradeQuestion, isAnswered } from '../utils/exam';
 import { success, fail } from '../utils/feedback';
-import { lessonBack, lessonSpeech } from '../utils/lessons';
+import { lessonBack, lessonProgress, lessonSpeech, lessonStats } from '../utils/lessons';
+import { callName, callTag } from '../utils/addressee';
 import Question from './Questions';
 import BiboCharacter from './BiboCharacter';
 import ListenBar from './ListenBar';
-import { Back, Btn, Card, Txt } from './UI';
+import { Back, Bar, Btn, Card, Txt } from './UI';
 
 // خطوة التمرين الموجّه تُعرض كسؤال اختيار عادي: الجواب الصحيح أول الخيارات والتطبيق يخلط ترتيبها.
 const stepQuestion = (key, st) => ({ id: key, type: 'mcq', text: st.ask, options: st.options, answer: 0 });
 
 export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack, onComplete, lessonKey }) {
-  const { theme, gradeId, logActivity } = useApp();
+  const { theme, gradeId, logActivity, user, settings } = useApp();
+  const tag = callTag(callName(user, settings));
   const topics = lesson.topics || [];
+  const stats = useMemo(() => lessonStats(lesson), [lesson]);
   const [ti, setTi] = useState(-1);          // -1 = شاشة الترحيب، وعدد الدروس = شاشة النهاية
   const [phase, setPhase] = useState('intro'); // intro | steps | guided
   const [si, setSi] = useState(0);
   const [ans, setAns] = useState(undefined);
   const [res, setRes] = useState(null);       // null | 'ok' | 'bad'
   const [tries, setTries] = useState(0);
+  const [resume, setResume] = useState(null);  // خطوة التمرين التي نعود إليها بعد مراجعة الشرح
   const t = ti >= 0 ? topics[ti] : null;
 
   const resetStep = () => { setAns(undefined); setRes(null); setTries(0); };
-  const nextTopic = () => { setPhase('intro'); setSi(0); resetStep(); setTi(ti + 1); };
+  const nextTopic = () => { setPhase('intro'); setSi(0); resetStep(); setResume(null); setTi(ti + 1); };
   const gq = useMemo(() => (t && t.guided ? t.guided.steps.map((st, i) => stepQuestion(`g:${t.n}:${i}`, st)) : []), [ti]);
   // جمل القراءة لهذه الشاشة. تُحسب مرة لكل (درس، مرحلة، خطوة) حتى لا يعاد بناء الطابور مع كل رسم.
   const queue = useMemo(() => lessonSpeech({ lesson, chapterTitle, ti, phase, si }).map((text) => ({ text })), [ti, phase, si]);
@@ -41,7 +45,7 @@ export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack,
   const goBack = () => {
     const to = lessonBack({ ti, phase, si, topics });
     if (!to) { onBack(); return; }
-    setTi(to.ti); setPhase(to.phase); setSi(to.si); resetStep();
+    setTi(to.ti); setPhase(to.phase); setSi(to.si); resetStep(); setResume(null);
   };
   const backRef = useRef(goBack); backRef.current = goBack;
   useEffect(() => {
@@ -59,10 +63,12 @@ export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack,
       <ScrollView contentContainerStyle={{ padding: 20 }}>
         {top}
         <Txt size={24} weight="800" accessibilityRole="header">{chapterTitle}</Txt>
+        <Txt weight="700" color={theme.primary} style={{ marginTop: 4 }}>{`أهلاً بك${tag} 👋 هيا نتعلم هذا الباب معاً`}</Txt>
         {reader}
         <Card>
           <BiboCharacter state="welcome" size={64} layout="row" message={lesson.welcome || 'مرحباً بك! سنتعلم هذا الباب خطوة خطوة.'} />
-          <Txt weight="700" style={{ marginTop: 10 }}>{`دروس هذا الباب (${topics.length})`}</Txt>
+          <Txt color={theme.sub} size={14} style={{ marginTop: 10 }}>{`${stats.topics} دروس • ${stats.screens} خطوة • نحو ${stats.minutes} ${stats.minutes <= 10 ? 'دقائق' : 'دقيقة'}`}</Txt>
+          <Txt weight="700" style={{ marginTop: 6 }}>{`دروس هذا الباب (${topics.length})`}</Txt>
           {topics.map((x) => <Txt key={x.n} color={theme.sub}>{`${x.n}. ${x.title}`}</Txt>)}
         </Card>
         <Btn title="ابدأ الدرس الأول" onPress={() => setTi(0)} />
@@ -75,7 +81,7 @@ export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack,
       <ScrollView contentContainerStyle={{ padding: 20 }}>
         {top}
         <Card>
-          <BiboCharacter state="celebrate" size={64} layout="row" message="أحسنت! أنهيت كل الدروس. الآن حان وقت الأسئلة، وسأبقى بجانبك." />
+          <BiboCharacter state="celebrate" size={64} layout="row" message={`أحسنت${tag}! أنهيت كل الدروس. الآن حان وقت الأسئلة، وسأبقى بجانبك.`} />
         </Card>
         <Btn title="ابدأ الأسئلة" onPress={onStartExam} />
         <Btn title="رجوع إلى الملخص" kind="outline" onPress={onBack} />
@@ -85,6 +91,7 @@ export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack,
 
   const head = (
     <View>
+      <Bar percent={lessonProgress({ ti, phase, si, topics })} label="تقدمك في الباب" height={8} />
       <Txt color={theme.sub} size={13}>{`الدرس ${ti + 1} من ${topics.length}${t.page ? `، صفحة ${t.page}` : ''}`}</Txt>
       <Txt size={22} weight="800" accessibilityRole="header" style={{ marginBottom: 8 }}>{t.title}</Txt>
     </View>
@@ -105,7 +112,7 @@ export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack,
           {t.tip ? <Txt weight="700" style={{ marginTop: 10 }}>{`💡 ${t.tip}`}</Txt> : null}
         </Card>
         <Btn title={(t.steps || []).length ? 'اشرح لي خطوة بخطوة' : (t.guided ? 'ابدأ التمرين' : 'الدرس التالي')}
-          onPress={() => { setSi(0); setPhase((t.steps || []).length ? 'steps' : (t.guided ? 'guided' : 'intro')); if (!(t.steps || []).length && !t.guided) nextTopic(); }} />
+          onPress={() => { setSi(0); setResume(null); setPhase((t.steps || []).length ? 'steps' : (t.guided ? 'guided' : 'intro')); if (!(t.steps || []).length && !t.guided) nextTopic(); }} />
         {exitBtn}
       </ScrollView>
     );
@@ -124,8 +131,8 @@ export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack,
           <Txt>{st.body}</Txt>
           {st.eg ? <Txt weight="700" color={theme.primary} style={{ marginTop: 8 }}>{`مثال: ${st.eg}`}</Txt> : null}
         </Card>
-        <Btn title={lastStep ? (t.guided ? 'الآن جرّب بنفسك' : 'الدرس التالي') : 'الخطوة التالية'}
-          onPress={() => { if (!lastStep) setSi(si + 1); else if (t.guided) { setPhase('guided'); setSi(0); resetStep(); } else nextTopic(); }} />
+        <Btn title={lastStep ? (resume !== null ? 'العودة إلى التمرين' : (t.guided ? 'الآن جرّب بنفسك' : 'الدرس التالي')) : 'الخطوة التالية'}
+          onPress={() => { if (!lastStep) setSi(si + 1); else if (t.guided) { setPhase('guided'); setSi(resume !== null ? resume : 0); setResume(null); resetStep(); } else nextTopic(); }} />
         {si > 0 ? <Btn title="الخطوة السابقة" kind="outline" onPress={() => setSi(si - 1)} /> : null}
         {exitBtn}
       </ScrollView>
@@ -145,17 +152,18 @@ export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack,
       {head}
       {reader}
       <Card style={{ borderColor: theme.primary, borderWidth: 2 }}>
-        <Txt weight="800" color={theme.primary}>{t.bibo && t.bibo.tryIt ? t.bibo.tryIt : 'الآن دورك'}</Txt>
+        <Txt weight="800" color={theme.primary}>{t.bibo && t.bibo.tryIt ? t.bibo.tryIt : `الآن دورك${tag}`}</Txt>
         <Txt size={19} weight="800" style={{ marginVertical: 6 }}>{t.guided.text}</Txt>
         <Txt size={13} color={theme.sub}>{`الخطوة ${si + 1} من ${steps.length}`}</Txt>
       </Card>
       <Question key={g.id + tries} q={g} answer={ans} onChange={(v) => { if (res !== 'ok') { setAns(v); setRes(null); } }} />
       {res === 'bad' ? (
         <Card style={{ borderColor: theme.danger, borderWidth: 2 }}>
-          <BiboCharacter state="encourage" silent size={48} layout="row" message={`قريب! ${steps[si].hint || 'راجع خطوة الشرح وحاول ثانية.'}`} />
+          <BiboCharacter state="encourage" silent size={48} layout="row" message={`قريب${tag}! ${steps[si].hint || 'راجع خطوة الشرح وحاول ثانية.'}`} />
         </Card>
       ) : null}
-      {res === 'ok' ? <Txt weight="800" color={theme.primary} accessibilityLiveRegion="polite" style={{ marginVertical: 8 }}>✓ أحسنت، خطوة صحيحة.</Txt> : null}
+      {res === 'bad' && (t.steps || []).length ? <Btn title="راجع شرح الدرس ثم عد إلى هذه الخطوة" kind="outline" onPress={() => { setResume(si); setPhase('steps'); setSi(0); resetStep(); }} /> : null}
+      {res === 'ok' ? <Txt weight="800" color={theme.primary} accessibilityLiveRegion="polite" style={{ marginVertical: 8 }}>{`✓ أحسنت${tag}، خطوة صحيحة.`}</Txt> : null}
       {res !== 'ok'
         ? <Btn title="تحقق" disabled={!isAnswered(ans)} onPress={check} />
         : <Btn title={lastG ? (ti === topics.length - 1 ? 'أنهيت الدروس' : 'الدرس التالي') : 'الخطوة التالية'}
