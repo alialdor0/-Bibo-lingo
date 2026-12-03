@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { baseExamId } from '../utils/examPolicy';
 import { Alert, BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { getExams } from '../data/exams';
@@ -74,7 +75,7 @@ export default function Exams({ onStart, onOpenSub, subject: subjectProp, setSub
     return () => sub.remove();
   }, [subject]);
 
-  const lastOf = (ex) => [...results].reverse().find((r) => r.examId === ex.id);
+  const lastOf = (ex) => [...results].reverse().find((r) => baseExamId(r.examId) === ex.id);
   const openErr = openErrorIds(gp.errors).length;
   const sum = summarize(results);
   const doneAll = exams.filter((ex) => lastOf(ex)).length;

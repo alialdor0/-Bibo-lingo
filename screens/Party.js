@@ -6,11 +6,23 @@ import { allQuestions } from '../utils/build';
 import { qIndex } from '../utils/qindex';
 import { correctText, gradeQuestion, isAnswered, qTitle } from '../utils/exam';
 import Question from '../components/Questions';
-import { Back, Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
+import BiboCharacter from '../components/BiboCharacter';
+import { cheerFor, placeName, rankPlayers, styleFor, winnersLine } from '../utils/partyUi';
+import { Back, Bar, Btn, Card, Chip, Field, H, Row, Txt } from '../components/UI';
 
 const AUTO = ['mcq', 'def', 'tf', 'fill', 'order', 'match', 'assemble'];
 const COUNTS = [5, 8, 10, 15, 20, 0]; // 0 = كل المتاح
 const shuffle = (a) => { const x = [...a]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
+
+// صورة اللاعب: دائرة بلون لاعبه وحيوانه، وهي زينة (الاسم هو المقروء)
+const Avatar = ({ k, size = 52 }) => {
+  const st = styleFor(k);
+  return (
+    <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: st.color, alignItems: 'center', justifyContent: 'center' }}>
+      <Txt size={Math.round(size * 0.55)}>{st.emoji}</Txt>
+    </View>
+  );
+};
 
 export default function Party({ onBack }) {
   const { theme, gradeId, students } = useApp();
@@ -54,35 +66,68 @@ export default function Party({ onBack }) {
   };
 
   if (phase === 'handoff') {
+    const st = styleFor(turn);
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <Card style={{ alignItems: 'center', paddingVertical: 30 }}>
-          <Txt size={22} weight="800" style={{ textAlign: 'center' }} accessibilityRole="header">{`سلّم الجهاز إلى ${nm(turn)}`}</Txt>
-          <Txt color={theme.sub} style={{ textAlign: 'center', marginTop: 8 }}>{`دورك يا ${nm(turn)}: ${qs.length} أسئلة. لن تظهر لك إجابات من سبقك، ولن ترى نتيجتك قبل نهاية الجولة.`}</Txt>
+        <View accessible accessibilityRole="header" accessibilityLabel={`سلّم الجهاز إلى ${nm(turn)}`} style={{ backgroundColor: st.color, borderRadius: 22, alignItems: 'center', paddingVertical: 30, paddingHorizontal: 16, marginBottom: 14 }}>
+          <Txt size={64}>{st.emoji}</Txt>
+          <Txt size={14} color="#FFFFFF" style={{ marginTop: 6 }}>{turn === 0 ? 'ابدأ المنافسة' : 'جاء دورك'}</Txt>
+          <Txt size={30} weight="800" color="#FFFFFF" style={{ textAlign: 'center' }}>{nm(turn)}</Txt>
+          <Txt size={15} color="#FFFFFF" style={{ marginTop: 4 }}>{`${turn + 1} من ${names.length} لاعبين`}</Txt>
+        </View>
+        <Card>
+          <Txt weight="700">{`سلّم الجهاز إلى ${nm(turn)}، وسيجيب عن ${qs.length} ${qs.length <= 10 ? 'أسئلة' : 'سؤالاً'}.`}</Txt>
+          <Txt color={theme.sub} style={{ marginTop: 6 }}>لن تظهر لك إجابات من سبقك، ولن ترى نتيجتك قبل نهاية الجولة. جاهز؟ ⚡</Txt>
         </Card>
-        <Btn title={`أنا ${nm(turn)}، ابدأ`} onPress={() => setPhase('play')} />
+        <Btn title={`🚀 أنا ${nm(turn)}، ابدأ`} onPress={() => setPhase('play')} />
       </ScrollView>
     );
   }
   if (phase === 'play') {
-    const list = orders[turn] || qs; const q = list[i]; const last = i === list.length - 1;
+    const list = orders[turn] || qs; const q = list[i]; const last = i === list.length - 1; const st = styleFor(turn);
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
-        <Txt weight="700">{`${nm(turn)}: سؤال ${i + 1} من ${list.length}`}</Txt>
+        <View accessible accessibilityRole="header" accessibilityLabel={`${nm(turn)}: سؤال ${i + 1} من ${list.length}`} style={{ backgroundColor: st.color, borderRadius: 16, flexDirection: 'row-reverse', alignItems: 'center', padding: 12, marginBottom: 8 }}>
+          <Txt size={30} style={{ marginStart: 10 }}>{st.emoji}</Txt>
+          <View style={{ flex: 1 }}>
+            <Txt weight="800" size={18} color="#FFFFFF">{nm(turn)}</Txt>
+            <Txt size={14} color="#FFFFFF">{`سؤال ${i + 1} من ${list.length}`}</Txt>
+          </View>
+        </View>
+        <Bar percent={(i / list.length) * 100} label="تقدمك في الجولة" color={st.color} />
+        <Txt size={14} color={theme.sub} style={{ textAlign: 'center', marginBottom: 6 }}>{cheerFor(i, list.length)}</Txt>
         <Question key={`${turn}-${q.id}`} q={q} answer={ans[q.id]} onChange={(v) => setAns({ ...ans, [q.id]: v })} />
-        <Btn title={last ? (turn + 1 < names.length ? 'أنهيت دوري' : 'إنهاء الجولة') : 'التالي'} disabled={!isAnswered(ans[q.id])} onPress={last ? nextOrEnd : () => setI(i + 1)} />
+        <Btn title={last ? (turn + 1 < names.length ? '✅ أنهيت دوري' : '🏁 إنهاء الجولة') : 'التالي'} disabled={!isAnswered(ans[q.id])} onPress={last ? nextOrEnd : () => setI(i + 1)} />
       </ScrollView>
     );
   }
   if (phase === 'results') {
     const ok = (k, q) => gradeQuestion(q, (all.current[k] || {})[q.id]) === 1;
     const rows = names.map((_, k) => { const right = qs.filter((q) => ok(k, q)).length; return { k, right, pct: Math.round((right / qs.length) * 100) }; });
+    const ranked = rankPlayers(rows);
     const missed = qs.filter((q) => names.some((_, k) => !ok(k, q)));
+    const champ = winnersLine(ranked, nm);
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <Txt size={24} weight="800" accessibilityRole="header">{`نتائج الجولة${round > 1 ? ` ${round}` : ''}`}</Txt>
-        <Txt color={theme.sub} style={{ marginBottom: 8 }}>كل طالب أجاب بنفسه عن الأسئلة نفسها. هذه النتائج لا تُحفظ في سجل أحد.</Txt>
-        {rows.map((r) => <Card key={r.k}><Txt weight="800" size={18}>{nm(r.k)}</Txt><Txt>{`${r.right} صحيحة من ${qs.length} (${r.pct}%)`}</Txt></Card>)}
+        <Txt size={26} weight="800" accessibilityRole="header" style={{ textAlign: 'center' }}>{`🎉 نتائج الجولة${round > 1 ? ` ${round}` : ''} 🎉`}</Txt>
+        <BiboCharacter state="celebrate" message={champ} size={64} layout="row" />
+        <Txt color={theme.sub} size={13} style={{ marginBottom: 8, textAlign: 'center' }}>كل طالب أجاب بنفسه عن الأسئلة نفسها. هذه النتائج لا تُحفظ في سجل أحد.</Txt>
+        {ranked.map((r) => {
+          const st = styleFor(r.k);
+          return (
+            <Card key={r.k} style={{ borderColor: r.rank === 1 ? '#F59E0B' : theme.border, borderWidth: r.rank === 1 ? 2.5 : 1 }}>
+              <View accessible accessibilityLabel={`المركز ${placeName(r.rank)}: ${nm(r.k)}، ${r.right} صحيحة من ${qs.length}، ${r.pct} بالمئة`} style={{ flexDirection: 'row-reverse', alignItems: 'center' }}>
+                <Txt size={32} style={{ width: 44, textAlign: 'center' }}>{r.medal || `${r.rank}`}</Txt>
+                <Avatar k={r.k} size={46} />
+                <View style={{ flex: 1, marginEnd: 10 }}>
+                  <Txt weight="800" size={19}>{nm(r.k)}</Txt>
+                  <Txt color={theme.sub}>{`${r.right} صحيحة من ${qs.length} (${r.pct}%)`}</Txt>
+                </View>
+              </View>
+              <Bar percent={r.pct} color={st.color} label={nm(r.k)} />
+            </Card>
+          );
+        })}
         <H>كل سؤال وكل طالب</H>
         {qs.map((q, qi) => (
           <Card key={q.id}>
@@ -101,37 +146,43 @@ export default function Party({ onBack }) {
   return (
     <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
       <Back onPress={onBack} label="رجوع إلى الرئيسية" />
-      <Txt size={26} weight="800" accessibilityRole="header">الاختبار الجماعي</Txt>
-      <Txt color={theme.sub} style={{ marginBottom: 8 }}>تناوبوا على الجهاز نفسه. لكل طالب دوره ونتيجته، دون إنترنت.</Txt>
-      <H size={17}>الطلاب</H>
-      {names.map((x, k) => <Field key={k} label={`اسم الطالب ${k + 1}`} value={x} onChangeText={(v) => setName(k, v)} />)}
+      <Txt size={28} weight="800" accessibilityRole="header">🎉 الاختبار الجماعي</Txt>
+      <BiboCharacter state="celebrate" message="تنافسوا بروح طيبة! لكل لاعب لونه وحيوانه، ولكل منكم دوره ونتيجته." size={56} layout="row" />
+      <Txt color={theme.sub} style={{ marginBottom: 8 }}>تناوبوا على الجهاز نفسه، دون إنترنت.</Txt>
+      <H size={17}>👥 اللاعبون</H>
+      {names.map((x, k) => (
+        <View key={k} style={{ flexDirection: 'row-reverse', alignItems: 'center' }}>
+          <Avatar k={k} />
+          <View style={{ flex: 1, marginEnd: 10 }}><Field label={`اسم اللاعب ${k + 1} (${styleFor(k).name})`} value={x} onChangeText={(v) => setName(k, v)} /></View>
+        </View>
+      ))}
       <Row style={{ flexWrap: 'wrap' }}>
         {names.length < 4 ? <Chip label="إضافة طالب" onPress={() => setNames([...names, `الطالب ${names.length + 1}`])} /> : null}
         {names.length > 2 ? <Chip label="حذف الأخير" onPress={() => setNames(names.slice(0, -1))} /> : null}
         {names.length < 4 ? regs.slice(0, 3).map((x) => <Chip key={x} label={`أضف ${x}`} onPress={() => setNames([...names, x])} />) : null}
       </Row>
-      <H size={17}>المادة</H>
+      <H size={17}>📘 المادة</H>
       <Row style={{ flexWrap: 'wrap' }}>{idx.subjects.map((s) => <Chip key={s} label={s} active={subject === s} onPress={() => { setSubject(s); setKeys([]); }} />)}</Row>
-      <H size={17}>الفصل</H>
+      <H size={17}>🗓️ الفصل</H>
       <Row style={{ flexWrap: 'wrap' }}>
         {[[0, 'كل الفصول'], [1, 'الفصل الأول'], [2, 'الفصل الثاني']].map(([k, l]) => <Chip key={k} label={l} active={sem === k} onPress={() => { setSem(k); setKeys([]); }} />)}
       </Row>
-      <H size={17}>الوحدة</H>
+      <H size={17}>📂 الوحدة</H>
       <Row style={{ flexWrap: 'wrap' }}>
         <Chip label="كل الوحدات" active={keys.length === 0} onPress={() => setKeys([])} />
         {chapters.map((c) => <Chip key={c.key} label={c.ch.title} active={keys.includes(c.key)} onPress={() => toggleKey(c.key)} />)}
       </Row>
       <Txt size={13} color={theme.sub}>اختر وحدة أو أكثر. الاختيار الفارغ يعني كل الوحدات.</Txt>
-      <H size={17}>عدد الأسئلة لكل طالب</H>
+      <H size={17}>🔢 عدد الأسئلة لكل طالب</H>
       <Row style={{ flexWrap: 'wrap' }}>{COUNTS.map((c) => <Chip key={c} label={c === 0 ? 'كل المتاح' : String(c)} active={count === c} onPress={() => setCount(c)} />)}</Row>
-      <H size={17}>ترتيب الأسئلة</H>
+      <H size={17}>🔀 ترتيب الأسئلة</H>
       <Row style={{ flexWrap: 'wrap' }}>
         <Chip label="ترتيب مختلف لكل طالب" active={mix} onPress={() => setMix(true)} />
         <Chip label="الترتيب نفسه للجميع" active={!mix} onPress={() => setMix(false)} />
       </Row>
       <Txt size={13} color={theme.sub}>الترتيب المختلف يمنع الطالب من تذكر أجوبة من سبقه بالترتيب. تُستعمل الأسئلة التي يصححها التطبيق تلقائياً فقط.</Txt>
-      <Card style={{ marginTop: 8 }}><Txt weight="700">{pool.length ? `المتاح ${pool.length} سؤالاً. سيحصل كل طالب على ${n} سؤالاً.` : 'لا توجد أسئلة بهذه الاختيارات.'}</Txt></Card>
-      <Btn title="ابدأ الجولة" disabled={!pool.length} onPress={() => { setRound(1); begin(shuffle(pool).slice(0, n).map((h) => h.q)); }} />
+      <Card style={{ marginTop: 8 }}><Txt weight="700">{pool.length ? `المتاح ${pool.length} سؤالاً. سيحصل كل لاعب من الـ ${names.length} على ${n} سؤالاً.` : 'لا توجد أسئلة بهذه الاختيارات.'}</Txt></Card>
+      <Btn title="🚀 ابدأ الجولة" disabled={!pool.length} onPress={() => { setRound(1); begin(shuffle(pool).slice(0, n).map((h) => h.q)); }} />
     </ScrollView>
   );
 }

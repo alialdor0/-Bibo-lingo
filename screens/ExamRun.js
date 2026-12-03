@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 import { GATED, PASS_MARK, correctText, fmtTime, gradeExam, gradeQuestion, isAnswered, isComplete, qTitle, answerText } from '../utils/exam';
 import { mergeNotes } from '../utils/notes';
 import { applyDetails } from '../utils/errors';
-import { isOfficialKind } from '../utils/examPolicy';
+import { baseExamId, isOfficialKind, isPartialExam, noWriteGrade } from '../utils/examPolicy';
 import { appendEvents, makeEvent } from '../utils/learningEvents';
 import { lookupQ } from '../utils/qindex';
 import { relatedIdea } from '../utils/explain';
@@ -55,7 +55,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
   // رحلة بيبو: تهيئة قبل البدء، وتحدي جولة، وريش يتضاعف مع السلسلة.
   const resumed = !!(initialAnswers || finishAtOnce || elapsedSecs);
   const [started, setStarted] = useState(resumed);
-  const prevPercents = (((progress[gradeId] || {}).results) || []).filter((x) => x.examId === exam.id).map((x) => x.percent);
+  const prevPercents = (((progress[gradeId] || {}).results) || []).filter((x) => baseExamId(x.examId) === baseExamId(exam.id)).map((x) => x.percent);
   const lastBest = prevPercents.length ? Math.max(...prevPercents) : null;
   const [quest] = useState(() => (exam.kind === 'oral' || resumed ? null : pickQuest({ examId: exam.id, attempts: prevPercents.length, lastBest, timed: !!exam.minutes, questionCount: exam.questions.length })));
   const [pop, setPop] = useState(null);
@@ -92,13 +92,16 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
     // لا نحسب وقتاً أطول من المعقول إن ترك الطالب الاختبار مفتوحاً.
     const seconds = Math.min(rawSecs, timed ? exam.minutes * 60 : Infinity);
     const credited = Math.min(seconds, nQ * 150);
-    const r = gradeExam(exam, answers);
+    const r0 = gradeExam(exam, answers);
+    // بلا كتابة (في الاختبار الرسمي): الدرجة الفعلية تُخفَّض إلى سقف 80، وتُحفظ الدرجة الأصلية للعرض
+    const partial = isPartialExam(exam);
+    const r = partial ? { ...r0, rawPercent: r0.percent, percent: noWriteGrade(r0.percent) } : r0;
     if (r.percent >= PASS_MARK) success(); else fail();
     const nowIso = new Date().toISOString();
     const official = isOfficialKind(exam.kind);
     const old = (progress[gradeId] && progress[gradeId].results) || [];
     // الجواهر لاختبارات المنهج فقط: أول محاولة 2 + درجتك÷10، وفي الإعادة تُكسب فقط عند تحسّن الدرجة.
-    const prev = old.filter((x) => x.examId === exam.id).map((x) => x.percent);
+    const prev = old.filter((x) => baseExamId(x.examId) === baseExamId(exam.id)).map((x) => x.percent);
     const gems = !official ? 0 : prev.length ? Math.max(0, Math.floor((r.percent - Math.max(...prev)) / 10)) : 2 + Math.floor(r.percent / 10);
     const jr = (exam.kind === 'oral' || !quest) ? null : journeyResult({ details: r.details, percent: r.percent, helped: assistSummary(r.details, answers).questions > 0, prevBest: prev.length ? Math.max(...prev) : null, quest, before: (progress[gradeId] || {}).feathers || 0 });
     const wrongList = r.details.filter((d) => d.fraction < 1);
@@ -119,7 +122,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
         subjTime: { ...(gp.subjTime || {}), [exam.subject]: ((gp.subjTime || {})[exam.subject] || 0) + credited },
         results: [...(gp.results || []), {
           examId: exam.id, subject: exam.subject, gems, seconds, title: exam.title, kind: exam.kind, semester: exam.semester, date: nowIso,
-          score: Math.round(r.score * 10) / 10, total: r.total, percent: r.percent, wrong: wrongList.map((d) => d.q.id),
+          score: Math.round(r.score * 10) / 10, total: r.total, percent: r.percent, wrong: wrongList.map((d) => d.q.id), ...(partial ? { partial: true, rawPercent: r.rawPercent } : {}),
         }],
         $gems: gems + er.gems,
       };
@@ -131,7 +134,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
       }
       return out;
     });
-    setResult({ ...r, gems: gems + masteredGems, seconds, journey: jr });
+    setResult({ ...r, partial, gems: gems + masteredGems, seconds, journey: jr });
     try { AccessibilityInfo.announceForAccessibility(`انتهى الاختبار. نتيجتك ${r.percent} من 100`); } catch (e) {}
   };
   latest.current = { finish, result };

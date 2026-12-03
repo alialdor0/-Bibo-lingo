@@ -10,6 +10,7 @@ import AnswerBlock from '../components/AnswerBlock';
 import { assistSummary } from '../utils/hints';
 import Celebrate from '../components/Celebrate';
 import { resultCheer } from '../utils/cheer';
+import { NO_WRITE_CAP } from '../utils/examPolicy';
 import { callName } from '../utils/addressee';
 import { biboStateForPercent } from '../utils/biboState';
 import BiboCharacter from '../components/BiboCharacter';
@@ -72,6 +73,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
         <Txt color={theme.sub} style={{ textAlign: 'center', marginTop: 6 }}>{`إجابات صحيحة كاملة: ${full} من ${result.details.length}`}</Txt>
         {result.seconds ? <Txt color={theme.sub} style={{ textAlign: 'center', marginTop: 4 }}>{`الزمن المستغرق: ${fmtTime(result.seconds)}`}</Txt> : null}
         {result.gems > 0 ? <Txt color={theme.primary} weight="700" style={{ textAlign: 'center', marginTop: 6 }}>{`كسبت ${result.gems} جواهر`}</Txt> : null}
+        {result.partial ? <Txt size={13} color={theme.sub} style={{ textAlign: 'center', marginTop: 6 }}>{`بلا كتابة: إجابتك الفعلية ${result.rawPercent}٪، والدرجة العظمى لهذا النمط ${NO_WRITE_CAP}. اختبر بكل الأسئلة لتصل إلى 100.`}</Txt> : null}
         <BiboCharacter state={biboStateForPercent(result.percent)} message={resultCheer(result.percent)} size={72} layout="row" style={{ marginTop: 10 }} />
       </Card>
       </Celebrate>
