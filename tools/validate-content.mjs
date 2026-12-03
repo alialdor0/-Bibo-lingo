@@ -24,6 +24,12 @@ function checkLeaf(q, where, top) {
       else {
         if (q.options.some((o) => !str(o))) err(where, 'خيار فارغ');
         if (new Set(q.options.map((o) => String(o).trim())).size !== q.options.length) err(where, 'خيارات مكررة');
+        // خياران يختلفان بمسافة أو بتشكيل أحدهما فقط يحيّران الطالب (الوطنُ والوطن، 153/10 و1 53/10)
+        const strip = (s) => String(s).replace(/[\u064B-\u0652\u0640]/g, '').replace(/\s+/g, '');
+        const marked = (s) => /[\u064B-\u0652]/.test(s);
+        q.options.forEach((x, i) => q.options.slice(i + 1).forEach((y) => {
+          if (String(x).trim() !== String(y).trim() && strip(x) === strip(y) && (!marked(x) || !marked(y))) warn(where, `خياران متشابهان جداً: «${x}» و«${y}»`);
+        }));
         if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length) err(where, `answer خارج نطاق الخيارات (${q.answer})`);
       }
       break;
