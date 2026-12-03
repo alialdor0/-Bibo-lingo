@@ -7,6 +7,7 @@ import { applyDetails } from '../utils/errors';
 import { isOfficialKind } from '../utils/examPolicy';
 import { appendEvents, makeEvent } from '../utils/learningEvents';
 import { lookupQ } from '../utils/qindex';
+import { relatedIdea } from '../utils/explain';
 import { addTo, todayKey } from '../utils/activity';
 import { fail, success, successCombo } from '../utils/feedback';
 import { assistSummary } from '../utils/hints';
@@ -26,6 +27,14 @@ import ExamIntro from '../components/ExamIntro';
 import FeatherPop from '../components/FeatherPop';
 import { Btn, Card, Chip, Row, Txt } from '../components/UI';
 import ExamResult from './ExamResult';
+
+// عنوان القسم المناسب للسؤال في ملخص بابه، يُحسب مرة واحدة لكل سؤال.
+const sectionCache = {};
+const sectionFor = (gradeId, q) => {
+  const k = `${gradeId}:${q.id}`;
+  if (!(k in sectionCache)) { let t = null; try { const r = relatedIdea(gradeId, q); t = r && r.title ? String(r.title) : null; } catch (e) { t = null; } sectionCache[k] = t; }
+  return sectionCache[k];
+};
 
 export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpenRescue, onOpenErrors, onOpenLesson, initialAnswers, finishAtOnce, elapsedSecs }) {
   const { theme, gradeId, progress, patchGrade, settings, updateSettings } = useApp();
@@ -165,14 +174,16 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
   const blocked = GATED.includes(q.type) && !isComplete(q, answers[q.id]);
   // بيبو المعلم: يساعد في التدريب فقط. مساعدات كل سؤال تُخزَّن في answers.__helps ويُخصم منها عند التصحيح.
   const helpN = (answers.__helps && answers.__helps[q.id]) || 0;
-  const bSteps = timed || mark ? [] : helpSteps(q);
   const hit = lookupQ(gradeId, q.id);
-  const bLines = helpLines(q, helpN, { chapter: hit && hit.ch ? hit.ch.title : '' });
+  // القسم المناسب من ملخص الباب (لخطوة «راجع الملخص»): يُحسب مرة لكل سؤال ويُخزَّن.
+  const hctx = { chapter: hit && hit.ch ? hit.ch.title : '', section: timed || mark ? null : sectionFor(gradeId, q) };
+  const bSteps = timed || mark ? [] : helpSteps(q, hctx);
+  const bLines = helpLines(q, helpN, hctx);
   const askBibo = () => {
     const nn = helpN + 1;
     const elim = eliminatedFor(q, nn);
     setAnswers((a) => { const next = { ...a, __helps: { ...(a.__helps || {}), [q.id]: nn } }; if (elim.includes(a[q.id])) delete next[q.id]; return next; });
-    const lines = helpLines(q, nn, { chapter: hit && hit.ch ? hit.ch.title : '' });
+    const lines = helpLines(q, nn, hctx);
     try { AccessibilityInfo.announceForAccessibility(`بيبو: ${lines[lines.length - 1]}`); } catch (e) {}
   };
   return (
