@@ -3,7 +3,7 @@
 // الصيغة الجديدة: ملخص + دروس بالخطوات + تدريب موجَّه + أسئلة لكل درس (topic) ولكل سؤال «المطلوب» (task) وتعليل قصير (why).
 // لا أسئلة كتابية: الإعراب والجمل تُركَّب بنوع assemble (يتحول تلقائياً من fill القصير في data/books/index.js).
 
-import { mc, tf, tfx, fl, mt, od, sf, makeAssign } from './qhelp';
+import { mc, tf, tfx, fl, mt, od, sf, makeAssign } from '../qhelp';
 
 const assign = makeAssign('ar1');
 
