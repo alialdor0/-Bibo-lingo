@@ -55,7 +55,13 @@ const WRONG = ['لا بأس، لنفهم السبب معاً.', 'قريب! اق�
 
 const hash = (s) => { let h = 0; String(s || '').split('').forEach((c) => { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return h; };
 // عبارة ثابتة للسؤال نفسه (لا تتغير عند إعادة الرسم).
-export const phraseFor = (kind, seed) => { const pool = kind === 'ok' ? CORRECT : WRONG; return pool[hash(seed) % pool.length]; };
+// عبارات تذكر اسم الطالب ({n} = « يا علي»): تُستعمل في نحو نصف الأسئلة (بحسب السؤال) حتى لا يكثر تكرار الاسم.
+const CORRECT_N = ['أحسنت{n}! إجابة صحيحة.', 'ممتاز{n}، أنت تتقن هذا.', 'رائع{n}! واصل على هذا المستوى.', 'صحيح{n}! أنا فخور بك.', 'تمام{n}! فهمتَ الفكرة.', 'أحسنت{n}، خطوة جيدة.'];
+const WRONG_N = ['لا بأس{n}، لنفهم السبب معاً.', 'قريب{n}! اقرأ الشرح وستفهمها.', 'لا تقلق{n}، ستتقنها في المرة القادمة.', 'هذا جزء من التعلم{n}. انظر إلى الإجابة الصحيحة.', 'تعلّمنا شيئاً جديداً الآن{n}.', 'راجع الشرح{n}، ثم جرّب سؤالاً مشابهاً.'];
+export const phraseFor = (kind, seed, tag = '') => {
+  if (tag && hash(`${seed}n`) % 2 === 0) { const named = kind === 'ok' ? CORRECT_N : WRONG_N; return named[hash(seed) % named.length].replace('{n}', tag); }
+  const pool = kind === 'ok' ? CORRECT : WRONG; return pool[hash(seed) % pool.length];
+};
 export const helpSpeech = (h) => [h.title, h.intro, ...h.tips].join('. ');
 
 // عند لمس بيبو في الرئيسية: عبارة مرحة وتحفيزية.
@@ -65,9 +71,11 @@ export const LATE_LINE = 'الوقت متأخر. النوم الكافي يثب�
 
 const cut = (t, n) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? `${x.slice(0, n - 1)}…` : x; };
 // تعليق بيبو بعد «تحقق من إجابتي»: للصحيحة تشجيع، وللخاطئة سبب الخطأ ثم الخطوة التالية.
-export function feedbackLine({ ok, seed, chosen, correct, why, pageRef, chapter, helps = 0, answered = true }) {
-  if (ok) return helps ? `${phraseFor('ok', seed)} لكنك استعنت بي، فجرّب المرة القادمة بمفردك.` : phraseFor('ok', seed);
-  const cause = !answered ? 'لم تُجب عن السؤال.' : chosen ? `اخترت «${cut(chosen, 40)}» والصحيح «${cut(correct, 60)}».` : `الصحيح: «${cut(correct, 60)}».`;
+// tag: « يا علي» من callTag (فارغ إن لم يُعرف الاسم أو عطّله الطالب)
+export function feedbackLine({ ok, seed, chosen, correct, why, pageRef, chapter, helps = 0, answered = true, tag = '' }) {
+  if (ok) return helps ? `${phraseFor('ok', seed, tag)} لكنك استعنت بي، فجرّب المرة القادمة بمفردك.` : phraseFor('ok', seed, tag);
+  const who = tag && hash(`${seed}n`) % 2 === 0 ? `${tag.replace(/^ يا /, '').replace(/^، /, '')}، ` : '';
+  const cause = !answered ? `${who}لم تُجب عن السؤال.` : chosen ? `${who}اخترت «${cut(chosen, 40)}» والصحيح «${cut(correct, 60)}».` : `${who}الصحيح: «${cut(correct, 60)}».`;
   const reason = why ? ` السبب: ${cut(why, 90)}` : '';
   const next = Number.isInteger(pageRef)
     ? ` الخطوة التالية: راجع صفحة ${pageRef}${chapter ? ` (${chapter})` : ''} ثم أعد المحاولة.`

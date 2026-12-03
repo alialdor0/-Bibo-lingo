@@ -56,3 +56,27 @@ export function lessonBack({ ti, phase, si, topics }) {
   if (phase === 'steps') return si > 0 ? { ti, phase: 'steps', si: si - 1 } : { ti, phase: 'intro', si: 0 };
   return ti > 0 ? { ti: ti - 1, phase: 'intro', si: 0 } : { ti: -1, phase: 'intro', si: 0 };
 }
+
+// حجم الدرس: عدد الدروس والخطوات وتقدير الوقت (نحو 50 ثانية لكل شاشة)، لتظهر للطالب قبل أن يبدأ.
+export function lessonStats(lesson) {
+  const topics = (lesson && lesson.topics) || [];
+  let steps = 0; let guided = 0;
+  topics.forEach((t) => { steps += (t.steps || []).length; guided += t.guided && Array.isArray(t.guided.steps) ? t.guided.steps.length : 0; });
+  const screens = topics.length + steps + guided;
+  return { topics: topics.length, steps, guided, screens, minutes: Math.max(1, Math.round(screens * 0.8)) };
+}
+
+// نسبة التقدم في الباب (0 إلى 100) من موضع الطالب: ti = الدرس (-1 للترحيب)، phase = intro|steps|guided، si = الخطوة.
+export function lessonProgress({ ti, phase, si, topics }) {
+  const list = topics || [];
+  const size = (t) => 1 + (t.steps || []).length + (t.guided && Array.isArray(t.guided.steps) ? t.guided.steps.length : 0);
+  const total = list.reduce((n, t) => n + size(t), 0);
+  if (!total || ti < 0) return 0;
+  if (ti >= list.length) return 100;
+  let done = list.slice(0, ti).reduce((n, t) => n + size(t), 0);
+  const t = list[ti];
+  if (phase === 'steps') done += 1 + si;
+  else if (phase === 'guided') done += 1 + (t.steps || []).length + si;
+  return Math.min(100, Math.round((done / total) * 100));
+}
+
