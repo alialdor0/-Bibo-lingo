@@ -10,7 +10,7 @@ import { PRACTICE_PASS, isComplete, qTitle, shuffledIndices, taskOf, typeLabel }
 import { lookupQ } from '../utils/qindex';
 import { mergeNotes } from '../utils/notes';
 import { DEFAULT_RATE, speakOnce, stopSpeaking, ttsAvailable } from '../utils/tts';
-import { AUTO_PASS, answerKeyboard, checkCopy, checkOwn, copyAccuracy, isLatin, isNumericAnswer, judgeAnswer, minWords, wordsOf } from '../utils/arabic';
+import { AUTO_PASS, answerHint, answerKeyboard, checkCopy, checkOwn, copyAccuracy, isLatin, isNumericAnswer, judgeAnswer, minWords, wordsOf } from '../utils/arabic';
 import { writtenFeedback } from '../utils/biboSays';
 import { guideInstruction, lockedIds } from '../utils/assemble';
 import { groupDigits } from '../utils/numfmt';
@@ -36,7 +36,7 @@ const Fill = ({ q, answer, onChange }) => {
   const kb = answerKeyboard(q.answer, q.accepted || []);
   const numeric = kb !== 'default';
   return <Field label={numeric ? 'اكتب الرقم' : 'إجابتك'} value={answer || ''} onChangeText={onChange} placeholder={numeric ? 'اكتب الرقم' : 'اكتب الإجابة'}
-    keyboardType={kb} latin={numeric ? false : isLatin(q.answer)} autoCapitalize="none" />;
+    keyboardType={kb} latin={numeric ? false : isLatin(q.answer)} autoCapitalize="none" accessibilityHint={answerHint(q.answer, q.accepted || [])} />;
 };
 
 const TF = ({ answer, onChange }) => (
@@ -205,7 +205,7 @@ function Writing({ q, model, answer, onChange, free, label, need }) {
           {!free && !filled ? <Txt color={theme.sub} style={{ marginTop: 4 }}>انقل الإجابة النموذجية إلى الحقل أدناه.</Txt> : null}
         </Card>
       ) : null}
-      <Field label={shown && !free ? 'الإجابة النموذجية في الحقل' : label} value={a.text || ''} multiline latin={isLatin(model)}
+      <Field label={shown && !free ? 'الإجابة النموذجية في الحقل' : label} value={a.text || ''} multiline latin={isLatin(model)} accessibilityHint={answerHint(model)}
         placeholder={shown && !free ? 'اكتب الإجابة النموذجية هنا' : 'اكتب إجابتك هنا'} onChangeText={(text) => onChange({ ...a, text })} />
       {filled || a.hints ? (
         <View accessible accessibilityLiveRegion="polite">
@@ -287,7 +287,7 @@ function WritingAuto({ q, model, answer, onChange, label, defer }) {
   return (
     <View>
       <Field label={label} value={a.text || ''} multiline={!numeric} editable={!submitted} keyboardType={numeric ? answerKeyboard(model) : 'default'}
-        latin={numeric ? false : isLatin(model)} placeholder={numeric ? 'اكتب الرقم' : 'اكتب إجابتك هنا'} onChangeText={(text) => onChange({ ...a, text })} />
+        latin={numeric ? false : isLatin(model)} placeholder={numeric ? 'اكتب الرقم' : 'اكتب إجابتك هنا'} accessibilityHint={answerHint(model)} onChangeText={(text) => onChange({ ...a, text })} />
       {filled || a.hints ? (
         <View accessible accessibilityLiveRegion="polite">
           <Txt size={14} weight="700" color={theme.danger}>{filled ? `كتب بيبو الإجابة بطلبك. خُصم ${pct}٪ من درجة هذا السؤال.` : `استعنت بـ ${a.hints} من التلميحات. الخصم من درجة هذا السؤال: ${pct}٪.`}</Txt>
