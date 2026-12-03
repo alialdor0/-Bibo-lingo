@@ -2,7 +2,7 @@
 import { PASS_MARK } from './exam';
 import { difficultyOf, lookupQ, qIndex, seenSet } from './qindex';
 import { openErrorIds } from './errors';
-import { isOfficialKind } from './examPolicy';
+import { isOfficialKind, baseExamId } from './examPolicy';
 
 export const minutesForN = (n) => Math.max(3, Math.round(n * 1.5));
 
@@ -62,10 +62,11 @@ export const LOW_SCORE = 60;
 export const isLow = (percent) => percent < LOW_SCORE;
 export const passed = (percent) => percent >= PASS_MARK;
 
-// نسخة من الاختبار بلا أسئلة كتابية: معرّف جديد حتى لا تختلط نتيجته بنتيجة الاختبار الكامل، ولا تدخل المعدل الرسمي.
+// نسخة من الاختبار بلا أسئلة كتابية. في الاختبارات الرسمية تُحتسب في المعدل والجواهر بدرجة عظمى 80 (partial)،
+// ومعرّفها ثابت (…-nw) فتُجمع مع الاختبار الكامل كاختبار واحد. غير الرسمية تبقى كما هي.
 export function withoutWriting(exam, gated) {
   const qs = exam.questions.filter((q) => !gated.includes(q.type));
-  return { ...exam, id: `${exam.id}-nw-${Date.now().toString(36)}`, title: `${exam.title} (بدون كتابة)`, kind: isOfficialKind(exam.kind) ? 'custom' : exam.kind, questions: qs };
+  return { ...exam, id: `${baseExamId(exam.id)}-nw`, title: `${String(exam.title).replace(/ \(بدون كتابة\)$/, '')} (بدون كتابة)`, partial: isOfficialKind(exam.kind), questions: qs };
 }
 
 // اختبار تحدي: 10 أسئلة موقوتة تجمع أخطاءً لم تُتقن بعد وأسئلة أصعب من مواد مختلفة.

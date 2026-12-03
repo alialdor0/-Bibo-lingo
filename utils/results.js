@@ -1,4 +1,4 @@
-import { countsInAverage } from './examPolicy';
+import { baseExamId, countsInAverage } from './examPolicy';
 // تجميع النتائج حسب الفصل والشهر، وبناء كشف الدرجات.
 const MONTHS = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'];
 export const SEM_NAME = { 1: 'الفصل الأول', 2: 'الفصل الثاني' };
@@ -8,11 +8,12 @@ export const subjectOf = (r) => r.subject || 'غير محدد';
 export function bestByExam(results) {
   const m = {};
   results.forEach((r) => {
-    const cur = m[r.examId];
-    if (!cur) m[r.examId] = { ...r, firstDate: r.date };
+    const id = baseExamId(r.examId);   // نسخة «بلا كتابة» من اختبار تُجمع معه كاختبار واحد
+    const cur = m[id];
+    if (!cur) m[id] = { ...r, firstDate: r.date };
     else {
       const first = r.date < cur.firstDate ? r.date : cur.firstDate;
-      m[r.examId] = r.percent > cur.percent ? { ...r, firstDate: first } : { ...cur, firstDate: first };
+      m[id] = r.percent > cur.percent ? { ...r, firstDate: first } : { ...cur, firstDate: first };
     }
   });
   return Object.values(m);
@@ -72,4 +73,3 @@ ${subjects.length ? `<table><tr><th>المادة</th>${head}<th>المعدل</th
 <p class="info">المعدل العام: <b>${total.avg}</b> &nbsp; الاختبارات المنجزة: <b>${total.exams}</b> &nbsp; الناجحة: <b>${total.passed}</b></p>
 <p class="note">تُحتسب أفضل محاولة لكل اختبار.</p></body></html>`;
 }
-

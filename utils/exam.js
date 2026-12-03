@@ -1,5 +1,6 @@
 // تصحيح الأسئلة وحساب الدرجات.
 import { copyAccuracy, isNumericAnswer, minWords, sameQuantity, wordsOf } from './arabic';
+import { sameChoice } from './matchUi';
 import { applyPenalty } from './hints';
 import { checkAssemble, pickedTexts } from './assemble';
 import { groupDigits } from './numfmt';
@@ -79,8 +80,9 @@ export function gradeQuestion(q, a) {
     case 'def':
     case 'mcq': return a === q.answer ? 1 : 0;
     case 'assemble': return Array.isArray(a) && checkAssemble(q, a).ok ? 1 : 0;
-    case 'order': return a.length === q.items.length && a.every((v, i) => v === i) ? 1 : 0;
-    case 'match': return q.pairs.filter((_, i) => a[i] === i).length / q.pairs.length;
+    // الترتيب والوصل يُقارنان بالنص: العنصران المتطابقان نصاً متساويان، فلا يخطئ الطالب بسبب تكرار النص
+    case 'order': return a.length === q.items.length && a.every((v, i) => v === i || (q.items[v] !== undefined && sameChoice(q.items[v], q.items[i]))) ? 1 : 0;
+    case 'match': return q.pairs.filter((p, i) => a[i] !== undefined && q.pairs[a[i]] && sameChoice(q.pairs[a[i]][1], p[1])).length / q.pairs.length;
     // سؤال كتابي: يقيّم الطالب إجابته بنفسه بعد رؤية الإجابة النموذجية.
     case 'self':
       return a.shown && typeof a.rate === 'number' ? applyPenalty(Math.max(0, Math.min(1, a.rate)), a) : 0;

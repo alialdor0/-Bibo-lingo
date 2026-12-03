@@ -3,7 +3,7 @@ import { bestByExam } from './results';
 import { qIndex } from './qindex';
 import { errorStats } from './errors';
 import { bestStreak, streakOf, sumDays, totalSecs } from './activity';
-import { isOfficialKind } from './examPolicy';
+import { isOfficialKind, baseExamId } from './examPolicy';
 
 const mean = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
 
@@ -11,7 +11,7 @@ const mean = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.leng
 export function chapterProgress(gradeId, gp) {
   const out = {}; const results = (gp && gp.results) || []; const done = (gp && gp.doneChapters) || {};
   qIndex(gradeId).chapters.forEach((c) => {
-    const rs = results.filter((r) => r.examId === `${gradeId}-${c.book.id}-${c.ch.id}`).sort((a, b) => a.date.localeCompare(b.date));
+    const rs = results.filter((r) => baseExamId(r.examId) === `${gradeId}-${c.book.id}-${c.ch.id}`).sort((a, b) => a.date.localeCompare(b.date));
     const best = rs.length ? Math.max(...rs.map((r) => r.percent)) : null;
     const first = rs.length ? rs[0].percent : null;
     out[c.key] = { read: !!done[c.key], best, first, attempts: rs.length, done: !!done[c.key] || (best !== null && best >= 50), mastered: best !== null && best >= 85 };
