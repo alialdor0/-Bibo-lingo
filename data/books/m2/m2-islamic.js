@@ -2,7 +2,7 @@
 // الأسئلة مكتوبة من نص الكتاب، ورقم الصفحة في pageRef هو رقم الصفحة في الكتاب.
 // نصوص آيات الحفظ بالرسم الإملائي المعتاد ليتمرن الطالب على كتابتها.
 
-import { mc, tf, tfx, fl, sf, pk, makeAssign } from './qhelp';
+import { mc, tf, tfx, fl, sf, pk, makeAssign } from '../qhelp';
 import { ISL_SUMMARIES } from './m2-islamic-summaries';
 
 const assign = makeAssign('isl');
