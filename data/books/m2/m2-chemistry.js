@@ -2,7 +2,7 @@
 // ثلاث وحدات، وكل درس باب مستقل في التطبيق. الكتاب لا يحدد الفصل الدراسي لكل وحدة،
 // فجعلنا ما ينتهي بصفحة 55 في الفصل الأول، وما بعدها (المحاليل والحوامض والقواعد والأملاح) في الفصل الثاني.
 // أرقام الصفحات هي أرقام صفحات الكتاب المطبوع.
-import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from './qhelp';
+import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from '../qhelp';
 import { CHEM_SUMMARIES } from './m2-chemistry-summaries';
 import { CHEM_X } from './m2-chemistry-extras';
 

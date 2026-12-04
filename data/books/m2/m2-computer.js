@@ -1,7 +1,7 @@
 // الحاسوب للصف الثاني المتوسط (الطبعة الثانية 1445هـ / 2023م).
 // أربع وحدات، وكل درس باب مستقل في التطبيق. الوحدتان الأولى والثانية في الفصل الأول، والثالثة والرابعة في الفصل الثاني.
 // أرقام الصفحات هي أرقام صفحات الكتاب المطبوع.
-import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from './qhelp';
+import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from '../qhelp';
 import { COMP_SUMMARIES } from './m2-computer-summaries';
 import { COMP_X } from './m2-computer-extras';
 

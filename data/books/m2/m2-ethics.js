@@ -1,7 +1,7 @@
 // التربية الأخلاقية للصف الثاني المتوسط (الطبعة الأولى 1447هـ / 2025م).
 // خمس وحدات، وكل درس باب مستقل في التطبيق. الكتاب لا يحدد الفصل الدراسي لكل وحدة، فجعلنا الوحدتين الأولى والثانية في الفصل الأول والبقية في الفصل الثاني.
 // أرقام الصفحات هي أرقام صفحات الكتاب المطبوع.
-import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from './qhelp';
+import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from '../qhelp';
 import { ETH_SUMMARIES } from './m2-ethics-summaries';
 import { ETH_X } from './m2-ethics-extras';
 

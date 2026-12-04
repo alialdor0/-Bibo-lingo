@@ -1,7 +1,7 @@
 // إضافات الصف الثاني المتوسط لكتاب الحاسوب، وفق خطة «إضافات المحتوى حسب المرحلة»:
 // أهداف الدرس، تذكّر ما سبق، مثال محلول بخطوات، خطأ شائع، خلاصة، وأسئلة تطبيق وتفسير واكتشاف خطأ وحل مشكلة.
 // تُدمج في m2-computer.js دون تغيير الأسئلة والملخصات الموجودة.
-import { mc, tf, tfx, fl, sf, mt, od } from './qhelp';
+import { mc, tf, tfx, fl, sf, mt, od } from '../qhelp';
 
 const ref = (pg, why) => `${why}\n📖 مكان الإجابة في الكتاب: صفحة ${pg}.`;
 const M = (pg, text, options, why) => ({ ...mc(pg, text, options, 0), why: ref(pg, why) });
