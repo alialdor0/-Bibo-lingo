@@ -1,22 +1,24 @@
 import { SAMPLE_BOOKS } from './sample';
-import { AR1 } from './m2/m2-arabic-1';
-import { AR2 } from './m2/m2-arabic-2';
-import { ISL } from './m2/m2-islamic';
-import { BIO } from './m2/m2-biology';
-import { SOC } from './m2/m2-social';
-import { PHY } from './m2/m2-physics';
-import { MTH } from './m2/m2-math';
-import { ENG } from './m2/m2-english';
-import { ETH } from './m2/m2-ethics';
-import { COMP } from './m2/m2-computer';
-import { CHEM } from './m2/m2-chemistry';
-import { P5_SOC } from './p5/p5-social';
-import { P5_ISL } from './p5/p5-islamic';
-import { P5_MATH } from './p5/p5-math';
-import { P5_MEX } from './p5/p5-mathex';
-import { P5_SCI } from './p5/p5-science';
-import { P5_AR } from './p5/p5-arabic';
-import { P5_EN } from './p5/p5-english';
+import { AR1 } from './m2-arabic-1';
+import { AR2 } from './m2-arabic-2';
+import { ISL } from './m2-islamic';
+import { BIO } from './m2-biology';
+import { SOC } from './m2-social';
+import { PHY } from './m2-physics';
+import { MTH } from './m2-math';
+import { ENG } from './m2-english';
+import { ETH } from './m2-ethics';
+import { COMP } from './m2-computer';
+import { CHEM } from './m2-chemistry';
+import { P5_SOC } from './p5-social';
+import { P5_ISL } from './p5-islamic';
+import { P5_MATH } from './p5-math';
+import { P5_MEX } from './p5-mathex';
+import { P5_SCI } from './p5-science';
+import { P5_AR } from './p5-arabic';
+import { P5_EN } from './p5-english';
+import { P6_ISL } from './p6-islamic';
+import { P6_AR } from './p6-arabic';
 import { convertWritten } from '../../utils/assemble';
 
 // كتب حقيقية لكل صف تُضاف هنا. الصفوف التي ليس لها كتب حقيقية تعرض الكتب التجريبية.
@@ -27,6 +29,7 @@ import { convertWritten } from '../../utils/assemble';
 const REAL_BOOKS = {
   m2: [AR1, AR2, ISL, BIO, SOC, PHY, MTH, ENG, ETH, COMP, CHEM],
   p5: [P5_SOC, P5_ISL, P5_MATH, P5_MEX, P5_SCI, P5_AR, P5_EN],
+  p6: [P6_ISL, P6_AR],
 };
 
 // الأسئلة الكتابية القصيرة (الإكمال والإجابات القصيرة) تتحول إلى «تركيب»: جملة مفرّقة أو حروف أو أرقام يركّبها الطالب.
