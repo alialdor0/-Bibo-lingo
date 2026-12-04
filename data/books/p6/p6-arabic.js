@@ -5,7 +5,7 @@
 // أرقام الصفحات هي أرقام صفحات الكتاب المطبوع (تطابق ترقيم ملف PDF). أسئلة الإعراب بنمط التركيب (F) على غرار كتاب الصف الخامس.
 // كل باب: ملخص + درس بالخطوات (steps) وشرح موجَّه (guided) وبيبو (bibo) + أسئلة بالمطلوب (task).
 
-import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from './qhelp';
+import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from '../qhelp';
 
 const assign = makeAssign('p6-ar');
 

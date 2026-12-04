@@ -4,7 +4,7 @@
 // أرقام الصفحات هي أرقام صفحات الكتاب المطبوع (تطابق ترقيم ملف PDF). آيات القرآن الكريم لا تُنقل في الأسئلة، وتكتفي بالمعنى.
 // كل باب: ملخص (أهداف، دروس، أمثلة، أخطاء شائعة، كيف أتذكر، خلاصة، تعريفات) + درس بالخطوات (steps) وشرح موجَّه (guided) وبيبو (bibo) + أسئلة بالمطلوب (task).
 
-import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from './qhelp';
+import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from '../qhelp';
 
 const assign = makeAssign('p6-isl');
 
