@@ -6,7 +6,7 @@
 import argparse, glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from collections import Counter
-from PIL import Image
+from PIL import Image, ImageEnhance, ImageFilter
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--books', default='books'); ap.add_argument('--out', default='data/pdfbooks')
@@ -14,9 +14,13 @@ ap.add_argument('--width', type=int, default=720); ap.add_argument('--quality', 
 ap.add_argument('--cols', type=int, default=2); ap.add_argument('--rows', type=int, default=3)
 a = ap.parse_args()
 OCR_LANG = os.environ.get('OCR_LANG', 'ara+eng')
-GRADES_ONLY = [g.strip() for g in os.environ.get('BOOK_GRADES', '').split(',') if g.strip()]      # فارغ = كل الصفوف
-TEXT_ONLY = [g.strip() for g in os.environ.get('TEXT_ONLY_GRADES', '').split(',') if g.strip()]  # صفوف بلا صور صفحات
-VERSION = 8  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
+OCR_ENGINE = os.environ.get('OCR_ENGINE', 'auto').lower()  # auto | tesseract | easyocr | rapidocr
+GRADES_ONLY = [g.strip() for g in os.environ.get('BOOK_GRADES', '').split(',') if g.strip()]
+TEXT_ONLY = [g.strip() for g in os.environ.get('TEXT_ONLY_GRADES', '').split(',') if g.strip()]
+VERSION = 9  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
+
+_EASY_READER = None
+_RAPID_READER = None
 
 def sha1(path):
     h = hashlib.sha1()
@@ -28,7 +32,8 @@ def clean(t):
     t = unicodedata.normalize('NFKC', t)
     t = re.sub(r'[\u200e\u200f\u202a-\u202e\u2066-\u2069]', '', t)
     t = re.sub(r'[\u064B-\u0652\u0670\u0640]', '', t)
-    return re.sub(r'\s+', ' ', t).strip()
+    lines = [re.sub(r'[ \t]+', ' ', ln).strip() for ln in t.splitlines()]
+    return '\n'.join(ln for ln in lines if ln).strip()
 
 def auto_toc(headings):
     """فهرس تلقائي من العناوين ذات الخط الكبير، بعد حذف رؤوس الصفحات المتكررة."""
@@ -42,8 +47,92 @@ def auto_toc(headings):
     if len(out) > 120: out = [x for x in out if x['level'] == 1]
     return out[:150]
 
+def preprocess_for_ocr(png_path):
+    """تحسين الصورة قبل الـ OCR لرفع دقة التعرف على الحروف العربية والإنجليزية."""
+    im = Image.open(png_path).convert('L')
+    if im.width < 1600:
+        scale = 1600 / max(im.width, 1)
+        im = im.resize((int(im.width * scale), int(im.height * scale)), Image.Resampling.LANCZOS)
+    im = ImageEnhance.Contrast(im).enhance(1.35)
+    im = im.filter(ImageFilter.SHARPEN)
+    try:
+        import numpy as np, cv2
+        arr = np.array(im)
+        arr = cv2.fastNlMeansDenoising(arr, h=10)
+        coords = np.column_stack(np.where(arr < 200))
+        if len(coords) > 500:
+            angle = cv2.minAreaRect(coords)[-1]
+            if angle < -45: angle = -(90 + angle)
+            else: angle = -angle
+            if 0.3 < abs(angle) < 12:
+                h, w = arr.shape
+                M = cv2.getRotationMatrix2D((w // 2, h // 2), angle, 1.0)
+                arr = cv2.warpAffine(arr, M, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        return Image.fromarray(arr)
+    except Exception:
+        return im
+
+def _run_ocr_image(pil_im, timeout=90):
+    """تشغيل محرك OCR مع دعم العربية والإنجليزية والحفاظ على ترتيب الأسطر."""
+    global _EASY_READER, _RAPID_READER
+
+    def try_tesseract():
+        import pytesseract
+        cfg = '--oem 1 --psm 3 -c preserve_interword_spaces=1'
+        return pytesseract.image_to_string(pil_im, lang=OCR_LANG, config=cfg, timeout=timeout)
+
+    def try_easyocr():
+        global _EASY_READER
+        import easyocr, numpy as np
+        langs = ['ar', 'en'] if ('ara' in OCR_LANG or 'ar' in OCR_LANG) else ['en']
+        if _EASY_READER is None:
+            _EASY_READER = easyocr.Reader(langs, gpu=False, verbose=False)
+        res = _EASY_READER.readtext(np.array(pil_im), detail=1, paragraph=False)
+        items = []
+        for box, txt, _ in res:
+            if not txt or not txt.strip(): continue
+            ys = [pt[1] for pt in box]; xs = [pt[0] for pt in box]
+            items.append((sum(ys) / len(ys), min(xs), txt.strip()))
+        items.sort(key=lambda it: (round(it[0] / 18), it[1]))
+        return '\n'.join(it[2] for it in items)
+
+    def try_rapidocr():
+        global _RAPID_READER
+        from rapidocr_onnxruntime import RapidOCR
+        import numpy as np
+        if _RAPID_READER is None:
+            _RAPID_READER = RapidOCR()
+        res, _ = _RAPID_READER(np.array(pil_im))
+        if not res: return ''
+        items = []
+        for box, txt, _ in res:
+            if not txt or not txt.strip(): continue
+            ys = [pt[1] for pt in box]; xs = [pt[0] for pt in box]
+            items.append((sum(ys) / len(ys), min(xs), txt.strip()))
+        items.sort(key=lambda it: (round(it[0] / 18), it[1]))
+        return '\n'.join(it[2] for it in items)
+
+    order = {
+        'tesseract': [try_tesseract],
+        'easyocr': [try_easyocr, try_tesseract],
+        'rapidocr': [try_rapidocr, try_tesseract],
+        'auto': [try_tesseract, try_rapidocr, try_easyocr],
+    }.get(OCR_ENGINE, [try_tesseract, try_rapidocr, try_easyocr])
+
+    last_err = None
+    for fn in order:
+        try:
+            out = fn()
+            if out and out.strip():
+                return out
+        except Exception as e:
+            last_err = e
+    if last_err:
+        raise last_err
+    return ''
+
 def extract_text(pdf, n):
-    """نص كل صفحة. الأفضل: استخراج عربي صحيح (حروف لا/لأ سليمة، بلا مسافات داخل الكلمات). الاحتياط: pdftotext."""
+    """نص كل صفحة مع الحفاظ على الكتل والتنسيق قدر الإمكان."""
     def fallback(i):
         r = subprocess.run(['pdftotext', '-f', str(i), '-l', str(i), pdf, '-'], capture_output=True, text=True)
         return clean(r.stdout)
@@ -56,9 +145,8 @@ def extract_text(pdf, n):
         for i, layout in enumerate(extract_pages(pdf, laparams=lp), 1):
             try: b3 = page_blocks_ex(layout)
             except Exception: b3 = []
-            # كلمات مقطّعة إلى حروف: نعيد المحاولة بفاصل أوسع بين الكلمات ونختار الأنظف، وإلا نتركها للتعرف الضوئي
             if b3 and damage_ratio('\n'.join(x for _, x, _ in b3)) > 0.02:
-                bad.add(i)   # رموز تالفة من ترميز الخط: توسيع الفراغ بين الكلمات لا يفيد، والعلاج بالتعرف الضوئي
+                bad.add(i)
             elif b3 and is_garbled('\n'.join(x for _, x, _ in b3)):
                 best = (text_quality('\n'.join(x for _, x, _ in b3))[0], b3)
                 for gr in (0.45, 0.7, 1.0):
@@ -73,8 +161,10 @@ def extract_text(pdf, n):
             if t.strip():
                 text[str(i)] = t; blocks[str(i)] = b
                 headings.extend((i, x, r) for k, x, r in b3 if k == 'h')
-            else: text[str(i)] = fallback(i); blocks[str(i)] = text_to_blocks(text[str(i)])
-        for i in range(len(text) + 1, n + 1): text[str(i)] = fallback(i); blocks[str(i)] = text_to_blocks(text[str(i)])
+            else:
+                text[str(i)] = fallback(i); blocks[str(i)] = text_to_blocks(text[str(i)])
+        for i in range(len(text) + 1, n + 1):
+            text[str(i)] = fallback(i); blocks[str(i)] = text_to_blocks(text[str(i)])
     except Exception as e:
         print('تعذر pdfminer، سيُستخدم pdftotext:', e, file=sys.stderr)
         text = {str(i): fallback(i) for i in range(1, n + 1)}
@@ -86,28 +176,29 @@ def extract_text(pdf, n):
     return text, blocks, headings, bad
 
 def ocr_missing(pdf, text, ink, bad=()):
-    """الصفحات التي فيها صورة بلا نص (مثل الصفحات الممسوحة) أو نصها مقطّع الحروف تُقرأ بالتعرف الضوئي إن توفر tesseract. يرجع أرقامها."""
+    """الصفحات المصورة أو ذات النص المقطّع/التالف تُقرأ عبر OCR بعد تحسين الصورة."""
     pages = []
-    try:
-        import pytesseract
-        from arabic_text import text_quality
-    except Exception: return pages
     ar = lambda s: len(re.findall(r'[\u0621-\u064A]', s))
     for i in range(1, len(ink) + 1):
         if i not in bad and (len(text.get(str(i), '').strip()) >= 40 or ink[i - 1] < 0.02): continue
         tmp = tempfile.mkdtemp()
         try:
-            # الصفحة التالفة الترميز نقرؤها بدقة أعلى، فالتشكيل والنقاط الصغيرة تحتاجها
-            subprocess.run(['pdftoppm', '-f', str(i), '-l', str(i), '-r', '300' if i in bad else '200', '-gray', '-png', pdf, os.path.join(tmp, 'o')], check=True)
-            png = glob.glob(os.path.join(tmp, 'o-*.png'))[0]
-            t = pytesseract.image_to_string(Image.open(png), lang=OCR_LANG, timeout=90)
-            t = unicodedata.normalize('NFKC', t)
-            t = re.sub(r'[\u064B-\u065F\u0670\u0640\u200e\u200f\u202a-\u202e\u2066-\u2069]', '', t)
-            t = '\n'.join(ln.strip() for ln in t.split('\n') if ln.strip())
-            # لا نستبدل نصاً بآخر أسوأ منه: نقارن الجودة قبل القبول
+            dpi = '300' if i in bad else '240'
+            subprocess.run(['pdftoppm', '-f', str(i), '-l', str(i), '-r', dpi, '-gray', '-png', pdf, os.path.join(tmp, 'o')], check=True)
+            pngs = glob.glob(os.path.join(tmp, 'o-*.png'))
+            if not pngs: continue
+            prep = preprocess_for_ocr(pngs[0])
+            raw = _run_ocr_image(prep, timeout=90)
+            t = clean(raw)
             orig = text.get(str(i), '')
-            # صفحة نصها تالف: لا نقبل نتيجة تعرف ضوئي إلا إن بقي فيها معظم حروفها العربية وكانت أنظف (وإلا فهي أسوأ)
-            if len(t) >= 20 and (i not in bad or (ar(t) >= 0.5 * ar(orig) and text_quality(t)[0] < text_quality(orig)[0])): text[str(i)] = t; pages.append(i)
+            try:
+                from arabic_text import text_quality
+                better = text_quality(t)[0] < text_quality(orig)[0]
+            except Exception:
+                better = len(t) > len(orig)
+            if len(t) >= 20 and (i not in bad or (ar(t) >= 0.5 * ar(orig) and better)):
+                text[str(i)] = t
+                pages.append(i)
         except Exception as e:
             print('تعذر التعرف الضوئي للصفحة', i, e, file=sys.stderr)
         finally:
@@ -118,7 +209,6 @@ def convert(pdf, out, meta_base, side, text_only=False):
     os.makedirs(out, exist_ok=True)
     for f in glob.glob(os.path.join(out, 's*.jpg')): os.remove(f)
     tmp = tempfile.mkdtemp()
-    # في وضع النص فقط نرسم الصفحات بدقة صغيرة لقياس الحبر والمقاس فقط، ولا نحفظ صوراً
     subprocess.run(['pdftoppm', '-png', '-scale-to-x', '144' if text_only else str(a.width), '-scale-to-y', '-1', pdf, os.path.join(tmp, 'pg')], check=True)
     files = sorted(glob.glob(os.path.join(tmp, 'pg-*.png')), key=lambda p: int(re.search(r'(\d+)\.png$', p).group(1)))
     n = len(files); W, H = Counter(Image.open(f).size for f in files).most_common(1)[0][0]
@@ -146,7 +236,6 @@ def convert(pdf, out, meta_base, side, text_only=False):
     try:
         from arabic_text import text_to_blocks, strip_damage, DAMAGE
         for pg in ocr_pages: blocks[str(pg)] = text_to_blocks(text[str(pg)])
-        # ما لم يُقرأ بالتعرف الضوئي: نسجّل الصفحات التالفة ثم ننظف نصها (حذف الرموز التالفة وإصلاح ازدواج الهمزة)
         for k in list(text):
             if int(k) in ocr_pages: continue
             if DAMAGE in text[k]: damaged.append(int(k))
@@ -154,8 +243,7 @@ def convert(pdf, out, meta_base, side, text_only=False):
             if k in blocks: blocks[k] = [(kind, strip_damage(x)) for kind, x in blocks[k]]
     except Exception as e: print('تعذر تنظيف النص:', e, file=sys.stderr)
     damaged.sort()
-    if damaged: print(f'  تنبيه: {len(damaged)} صفحة ترميز خطها تالف ولم يُقرأ نصها بالتعرف الضوئي (يلزم tesseract-ocr-ara): {damaged[:15]}')
-    # البيانات الصغيرة (العنوان والفهرس...) داخل التطبيق، أما النص الكامل فملف منفصل يُحمَّل عند فتح الكتاب فقط
+    if damaged: print(f'  تنبيه: {len(damaged)} صفحة ترميز خطها تالف ولم يُقرأ نصها بالتعرف الضوئي (يلزم محرك OCR عربي): {damaged[:15]}')
     meta = dict(meta_base, count=n, offset=int(side.get('offset', 0)), size=[W, H], sheet={'cols': a.cols, 'rows': a.rows},
                 sample=False, textOnly=bool(text_only), toc=(side.get('toc') or auto_toc(headings)), ocr=ocr_pages, damaged=damaged)
     json.dump(meta, open(os.path.join(out, 'book.json'), 'w', encoding='utf-8'), ensure_ascii=False)
@@ -166,7 +254,7 @@ def convert(pdf, out, meta_base, side, text_only=False):
     return n, sheets
 
 os.makedirs(a.out, exist_ok=True)
-wanted = {}   # id -> (pdf, grade, title, side)
+wanted = {}
 for pdf in sorted(glob.glob(os.path.join(a.books, '*', '*.pdf'))):
     grade = os.path.basename(os.path.dirname(pdf)); stem = os.path.splitext(os.path.basename(pdf))[0]
     bid = f"{grade}-{hashlib.sha1(stem.encode('utf-8')).hexdigest()[:8]}"
@@ -175,10 +263,9 @@ for pdf in sorted(glob.glob(os.path.join(a.books, '*', '*.pdf'))):
     if os.path.exists(sp):
         try: side = json.load(open(sp, encoding='utf-8'))
         except Exception as e: print('تجاهل ملف إعداد تالف:', sp, e)
-    if GRADES_ONLY and grade not in GRADES_ONLY: continue   # صف غير مفعّل: يبقى ملفه في المستودع ولا يُنشر
+    if GRADES_ONLY and grade not in GRADES_ONLY: continue
     wanted[bid] = (pdf, grade, stem, side)
 
-# احذف كتباً لم يعد لها مصدر
 for d in glob.glob(os.path.join(a.out, '*', 'book.json')):
     bid = os.path.basename(os.path.dirname(d))
     if bid not in wanted: shutil.rmtree(os.path.dirname(d)); print('حُذف:', bid)
@@ -191,7 +278,7 @@ for bid, (pdf, grade, title, side) in wanted.items():
         print('بلا تغيير:', bid, title); continue
     try:
         meta_base = {'id': bid, 'title': side.get('title', title), 'subject': side.get('subject', title), 'grades': [grade]}
-        if side.get('contentBookId'):  # يربط الكتاب بكتاب أسئلته صراحة (اختياري) لاختبار التظليلات
+        if side.get('contentBookId'):
             meta_base['contentBookId'] = side['contentBookId']
         n, sheets = convert(pdf, out, meta_base, side, text_only=(grade in TEXT_ONLY))
         open(sf, 'w', encoding='utf-8').write(stamp)
@@ -199,7 +286,6 @@ for bid, (pdf, grade, title, side) in wanted.items():
     except Exception as e:
         failed += 1; shutil.rmtree(out, ignore_errors=True); print('فشل تحويل', pdf, e, file=sys.stderr)
 
-# السجل: مرتب بالصف ثم بالعنوان
 items = []
 for d in glob.glob(os.path.join(a.out, '*', 'book.json')):
     m = json.load(open(d, encoding='utf-8')); items.append((m['grades'][0], m['title'], os.path.basename(os.path.dirname(d))))

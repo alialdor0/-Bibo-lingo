@@ -8,21 +8,18 @@ import arabic_text as A
 
 class Marks(unittest.TestCase):
     def test_presentation_diacritics_are_marks(self):
-        # شدة مع ضمة بصيغة عرض (FC61) وفتحة معزولة (FE76): علامات لا حروف
         for ch in ('\ufc61', '\ufe76', '\ufe7c', '\u064e'):
             self.assertTrue(A._is_mark(ch), hex(ord(ch)))
         for ch in ('ب', '\ufe92', 'a', ' '):
             self.assertFalse(A._is_mark(ch), hex(ord(ch)))
 
     def test_diacritic_ligature_does_not_split_a_word(self):
-        # «النبيّ» تخرج من الملف: ا ل ن ب [شدة+ضمة] ي. التطبيع القديم كان يعطي «النب ي»
         self.assertEqual(A._finish('النب\ufc61ي'), 'النبي')
-        self.assertEqual(A._finish('\ufef3\ufeeb\ufe98\ufe7c\ufee2'), 'يهتم')   # ي ه ت + شدة + م بصيغ العرض
+        self.assertEqual(A._finish('\ufef3\ufeeb\ufe98\ufe7c\ufee2'), 'يهتم')
 
 
 class QuranDetection(unittest.TestCase):
     def test_ordinary_text_in_presentation_forms_b_is_kept(self):
-        # النص العادي بصيغ العرض «ب» (FE70-FEFF) ليس خطاً قرآنياً. كانت الصفحة كلها تستبدل بملاحظة
         self.assertEqual(A._post(A._finish('ﻓﺮض اﷲ اﻟﺼﻼة')), 'فرض الله الصلاة')
         self.assertEqual(A._finish('اﻟﺪرس اﻟﺮاﺑﻊ'), 'الدرس الرابع')
 
@@ -59,9 +56,14 @@ class Damage(unittest.TestCase):
         self.assertEqual(A.strip_damage('اإنسان'), 'إنسان')
         self.assertEqual(A.strip_damage('توؤكل'), 'تؤكل')
         self.assertEqual(A.strip_damage('ب\ufffdألوان'), 'بألوان')
-        # كلمات سليمة لا تتأثر
         for w in ('الأرض', 'الإنسان', 'يئس', 'مؤمن', 'سؤال', 'ماء'):
             self.assertEqual(A.strip_damage(w), w)
+
+    def test_mixed_arabic_english_blocks(self):
+        sample = "1. مقدمة في Python و OCR\nشرح مبسط للقراءة الضوئية."
+        blocks = A.text_to_blocks(sample)
+        self.assertEqual(blocks[0], ('l', '1. مقدمة في Python و OCR'))
+        self.assertEqual(blocks[1], ('p', 'شرح مبسط للقراءة الضوئية.'))
 
 
 if __name__ == '__main__':
