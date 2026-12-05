@@ -1,7 +1,7 @@
 // كتاب تمرينات الرياضيات للصف السادس الابتدائي (الطبعة الثالثة 1445هـ/2023م) — صفحة لكل درس. أسئلة من التمارين نفسها بحلول محسوبة.
 // الأبواب مرتبة كفصول الكتاب التسعة، وكل درس منها موضوع بخطواته.
 
-import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from './qhelp';
+import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from '../qhelp';
 
 const assign = makeAssign('p6-mathex');
 

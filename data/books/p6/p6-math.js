@@ -1,7 +1,7 @@
 // الرياضيات للصف السادس الابتدائي (كتاب التلميذ) — 9 فصول و52 درساً. الأسئلة بحلول محسوبة برمجياً. أرقام الصفحات أرقام صفحات الكتاب (تطابق ملف PDF).
 // كل فصل: ملخص + دروس بالخطوات (steps) وشرح موجَّه (guided) وبيبو (bibo) + أسئلة بالمطلوب (task).
 
-import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from './qhelp';
+import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from '../qhelp';
 
 const assign = makeAssign('p6-math');
 
