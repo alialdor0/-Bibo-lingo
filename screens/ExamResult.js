@@ -20,7 +20,6 @@ import BiboCharacter from '../components/BiboCharacter';
 import BiboMsg from '../components/BiboMsg';
 import { improvementPlan } from '../utils/biboPlan';
 import { starsFor, starsLabel, starsText } from '../utils/examUi';
-import Confetti from '../components/Confetti';
 import JourneyCard from '../components/JourneyCard';
 import { Btn, Card, Chip, Collapsible, Row, Txt } from '../components/UI';
 
