@@ -2,7 +2,7 @@
 // كل فصل: ملخص (أقسام + مصطلحات + قوانين + جداول مراجعة) + دروس بالخطوات (steps) وشرح موجَّه (guided) وبيبو (bibo) + أسئلة بالمطلوب (task).
 // حقول جديدة في ملخص الفصل: formulas (قوانين مختصرة) و tables (جداول مراجعة: title/headers/rows).
 
-import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from './qhelp';
+import { mc, tf, tfx, fl, sf, mt, od, makeAssign } from '../qhelp';
 
 const assign = makeAssign('m2-math');
 
