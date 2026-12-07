@@ -80,3 +80,17 @@ export function lessonProgress({ ti, phase, si, topics }) {
   return Math.min(100, Math.round((done / total) * 100));
 }
 
+// سؤالان تمهيديان قبل الشرح (المحاولة قبل التعلم تثبّت المعلومة): من الأسئلة السهلة (اختيار، تعريف، صح وخطأ) بمواضع متباعدة
+// من الباب، دون عشوائية حتى لا يتغير السؤال مع كل فتح. لا تُحسب لهما درجة.
+export function pickPretest(questions, n = 2) {
+  const pool = (questions || []).filter((q) => q && ['mcq', 'def', 'tf'].includes(q.type));
+  if (!pool.length) return [];
+  const out = [];
+  [0.2, 0.7].slice(0, n).forEach((k) => {
+    let i = Math.min(pool.length - 1, Math.floor(pool.length * k));
+    while (i < pool.length && out.includes(pool[i])) i += 1;
+    if (i < pool.length) out.push(pool[i]);
+  });
+  return out;
+}
+

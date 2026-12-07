@@ -79,3 +79,26 @@ export function buildChallenge(gradeId, gp, n = 10) {
   const qs = shuffle([...fromErr, ...hard]).map((h) => h.q);
   return makeExam({ title: 'اختبار تحدي', kind: 'custom', subject: 'تحدي متنوع', questions: qs, minutes: Math.max(5, Math.round(qs.length * 1.2)) });
 }
+
+// تدريب مختلط: أسئلة من أبواب ومواد متفرقة بالتناوب (لا باب بعد باب)، لأن خلط الموضوعات يقوّي التذكّر أكثر من التكرار المتتالي.
+// groups: { مفتاح الباب: [أسئلة بالترتيب المرغوب] } ، shuf: دالة خلط ترتيب الأبواب (تُمرَّر للاختبار).
+// تدور على الأبواب بالتناوب وتأخذ سؤالاً من كل باب في كل دورة، وترتيب الأسئلة داخل الباب كما أعطيته.
+export function interleaveQuestions(groups, n, shuf = shuffle) {
+  const lists = shuf(Object.keys(groups)).map((k) => [...groups[k]]);
+  const out = [];
+  while (out.length < n && lists.some((l) => l.length)) {
+    for (const l of lists) { if (out.length >= n) break; if (l.length) out.push(l.shift()); }
+  }
+  return out;
+}
+export function buildMixed(gradeId, gp, n = 10) {
+  const seen = seenSet(gradeId, gp);
+  const groups = {};
+  allQuestions(gradeId).filter((h) => h.q.type !== 'pick' && h.ch).forEach((h) => { (groups[`${h.book.id}:${h.ch.id}`] = groups[`${h.book.id}:${h.ch.id}`] || []).push(h); });
+  // الأسئلة التي لم يرها الطالب أولاً داخل كل باب
+  Object.keys(groups).forEach((k) => { groups[k] = [...shuffle(groups[k].filter((h) => !seen.has(h.q.id))), ...shuffle(groups[k].filter((h) => seen.has(h.q.id)))]; });
+  const picked = interleaveQuestions(groups, n);
+  const subjects = new Set(picked.map((h) => h.subject));
+  return makeExam({ title: 'تدريب مختلط', kind: 'custom', subject: subjects.size === 1 ? [...subjects][0] : 'تدريب مختلط', questions: picked.map((h) => h.q) });
+}
+
