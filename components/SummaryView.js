@@ -15,6 +15,7 @@ import { splitSentences } from '../utils/tts';
 import Question from './Questions';
 import LessonSteps from './LessonSteps';
 import { allQuestions } from '../utils/build';
+import { pickPretest } from '../utils/lessons';
 import { gradeQuestion, isAnswered, correctText } from '../utils/exam';
 
 export default function SummaryView({ bookId, chapterId, onBack, onStart, backLabel = 'رجوع', startInLesson = false }) {
@@ -33,6 +34,8 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
     const pool = allQuestions(gradeId).filter((h) => h.book.id === bookId && h.ch && h.ch.id === chapterId && ['tf', 'mcq', 'def'].includes(h.q.type));
     return pool.length ? pool[Math.floor(Math.random() * pool.length)].q : null;
   });
+  // سؤالان تمهيديان قبل الدرس (لا درجة لهما)
+  const [pre] = useState(() => pickPretest(allQuestions(gradeId).filter((h) => h.book.id === bookId && h.ch && h.ch.id === chapterId).map((h) => h.q)));
   const [cAns, setCAns] = useState(undefined);
   const [cRes, setCRes] = useState(null);
   const [cur, setCur] = useState(-1); // الجملة المقروءة الآن
@@ -57,7 +60,7 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
   if (!hit) return <ScrollView contentContainerStyle={{ padding: 20 }}><Card><Txt>تعذر العثور على هذا الباب.</Txt></Card><Btn title={backLabel} kind="outline" onPress={onBack} /></ScrollView>;
   const { book, ch } = hit; const s = ch.summary; const exam = chapterExam(gradeId, book, ch);
   if (lessonOn && ch.lesson) {
-    return <LessonSteps lesson={ch.lesson} chapterTitle={ch.title} lessonKey={key} onBack={() => setLessonOn(false)} onStartExam={() => { setLessonOn(false); onStart(exam); }}
+    return <LessonSteps lesson={ch.lesson} chapterTitle={ch.title} lessonKey={key} preQuestions={pre} onBack={() => setLessonOn(false)} onStartExam={() => { setLessonOn(false); onStart(exam); }}
       onComplete={() => patchGrade(gradeId, (g) => ({ lessonsDone: { ...(g.lessonsDone || {}), [key]: new Date().toISOString() } }))} />;
   }
   // مقاطع النص المقروءة: المقدمة، عناوين الأقسام ونصوصها، والتعريفات.

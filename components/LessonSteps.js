@@ -9,15 +9,16 @@ import { gradeQuestion, isAnswered } from '../utils/exam';
 import { success, fail } from '../utils/feedback';
 import { lessonBack, lessonProgress, lessonSpeech, lessonStats } from '../utils/lessons';
 import { callName, callTag } from '../utils/addressee';
+import Confetti from './Confetti';
 import Question from './Questions';
 import BiboCharacter from './BiboCharacter';
 import ListenBar from './ListenBar';
-import { Back, Bar, Btn, Card, Txt } from './UI';
+import { Back, Bar, Btn, Card, Field, Row, Txt } from './UI';
 
 // خطوة التمرين الموجّه تُعرض كسؤال اختيار عادي: الجواب الصحيح أول الخيارات والتطبيق يخلط ترتيبها.
 const stepQuestion = (key, st) => ({ id: key, type: 'mcq', text: st.ask, options: st.options, answer: 0 });
 
-export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack, onComplete, lessonKey }) {
+export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack, onComplete, lessonKey, preQuestions = [] }) {
   const { theme, gradeId, logActivity, user, settings } = useApp();
   const tag = callTag(callName(user, settings));
   const topics = lesson.topics || [];
@@ -29,6 +30,13 @@ export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack,
   const [res, setRes] = useState(null);       // null | 'ok' | 'bad'
   const [tries, setTries] = useState(0);
   const [resume, setResume] = useState(null);  // خطوة التمرين التي نعود إليها بعد مراجعة الشرح
+  const [pre, setPre] = useState(null);        // السؤال التمهيدي الحالي (null = لم يبدأ)
+  const [preDone, setPreDone] = useState(false);
+  const [preAns, setPreAns] = useState(undefined);
+  const [preRes, setPreRes] = useState(null);
+  const [tText, setTText] = useState('');       // «علّم بيبو»: شرح الطالب بكلماته
+  const [tCheck, setTCheck] = useState(false);
+  const [tRate, setTRate] = useState(null);
   const t = ti >= 0 ? topics[ti] : null;
 
   const resetStep = () => { setAns(undefined); setRes(null); setTries(0); };
@@ -43,6 +51,7 @@ export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack,
 
   // رجوع مستوى واحداً: داخل الدرس يعود للخطوة السابقة، ومن الترحيب يخرج إلى الملخص.
   const goBack = () => {
+    if (ti === -1 && pre !== null) { setPre(null); setPreAns(undefined); setPreRes(null); return; }   // من التمهيد نعود إلى الترحيب
     const to = lessonBack({ ti, phase, si, topics });
     if (!to) { onBack(); return; }
     setTi(to.ti); setPhase(to.phase); setSi(to.si); resetStep(); setResume(null);
@@ -58,7 +67,29 @@ export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack,
   const top = <Back onPress={goBack} label={ti === -1 ? 'رجوع إلى الملخص' : 'رجوع'} />;
   const exitBtn = <Btn title="خروج إلى الملخص" kind="outline" onPress={exit} />;
 
+  if (ti === -1 && pre !== null && preQuestions[pre]) {
+    const pq = preQuestions[pre]; const last = pre + 1 >= preQuestions.length;
+    return (
+      <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+        {top}
+        <Txt size={22} weight="800" accessibilityRole="header">{`🎯 سؤال تمهيدي ${pre + 1} من ${preQuestions.length}`}</Txt>
+        <Txt color={theme.sub} style={{ marginBottom: 8 }}>جرّب قبل الشرح حتى لو لم تكن متأكداً. لا تُحسب لك درجة، والمحاولة قبل التعلّم تساعدك على التذكر بعده.</Txt>
+        {preRes === null ? (
+          <>
+            <Question key={pq.id} q={pq} answer={preAns} onChange={setPreAns} />
+            <Btn title="تحقق" disabled={!isAnswered(preAns)} onPress={() => { const ok = gradeQuestion(pq, preAns) >= 1; setPreRes(ok ? 'ok' : 'bad'); if (ok) success(); else fail(); }} />
+          </>
+        ) : (
+          <>
+            <Card><Txt weight="800" color={preRes === 'ok' ? theme.primary : theme.sub} accessibilityLiveRegion="polite">{preRes === 'ok' ? `✓ أحسنت${tag}! معلومتك سليمة، وسنثبّتها في الدرس.` : `ليس بعد${tag}، وهذا طبيعي. انتبه لهذه الفكرة أثناء الدرس، فستجد جوابها.`}</Txt></Card>
+            <Btn title={last ? 'ابدأ الدرس الأول' : 'السؤال التالي'} onPress={() => { setPreAns(undefined); setPreRes(null); if (last) { setPre(null); setPreDone(true); setTi(0); } else setPre(pre + 1); }} />
+          </>
+        )}
+      </ScrollView>
+    );
+  }
   if (ti === -1) {
+    const hasPre = preQuestions.length > 0 && !preDone;
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
         {top}
@@ -71,7 +102,8 @@ export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack,
           <Txt weight="700" style={{ marginTop: 6 }}>{`دروس هذا الباب (${topics.length})`}</Txt>
           {topics.map((x) => <Txt key={x.n} color={theme.sub}>{`${x.n}. ${x.title}`}</Txt>)}
         </Card>
-        <Btn title="ابدأ الدرس الأول" onPress={() => setTi(0)} />
+        {hasPre ? <Btn title="🎯 جرّب سؤالين قبل الدرس" onPress={() => setPre(0)} /> : null}
+        <Btn title="ابدأ الدرس الأول" kind={hasPre ? 'outline' : undefined} onPress={() => setTi(0)} />
         <Btn title="تخطَّ إلى الأسئلة" kind="outline" onPress={onStartExam} />
       </ScrollView>
     );
@@ -79,9 +111,32 @@ export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack,
   if (ti >= topics.length) {
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
+        <Confetti seed={topics.length * 13 + 5} />
         {top}
         <Card>
           <BiboCharacter state="celebrate" size={64} layout="row" message={`أحسنت${tag}! أنهيت كل الدروس. الآن حان وقت الأسئلة، وسأبقى بجانبك.`} />
+        </Card>
+        <Card>
+          <Txt weight="800" size={18}>🎓 علّم بيبو</Txt>
+          <Txt color={theme.sub} style={{ marginBottom: 6 }}>اشرح بكلماتك أهم ما تعلمته في هذا الباب، كأنك تعلّم بيبو. شرح الفكرة بنفسك يثبّت فهمها.</Txt>
+          <Field label="اشرح لبيبو" value={tText} onChangeText={setTText} multiline accessibilityHint="اكتب شرحك بالعربية" />
+          {!tCheck ? <Btn title="قارن بأفكار الباب" disabled={tText.trim().length < 10} onPress={() => setTCheck(true)} /> : (
+            <>
+              <Txt weight="700" style={{ marginTop: 8 }}>أفكار الباب، هل ذكرتها في شرحك؟</Txt>
+              {topics.map((x) => <Txt key={x.n} style={{ marginTop: 4 }}>{`${x.n}. ${x.title}: ${x.idea}`}</Txt>)}
+              {tRate === null ? (
+                <Row style={{ flexWrap: 'wrap' }}>
+                  <Btn title="شرحت أغلبها ✅" onPress={() => setTRate('good')} />
+                  <Btn title="أحتاج مراجعة 🔁" kind="outline" onPress={() => setTRate('review')} />
+                </Row>
+              ) : (
+                <>
+                  <Txt weight="800" color={theme.primary} style={{ marginTop: 8 }} accessibilityLiveRegion="polite">{tRate === 'good' ? `ممتاز${tag}! شرحك للفكرة بنفسك دليل فهم.` : `لا بأس${tag}، راجع الدروس التي نسيتها ثم اشرحها مرة أخرى.`}</Txt>
+                  {tRate === 'review' ? <Btn title="أراجع الدروس من أولها" kind="outline" onPress={() => { setTRate(null); setTCheck(false); setPhase('intro'); setSi(0); resetStep(); setResume(null); setTi(0); }} /> : null}
+                </>
+              )}
+            </>
+          )}
         </Card>
         <Btn title="ابدأ الأسئلة" onPress={onStartExam} />
         <Btn title="رجوع إلى الملخص" kind="outline" onPress={onBack} />
