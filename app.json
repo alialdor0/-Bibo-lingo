@@ -2,7 +2,7 @@
   "expo": {
     "name": "المدرسة",
     "slug": "-e-school",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "runtimeVersion": {
@@ -13,15 +13,28 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.eschool.app"
+      "bundleIdentifier": "com.eschool.app",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
-      "package": "com.eschool.app"
+      "package": "com.eschool.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#2E8B57"
+      }
     },
     "extra": {
       "eas": {
         "projectId": "ec278e8a-e6d9-4815-9725-63869ec30872"
       }
+    },
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#2E8B57"
     }
   }
 }
