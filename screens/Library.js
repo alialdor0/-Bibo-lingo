@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import EmptyState from '../components/EmptyState';
 import { Alert, BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { getBooks, semesterExam } from '../data/books';
@@ -106,7 +107,7 @@ export default function Library({ onStart, target, onTargetDone }) {
           <Txt color={theme.sub} style={{ marginTop: 4 }}>{`الكتب الموجودة في التطبيق حسب الصف: ${summary || 'لا توجد كتب بعد'}`}</Txt>
         </Card>
         {pdfBooks.some((b) => b.sample) ? <Card><Txt color={theme.sub}>هذا كتاب تجريبي لعرض الشكل. نضع كتب صفك الحقيقية لاحقاً.</Txt></Card> : null}
-        {pdfBooks.length === 0 ? <Card><Txt color={theme.sub}>لا توجد كتب لهذا الصف بعد.</Txt></Card> : <Filters />}
+        {pdfBooks.length === 0 ? <EmptyState state="sleep" message="لا توجد كتب لهذا الصف بعد." /> : <Filters />}
         {pdfBooks.filter((b) => { const l = recent.find((x) => x.key === `b:${b.id}`); return passFilter(!l ? 'new' : l.done ? 'done' : 'reading', b.id); }).map((b) => {
           const n = Object.keys(hl[b.id] || {}).length;
           const last = recent.find((x) => x.key === `b:${b.id}`);
@@ -145,7 +146,7 @@ export default function Library({ onStart, target, onTargetDone }) {
         <Txt size={26} weight="800" accessibilityRole="header" style={{ marginBottom: 6 }}>{book.title}</Txt>
         <Card><Txt weight="700">{`أنجزت ${doneN} من ${book.chapters.length} أبواب`}</Txt><Bar percent={book.chapters.length ? (doneN / book.chapters.length) * 100 : 0} label="تقدمك في الكتاب" /></Card>
         <Row>{[1, 2].map((n) => <Chip key={n} label={n === 1 ? 'الفصل الأول' : 'الفصل الثاني'} active={sem === n} onPress={() => setSem(n)} />)}</Row>
-        {chs.length === 0 ? <Card><Txt color={theme.sub}>لا توجد أبواب في هذا الفصل بعد.</Txt></Card> : chs.map((c) => {
+        {chs.length === 0 ? <EmptyState state="sleep" message="لا توجد أبواب في هذا الفصل بعد." /> : chs.map((c) => {
           const p = cp[chapterKey(book.id, c.id)] || {};
           const state = p.mastered ? 'متقن' : p.done ? 'أنجزته' : '';
           return (

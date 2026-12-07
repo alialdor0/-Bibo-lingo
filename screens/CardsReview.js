@@ -1,5 +1,6 @@
 // مراجعة بطاقات اليوم بلا كتابة: يقول الطالب الجواب بصوته، ثم يكشفه ويقيّم نفسه، فيحدد التطبيق موعد ظهورها التالي.
 import React, { useState } from 'react';
+import EmptyState from '../components/EmptyState';
 import { ScrollView } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { dueCards, dueInfo, rateCard } from '../utils/srs';
@@ -35,7 +36,7 @@ export default function CardsReview({ onBack }) {
       <ScrollView contentContainerStyle={{ padding: 20 }}>
         <Back onPress={onBack} label="رجوع إلى مفكرتي" />
         <Txt size={24} weight="800" accessibilityRole="header">مراجعة البطاقات</Txt>
-        <Card><Txt>لا توجد بطاقات مستحقة اليوم. أضف بطاقات سؤال وجواب، أو احفظ الإجابات النموذجية كبطاقات من الأسئلة الكتابية.</Txt></Card>
+        <EmptyState state="celebrate" message="لا توجد بطاقات مستحقة اليوم، أحسنت! أضف بطاقات سؤال وجواب، أو احفظ الإجابات النموذجية كبطاقات من الأسئلة الكتابية." />
         <Btn title="رجوع" kind="outline" onPress={onBack} />
       </ScrollView>
     );

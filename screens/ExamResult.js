@@ -11,7 +11,10 @@ import { assistSummary } from '../utils/hints';
 import Celebrate from '../components/Celebrate';
 import { resultCheer } from '../utils/cheer';
 import { NO_WRITE_CAP } from '../utils/examPolicy';
-import { callName } from '../utils/addressee';
+import { callName, callTag } from '../utils/addressee';
+import Confetti from '../components/Confetti';
+import { shouldCelebrate } from '../utils/celebrate';
+import { confidenceLines } from '../utils/confidence';
 import { biboStateForPercent } from '../utils/biboState';
 import BiboCharacter from '../components/BiboCharacter';
 import BiboMsg from '../components/BiboMsg';
@@ -63,6 +66,7 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
   return (
     <View style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={{ padding: 20 }}>
+      {shouldCelebrate(result.percent) ? <Confetti seed={Math.round(result.percent * 7 + (result.total || 0))} /> : null}
       <Celebrate>
       <Card style={{ alignItems: 'center' }}>
         {nm ? <Txt weight="700" color={theme.sub} style={{ textAlign: 'center', marginBottom: 4 }}>{`${nm}، هذه نتيجتك`}</Txt> : null}
@@ -73,6 +77,12 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
         <Txt color={theme.sub} style={{ textAlign: 'center', marginTop: 6 }}>{`إجابات صحيحة كاملة: ${full} من ${result.details.length}`}</Txt>
         {result.seconds ? <Txt color={theme.sub} style={{ textAlign: 'center', marginTop: 4 }}>{`الزمن المستغرق: ${fmtTime(result.seconds)}`}</Txt> : null}
         {result.gems > 0 ? <Txt color={theme.primary} weight="700" style={{ textAlign: 'center', marginTop: 6 }}>{`كسبت ${result.gems} جواهر`}</Txt> : null}
+        {confidenceLines(result.conf, callTag(nm)).length ? (
+          <View style={{ marginTop: 10, alignSelf: 'stretch' }}>
+            <Txt weight="800" style={{ textAlign: 'center' }}>🎯 ماذا تقول ثقتك؟</Txt>
+            {confidenceLines(result.conf, callTag(nm)).map((l, k) => <Txt key={k} size={14} color={theme.sub} style={{ marginTop: 4 }}>{l}</Txt>)}
+          </View>
+        ) : null}
         {result.partial ? <Txt size={13} color={theme.sub} style={{ textAlign: 'center', marginTop: 6 }}>{`بلا كتابة: إجابتك الفعلية ${result.rawPercent}٪، والدرجة العظمى لهذا النمط ${NO_WRITE_CAP}. اختبر بكل الأسئلة لتصل إلى 100.`}</Txt> : null}
         <BiboCharacter state={biboStateForPercent(result.percent)} message={resultCheer(result.percent)} size={72} layout="row" style={{ marginTop: 10 }} />
       </Card>

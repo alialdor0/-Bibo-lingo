@@ -1,5 +1,6 @@
 // خطة المذاكرة الأسبوعية: مهام لكل يوم، يضيفها الطالب ويؤشر عليها عند إنجازها.
 import React, { useState } from 'react';
+import EmptyState from '../components/EmptyState';
 import { Alert, ScrollView } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { qIndex } from '../utils/qindex';
@@ -25,7 +26,7 @@ export default function Plan({ onBack }) {
       <Txt color={theme.sub} style={{ marginBottom: 8 }}>اكتب ما تريد إنجازه في كل يوم. خطة صغيرة تُنجَز أفضل من خطة كبيرة تُؤجَّل.</Txt>
       <Row style={{ flexWrap: 'wrap' }}>{DAY_NAMES.map((n, d) => <Chip key={d} label={d === new Date().getDay() ? `${n} (اليوم)` : n} active={day === d} onPress={() => setDay(d)} />)}</Row>
       {list.length ? <Card><Txt weight="700">{`أنجزت ${doneN} من ${list.length} مهام`}</Txt><Bar percent={(doneN / list.length) * 100} label="إنجاز مهام اليوم" /></Card> : null}
-      {list.length === 0 ? <Card><Txt color={theme.sub}>لا توجد مهام في هذا اليوم.</Txt></Card> : list.map((p) => (
+      {list.length === 0 ? <EmptyState state="sleep" message="لا توجد مهام في هذا اليوم. استمتع بوقتك، أو أضف مهمة جديدة." /> : list.map((p) => (
         <Card key={p.id}>
           <Txt weight="700" size={17}>{`${p.done ? '✓ ' : ''}${p.text}`}</Txt>
           {p.subject ? <Txt color={theme.sub}>{p.subject}</Txt> : null}

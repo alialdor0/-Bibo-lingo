@@ -1,5 +1,6 @@
 // مختبر الأفكار: يكتب الطالب أي سؤال أو فكرة ثم يصنفها: درس، سؤال، مشروع، مراجعة، فكرة إبداعية.
 import React, { useState } from 'react';
+import EmptyState from '../components/EmptyState';
 import { Alert, ScrollView } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { IDEA_CATS, ideaCatName, mergeNotes } from '../utils/notes';
@@ -32,7 +33,7 @@ export default function Ideas({ onBack }) {
         <Chip label={`الكل (${ideas.length})`} active={filter === 'all'} onPress={() => setFilter('all')} />
         {IDEA_CATS.map(([k, l]) => <Chip key={k} label={`${l} (${ideas.filter((n) => n.cat === k).length})`} active={filter === k} onPress={() => setFilter(k)} />)}
       </Row>
-      {shown.length === 0 ? <Card><Txt color={theme.sub}>{ideas.length ? 'لا توجد أفكار في هذا التصنيف.' : 'المختبر فارغ. اكتب أول فكرة.'}</Txt></Card> : shown.map((n) => (
+      {shown.length === 0 ? <EmptyState state="idea" message={ideas.length ? 'لا توجد أفكار في هذا التصنيف.' : 'المختبر فارغ. اكتب أول فكرة لك!'} /> : shown.map((n) => (
         <Card key={n.id}>
           <Txt color={theme.sub} size={13}>{ideaCatName(n.cat)}</Txt>
           <Txt style={{ marginTop: 4 }}>{n.body}</Txt>

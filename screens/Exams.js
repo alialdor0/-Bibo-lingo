@@ -10,7 +10,7 @@ import { styleOf } from '../data/subjectStyle';
 import { qIndex } from '../utils/qindex';
 import { chapterProgress } from '../utils/stats';
 import { summarize } from '../utils/results';
-import { buildChallenge } from '../utils/build';
+import { buildChallenge, buildMixed } from '../utils/build';
 import { openErrorIds } from '../utils/errors';
 import { ActionGrid, Back, Bar, Btn, Card, Chip, Collapsible, Empty, Row, Section, Txt } from '../components/UI';
 import ExamModeInfo from '../components/ExamModeInfo';
@@ -174,6 +174,7 @@ export default function Exams({ onStart, onOpenSub, subject: subjectProp, setSub
       {lessonChapters(gradeId).length ? <Btn title="📚 تعلّم خطوة بخطوة قبل التمرين" kind="outline" onPress={() => onOpenSub && onOpenSub('lessons')} /> : null}
       <ActionGrid items={[
         { icon: '🔥', label: 'اختبار تحدي', hint: '10 أسئلة موقوتة', onPress: () => onStart(buildChallenge(gradeId, gp)) },
+        { icon: '🔀', label: 'تدريب مختلط', hint: '10 أسئلة من أبواب متفرقة', onPress: () => onStart(buildMixed(gradeId, gp)) },
         { icon: '🔁', label: 'راجع أخطائي', hint: openErr ? `${openErr} تنتظر` : 'لا أخطاء مفتوحة', onPress: () => onOpenSub && onOpenSub('errors') },
         { icon: '🧩', label: 'اختبار مخصص', hint: 'تختار الوحدات والعدد', onPress: () => onOpenSub && onOpenSub('custom') },
         { icon: '📈', label: 'اختبار متكيف', hint: 'تتغير صعوبته', onPress: () => onOpenSub && onOpenSub('adaptive') },

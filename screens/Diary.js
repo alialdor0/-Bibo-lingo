@@ -1,5 +1,6 @@
 // يوميات التعلم: تدوينة قصيرة لكل يوم، تُحفظ في المفكرة.
 import React, { useState } from 'react';
+import EmptyState from '../components/EmptyState';
 import { ScrollView } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { ymd } from '../utils/dates';
@@ -31,7 +32,7 @@ export default function Diary({ onBack }) {
       <Btn title={saved ? '✓ محفوظة' : 'احفظ يومياتي'} disabled={!text.trim() || saved} onPress={save} />
       {saved ? <Txt color={theme.primary} weight="700">أنت لا تحفظ فقط، بل تبني فهمك بنفسك.</Txt> : null}
       <H>أيام سابقة</H>
-      {entries.filter((n) => n.key !== key).length === 0 ? <Card><Txt color={theme.sub}>لا توجد يوميات سابقة.</Txt></Card> : entries.filter((n) => n.key !== key).map((n) => (
+      {entries.filter((n) => n.key !== key).length === 0 ? <EmptyState state="idea" message="لا توجد يوميات سابقة. اكتب أول يومية لك اليوم!" /> : entries.filter((n) => n.key !== key).map((n) => (
         <Card key={n.id}><Txt weight="700">{n.key.replace('diary:', '')}</Txt><Txt style={{ marginTop: 4 }}>{n.body}</Txt></Card>
       ))}
     </ScrollView>

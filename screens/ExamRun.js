@@ -9,6 +9,8 @@ import { appendEvents, makeEvent } from '../utils/learningEvents';
 import { lookupQ } from '../utils/qindex';
 import { relatedIdea } from '../utils/explain';
 import { callName, callTag } from '../utils/addressee';
+import { subjectEmoji } from '../utils/subjectStyle';
+import { CONF, CONF_KEYS, compactConfidence, confNote, summarizeConfidence } from '../utils/confidence';
 import { addTo, todayKey } from '../utils/activity';
 import { fail, success, successCombo } from '../utils/feedback';
 import { assistSummary } from '../utils/hints';
@@ -95,6 +97,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
     const r0 = gradeExam(exam, answers);
     // بلا كتابة (في الاختبار الرسمي): الدرجة الفعلية تُخفَّض إلى سقف 80، وتُحفظ الدرجة الأصلية للعرض
     const partial = isPartialExam(exam);
+    const confSum = summarizeConfidence(r0.details, answers && answers.__conf);
     const r = partial ? { ...r0, rawPercent: r0.percent, percent: noWriteGrade(r0.percent) } : r0;
     if (r.percent >= PASS_MARK) success(); else fail();
     const nowIso = new Date().toISOString();
@@ -122,7 +125,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
         subjTime: { ...(gp.subjTime || {}), [exam.subject]: ((gp.subjTime || {})[exam.subject] || 0) + credited },
         results: [...(gp.results || []), {
           examId: exam.id, subject: exam.subject, gems, seconds, title: exam.title, kind: exam.kind, semester: exam.semester, date: nowIso,
-          score: Math.round(r.score * 10) / 10, total: r.total, percent: r.percent, wrong: wrongList.map((d) => d.q.id), ...(partial ? { partial: true, rawPercent: r.rawPercent } : {}),
+          score: Math.round(r.score * 10) / 10, total: r.total, percent: r.percent, wrong: wrongList.map((d) => d.q.id), ...(partial ? { partial: true, rawPercent: r.rawPercent } : {}), ...(confSum ? { conf: compactConfidence(confSum) } : {}),
         }],
         $gems: gems + er.gems,
       };
@@ -134,7 +137,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
       }
       return out;
     });
-    setResult({ ...r, partial, gems: gems + masteredGems, seconds, journey: jr });
+    setResult({ ...r, partial, conf: confSum, gems: gems + masteredGems, seconds, journey: jr });
     try { AccessibilityInfo.announceForAccessibility(`انتهى الاختبار. نتيجتك ${r.percent} من 100`); } catch (e) {}
   };
   latest.current = { finish, result };
@@ -179,6 +182,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
   const blocked = GATED.includes(q.type) && !isComplete(q, answers[q.id]);
   // بيبو المعلم: يساعد في التدريب فقط. مساعدات كل سؤال تُخزَّن في answers.__helps ويُخصم منها عند التصحيح.
   const helpN = (answers.__helps && answers.__helps[q.id]) || 0;
+  const confLevel = (answers.__conf && answers.__conf[q.id]) || null;
   const hit = lookupQ(gradeId, q.id);
   // القسم المناسب من ملخص الباب (لخطوة «راجع الملخص»): يُحسب مرة لكل سؤال ويُخزَّن.
   const hctx = { chapter: hit && hit.ch ? hit.ch.title : '', section: timed || mark ? null : sectionFor(gradeId, q) };
@@ -196,9 +200,9 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
       <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 }}>
         <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
           <Pressable accessibilityRole="button" accessibilityLabel="خروج من الاختبار" onPress={confirmExit} style={{ minWidth: 48, minHeight: 44, justifyContent: 'center' }}><Txt color={theme.danger} weight="700">✕ خروج</Txt></Pressable>
-          <View accessible accessibilityRole="header" accessibilityLabel={`${nm ? `${nm}، ` : ''}سؤال ${idx + 1} من ${qs.length}`} style={{ alignItems: 'center' }}>
+          <View accessible accessibilityRole="header" accessibilityLabel={`${nm ? `${nm}، ` : ''}${exam.subject ? `${exam.subject}، ` : ''}سؤال ${idx + 1} من ${qs.length}`} style={{ alignItems: 'center' }}>
             <Txt weight="800" size={17}>{`سؤال ${idx + 1} من ${qs.length}`}</Txt>
-            {nm ? <Txt size={12} color={theme.sub}>{`تمرين ${nm}`}</Txt> : null}
+            {nm || exam.subject ? <Txt size={12} color={theme.sub}>{`${nm ? `تمرين ${nm}` : ''}${nm && exam.subject ? ' • ' : ''}${exam.subject ? `${subjectEmoji(exam.subject)} ${exam.subject}` : ''}`}</Txt> : null}
           </View>
           {timed ? (settings.hideTimer
             ? <Pressable accessibilityRole="button" accessibilityLabel="أظهر المؤقت" onPress={() => updateSettings({ hideTimer: false })} style={{ minHeight: 44, justifyContent: 'center' }}><Txt color={theme.sub}>⏱ مخفي</Txt></Pressable>
@@ -256,6 +260,14 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
         </FadeIn>
         {bSteps.length ? <BiboHelp steps={bSteps} n={helpN} lines={bLines} onAsk={askBibo} /> : null}
         <Row style={{ marginTop: 8 }}><Chip label={flags[q.id] ? '⚑ معلّم (اضغط للإلغاء)' : '⚑ علّم للمراجعة'} active={!!flags[q.id]} onPress={() => setFlags({ ...flags, [q.id]: !flags[q.id] })} /></Row>
+        {canCheck && !mark && settings.confidence !== false ? (
+          <View accessible={false} style={{ marginTop: 8 }}>
+            <Txt size={14} color={theme.sub}>ما مدى ثقتك بإجابتك؟ (اختياري)</Txt>
+            <Row style={{ flexWrap: 'wrap' }}>
+              {CONF_KEYS.map((k) => <Chip key={k} label={`${CONF[k].icon} ${CONF[k].label}`} active={confLevel === k} onPress={() => setAnswers((a) => ({ ...a, __conf: { ...(a.__conf || {}), [q.id]: confLevel === k ? undefined : k } }))} />)}
+            </Row>
+          </View>
+        ) : null}
         {canCheck && !mark ? <Btn title="تحقق من إجابتي" disabled={!isAnswered(answers[q.id])} onPress={check} /> : null}
         {canCheck && mark ? (
           <View style={{ marginTop: 12 }}>
@@ -267,6 +279,7 @@ export default function ExamRun({ exam, onExit, onOpenChapter, onOpenPage, onOpe
                 <BiboCharacter state={mark === 'ok' ? 'celebrate' : 'encourage'} silent intensity={1 + Math.min(1.2, streak * 0.25)} size={48} layout="row" message={feedbackLine({ ok: mark === 'ok', seed: q.id, chosen: answerText(q, answers[q.id]), correct: correctText(q), why: q.why, pageRef: q.pageRef, chapter: hit && hit.ch ? hit.ch.title : '', helps: helpN, answered: answers[q.id] !== undefined , tag: callTag(nm) })} style={{ marginTop: 6 }} />
                 {mark === 'bad' ? <AnswerBlock q={q} answer={answers[q.id]} text={correctText(q)} style={{ marginTop: 6 }} /> : null}
               </Card>
+              {confNote(confLevel, mark === 'ok') ? <Txt weight="700" color={theme.sub} style={{ marginTop: 6 }}>{confNote(confLevel, mark === 'ok')}</Txt> : null}
             </View>
             <Explain q={q} answer={answers[q.id]} onOpenChapter={null} />
           </View>

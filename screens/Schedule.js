@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import EmptyState from '../components/EmptyState';
 import { Alert, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { PERIODS, SUBJECTS } from '../data/subjects';
@@ -72,7 +73,7 @@ export default function Schedule({ onBack, onGoHomework }) {
       <H size={17}>اليوم</H>
       <Row style={{ flexWrap: 'wrap' }}>{SCHOOL_DAYS.map((d) => <Chip key={d} label={DAY_NAMES[d]} active={day === d} onPress={() => { setDay(d); setForm(null); }} />)}</Row>
 
-      {dayList.length === 0 ? <Card><Txt color={theme.sub}>{`لا توجد حصص يوم ${DAY_NAMES[day]} بعد.`}</Txt></Card> : dayList.map((s) => (
+      {dayList.length === 0 ? <EmptyState state="sleep" message={`لا توجد حصص يوم ${DAY_NAMES[day]} بعد.`} /> : dayList.map((s) => (
         <Card key={s.id}>
           <Txt weight="700" size={18}>{`الحصة ${s.period}: ${s.subject}`}</Txt>
           {s.start && s.end ? <Txt color={theme.sub}>{`من ${s.start} إلى ${s.end}`}</Txt> : null}

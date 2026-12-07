@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import EmptyState from '../components/EmptyState';
 import { Alert, BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { findGrade } from '../data/stages';
@@ -113,7 +114,7 @@ export default function Profile({ onChangeGrade, intent, onIntentDone, onOpenSub
           <ProgressDashboard o={o} />
         </Collapsible>
         <Collapsible title="نتائجي" icon="📝" sub={periods.length ? `${periods.length} فترات، ${results.length} نتائج` : 'لا نتائج بعد'} open={openRes} onToggle={() => setOpenRes(!openRes)}>
-          {periods.length === 0 ? <Card><Txt color={theme.sub}>لا توجد نتائج بعد. أجرِ اختباراً من تبويب الاختبارات أو المكتبة.</Txt></Card> : periods.map((p) => (
+          {periods.length === 0 ? <EmptyState message="لا توجد نتائج بعد. أجرِ أول اختبار من تبويب الاختبارات أو المكتبة، وسأكون بجانبك." /> : periods.map((p) => (
             <Card key={p.key}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <Txt weight="800" size={17}>{p.label}</Txt>
