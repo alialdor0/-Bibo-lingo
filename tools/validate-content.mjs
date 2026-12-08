@@ -89,6 +89,20 @@ STAGES.forEach((st) => st.grades.forEach((g) => {
       else {
         s.sections.forEach((x, i) => { if (!str(x.h) || !str(x.body)) err(cw, `قسم الملخص ${i + 1} ناقص`); });
         (s.definitions || []).forEach((d, i) => { if (!str(d.term) || !str(d.def)) err(cw, `تعريف ${i + 1} ناقص (term/def)`); });
+        // القوانين والجداول (اختياران يعرضهما SummaryTables): formulas: [{name, formula}] ، tables: [{title, headers, rows}]
+        if (s && s.formulas !== undefined) {
+          if (!Array.isArray(s.formulas)) err(cw, 'formulas يجب أن تكون قائمة');
+          else s.formulas.forEach((f, i) => { if (!f || !str(f.name) || !str(f.formula)) err(cw, `قانون ${i + 1} ناقص (name/formula)`); });
+        }
+        if (s && s.tables !== undefined) {
+          if (!Array.isArray(s.tables)) err(cw, 'tables يجب أن تكون قائمة');
+          else s.tables.forEach((t, i) => {
+            const h = t && t.headers; const rows = t && t.rows;
+            if (!Array.isArray(h) || !h.length) return err(cw, `جدول ${i + 1}: عناوين ناقصة`);
+            if (!Array.isArray(rows) || !rows.length) return err(cw, `جدول ${i + 1}: صفوف ناقصة`);
+            rows.forEach((r, k) => { if (!Array.isArray(r) || r.length !== h.length) err(cw, `جدول ${i + 1} («${t.title || ''}») الصف ${k + 1}: عدد الخلايا لا يطابق العناوين`); else if (r.some((c) => c === '' || c == null)) err(cw, `جدول ${i + 1} الصف ${k + 1}: خلية فارغة`); });
+          });
+        }
       }
     });
     (b.questions || []).forEach((q) => {
