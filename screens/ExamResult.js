@@ -13,7 +13,6 @@ import { resultCheer } from '../utils/cheer';
 import { NO_WRITE_CAP } from '../utils/examPolicy';
 import { callName, callTag } from '../utils/addressee';
 import Confetti from '../components/Confetti';
-import { shouldCelebrate } from '../utils/celebrate';
 import { confidenceLines } from '../utils/confidence';
 import { biboStateForPercent } from '../utils/biboState';
 import BiboCharacter from '../components/BiboCharacter';
@@ -65,7 +64,6 @@ export default function ExamResult({ exam, result, answers, onRetry, onExit, onO
   return (
     <View style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={{ padding: 20 }}>
-      {shouldCelebrate(result.percent) ? <Confetti seed={Math.round(result.percent * 7 + (result.total || 0))} /> : null}
       <Celebrate>
       <Card style={{ alignItems: 'center' }}>
         {nm ? <Txt weight="700" color={theme.sub} style={{ textAlign: 'center', marginBottom: 4 }}>{`${nm}، هذه نتيجتك`}</Txt> : null}

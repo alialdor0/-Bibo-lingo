@@ -5,6 +5,7 @@ import { searchBook, toNumber } from '../utils/bookSearch';
 import { pageSlot } from '../utils/sheet';
 import { loadBookData } from '../utils/bookData';
 import { splitLines } from '../utils/readLines';
+import { BIG_EXPORT_PAGES, blocksOf, bookHtml, hasAnyText, selectPages } from '../utils/bookExport';
 import { pushRecent } from '../utils/recent';
 import { useStudyTimer } from '../utils/study';
 import ListenBar from '../components/ListenBar';
@@ -49,6 +50,10 @@ export default function Reader({ book: bookMeta, onClose, startPage, onStartExam
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [drag, setDrag] = useState(null);
+  const [shScope, setShScope] = useState('page'); // page | range | all : مشاركة PDF
+  const [shFrom, setShFrom] = useState('');
+  const [shTo, setShTo] = useState('');
+  const [shBusy, setShBusy] = useState(false);
   const [textMode, setTextMode] = useState(!hasImages); // عرض نص الصفحة لقارئ الشاشة
   useEffect(() => {
     // إن كان قارئ الشاشة يعمل، يُفتح نص الصفحة تلقائياً
@@ -161,6 +166,29 @@ export default function Reader({ book: bookMeta, onClose, startPage, onStartExam
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [page]);
 
+  // ----- مشاركة PDF -----
+  const shPages = selectPages({ scope: shScope, page, from: toNumber(shFrom), to: toNumber(shTo), count: book.count, offset: book.offset });
+  const sharePdf = async () => {
+    if (dataFailed || (!data && !bookMeta.text)) return Alert.alert('لم يُحمَّل نص الكتاب', 'انتظر قليلاً ثم حاول مرة أخرى.');
+    const pages = shPages.map((p) => ({ label: label(p), blocks: blocksOf(book, p) }));
+    if (!hasAnyText(pages)) return Alert.alert('لا يوجد نص', 'لا يتوفر نص لهذه الصفحات، فلا يمكن إنشاء ملف منها.');
+    const run = async () => {
+      setShBusy(true);
+      try {
+        const Print = require('expo-print'); const Sharing = require('expo-sharing');
+        const d = new Date();
+        const html = bookHtml({ title: book.title, pages, date: `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}` });
+        const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
+        if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: book.title });
+        else Alert.alert('تعذرت المشاركة', 'المشاركة غير متاحة على هذا الجهاز.');
+      } catch (e) {
+        Alert.alert('تعذر إنشاء الملف', pages.length > 40 ? 'الملف كبير. جرّب مشاركة جزء منه بتحديد «من صفحة إلى صفحة».' : 'حاول مرة أخرى.');
+      } finally { setShBusy(false); }
+    };
+    if (pages.length > BIG_EXPORT_PAGES) Alert.alert('ملف كبير', `سيحتوي الملف على ${pages.length} صفحة، وقد يستغرق إنشاؤه دقيقة أو أكثر. هل تتابع؟`, [{ text: 'تابع', onPress: run }, { text: 'إلغاء', style: 'cancel' }]);
+    else run();
+  };
+
   const num = toNumber(query);
   const results = useMemo(() => (num === null && query.trim()
     ? searchBook(book, query, scope === 'range' ? { from: toNumber(from) || undefined, to: toNumber(to) || undefined } : {}) : []), [query, scope, from, to, book]);
@@ -169,7 +197,7 @@ export default function Reader({ book: bookMeta, onClose, startPage, onStartExam
   if (panel) {
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
-        <Txt size={24} weight="800" style={{ marginBottom: 10 }}>{panel === 'search' ? 'بحث في الكتاب' : panel === 'toc' ? 'المحتويات' : 'تظليلاتي'}</Txt>
+        <Txt size={24} weight="800" style={{ marginBottom: 10 }}>{panel === 'search' ? 'بحث في الكتاب' : panel === 'toc' ? 'المحتويات' : panel === 'share' ? 'مشاركة كملف PDF' : 'تظليلاتي'}</Txt>
         {panel === 'search' ? (
           <View>
             <Field label="رقم صفحة أو موضوع" value={query} onChangeText={setQuery} placeholder="مثال: 12 أو التمثيل الضوئي" />
@@ -226,6 +254,27 @@ export default function Reader({ book: bookMeta, onClose, startPage, onStartExam
             )) : <Card><Txt color={theme.sub}>لم تظلل شيئاً بعد. على الصورة: اختر «تظليل» ثم اسحب بإصبعك. وفي «نص الصفحة»: اختر «تظليل الأسطر» واضغط على السطر.</Txt></Card>}
           </View>
         ) : null}
+        {panel === 'share' ? (
+          <View>
+            <Card>
+              <Txt>يُنشأ ملف PDF منسّق من نص الكتاب (العناوين والفقرات والبنود). هو نص مستخرج وليس الملف الأصلي ولا صور صفحاته، وقد تظهر فيه أخطاء بسيطة.</Txt>
+            </Card>
+            <Txt weight="700" style={{ marginTop: 6 }}>ما الذي تريد مشاركته؟</Txt>
+            <Row style={{ flexWrap: 'wrap' }}>
+              <Chip label={`هذه الصفحة (${label(page)})`} active={shScope === 'page'} onPress={() => setShScope('page')} />
+              <Chip label="من صفحة إلى صفحة" active={shScope === 'range'} onPress={() => setShScope('range')} />
+              <Chip label="الكتاب كله" active={shScope === 'all'} onPress={() => setShScope('all')} />
+            </Row>
+            {shScope === 'range' ? (
+              <Row>
+                <View style={{ flex: 1, marginLeft: 8 }}><Field label="من" value={shFrom} onChangeText={setShFrom} keyboardType="numeric" /></View>
+                <View style={{ flex: 1 }}><Field label="إلى" value={shTo} onChangeText={setShTo} keyboardType="numeric" /></View>
+              </Row>
+            ) : null}
+            <Txt color={theme.sub} accessibilityLiveRegion="polite">{shPages.length ? `سيحتوي الملف على ${shPages.length} ${shPages.length <= 10 ? 'صفحات' : 'صفحة'}.` : (shScope === 'range' ? `اكتب رقمي الصفحتين. صفحات الكتاب من 1 إلى ${Math.max(1, book.count - book.offset)}.` : 'لا توجد صفحات.')}</Txt>
+            <Btn title={shBusy ? 'جارٍ إنشاء الملف...' : '📤 أنشئ PDF وشاركه'} disabled={shBusy || !shPages.length} onPress={sharePdf} />
+          </View>
+        ) : null}
         <Btn title="رجوع إلى الصفحة" kind="outline" onPress={() => setPanel(null)} />
       </ScrollView>
     );
@@ -248,6 +297,7 @@ export default function Reader({ book: bookMeta, onClose, startPage, onStartExam
           <Chip label="بحث" onPress={() => setPanel('search')} />
           <Chip label="المحتويات" onPress={() => setPanel('toc')} />
           <Chip label="تظليلاتي" onPress={() => setPanel('marks')} />
+          <Chip label="📤 مشاركة PDF" onPress={() => setPanel('share')} />
         </Row>
         {!textMode && mode === 'mark' ? (
           <Row style={{ flexWrap: 'wrap' }}>{Object.keys(COLORS).map((k) => <Chip key={k} label={COLORS[k][0]} active={color === k} onPress={() => setColor(k)} />)}</Row>

@@ -110,7 +110,7 @@ export default function Party({ onBack }) {
     const champ = winnersLine(ranked, nm);
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <Confetti seed={ranked.length * 31 + qs.length} count={22} />
+        <Confetti run />
         <Txt size={26} weight="800" accessibilityRole="header" style={{ textAlign: 'center' }}>{`🎉 نتائج الجولة${round > 1 ? ` ${round}` : ''} 🎉`}</Txt>
         <BiboCharacter state="celebrate" message={champ} size={64} layout="row" />
         <Txt color={theme.sub} size={13} style={{ marginBottom: 8, textAlign: 'center' }}>كل طالب أجاب بنفسه عن الأسئلة نفسها. هذه النتائج لا تُحفظ في سجل أحد.</Txt>
