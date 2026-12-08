@@ -14,6 +14,7 @@ import ReadText from './ReadText';
 import { splitSentences } from '../utils/tts';
 import Question from './Questions';
 import LessonSteps from './LessonSteps';
+import { FormulasCard, TablesCards } from './SummaryTables';
 import { allQuestions } from '../utils/build';
 import { pickPretest } from '../utils/lessons';
 import { gradeQuestion, isAnswered, correctText } from '../utils/exam';
@@ -128,6 +129,8 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
           </Card>
         </View>
       ) : null}
+      <FormulasCard formulas={s.formulas} />
+      <TablesCards tables={s.tables} />
       {cq ? (
         <Card>
           <Txt weight="800" size={17} accessibilityRole="header">سؤال فهم سريع</Txt>
