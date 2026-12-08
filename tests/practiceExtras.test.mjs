@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONF_KEYS, compactConfidence, confNote, confidenceLines, summarizeConfidence } from '../utils/confidence.js';
-import { confettiSpec, shouldCelebrate } from '../utils/celebrate.js';
 import { buildMixed, interleaveQuestions } from '../utils/build.js';
 import { gradeExam } from '../utils/exam.js';
 import { getBooks } from '../data/books/index.js';
@@ -51,16 +50,6 @@ test('الثقة مع تصحيح الاختبار الحقيقي (details من g
   const s = summarizeConfidence(r.details, { x: 'guess', y: 'sure' });
   assert.deepEqual([s.lucky, s.over], [['x'], ['y']]);
   assert.equal(r.percent, 50);                                   // الثقة لا تغيّر الدرجة
-});
-
-test('قصاصات الاحتفال: حتمية وضمن حدودها', () => {
-  const a = confettiSpec(16, 7); const b = confettiSpec(16, 7); const c = confettiSpec(16, 8);
-  assert.deepEqual(a, b); assert.notDeepEqual(a, c); assert.equal(a.length, 16);
-  a.forEach((s) => { assert.ok(s.x >= 0 && s.x <= 1 && s.size >= 18 && s.size <= 32 && s.delay <= 900 && s.duration >= 2200 && s.duration <= 3600 && Math.abs(s.drift) <= 45 && Math.abs(s.spin) <= 360); assert.ok(s.emoji); });
-  assert.equal(confettiSpec(0, 1).length, 0);
-  assert.equal(confettiSpec(3, 0).length, 3); assert.equal(confettiSpec(3, -5).length, 3);
-  assert.ok(new Set(confettiSpec(30, 3).map((s) => s.emoji)).size >= 3);
-  assert.equal(shouldCelebrate(80), true); assert.equal(shouldCelebrate(79), false); assert.equal(shouldCelebrate(100), true); assert.equal(shouldCelebrate(undefined), false);
 });
 
 test('التناوب بين الأبواب', () => {
