@@ -111,7 +111,7 @@ export default function LessonSteps({ lesson, chapterTitle, onStartExam, onBack,
   if (ti >= topics.length) {
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <Confetti seed={topics.length * 13 + 5} />
+        <Confetti run />
         {top}
         <Card>
           <BiboCharacter state="celebrate" size={64} layout="row" message={`أحسنت${tag}! أنهيت كل الدروس. الآن حان وقت الأسئلة، وسأبقى بجانبك.`} />
