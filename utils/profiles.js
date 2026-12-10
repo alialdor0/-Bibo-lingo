@@ -1,4 +1,5 @@
 // بيانات كل طالب محفوظة باسمه، فلا تضيع عند تسجيل الخروج، ويستطيع أكثر من طالب استخدام الجهاز.
+import { migrateProgress } from './chapterMigration';
 export const DEFAULT_SETTINGS = {
   darkMode: false, highContrast: false, fontSize: 'M', sfx: true, haptics: true, notifications: true, offline: false,
   // الإشعارات: كل نوع يعمل ويتوقف على حدة، وأوقات التذكير بالساعة (من 0 إلى 23).
@@ -19,7 +20,7 @@ export const userKey = (u) => [u.name, u.school, u.section].map(normPart).join('
 
 export function normalizeProfile(p) {
   const b = blankProfile();
-  return { ...b, user: p.user || null, gradeId: p.gradeId || null, gems: Number(p.gems) || 0, inv: { ...b.inv, ...(p.inv || {}) }, progress: p.progress || {} };
+  return { ...b, user: p.user || null, gradeId: p.gradeId || null, gems: Number(p.gems) || 0, inv: { ...b.inv, ...(p.inv || {}) }, progress: migrateProgress(p.progress || {}) };
 }
 
 // تحميل الحالة من النسخة 2 أو ترحيلها من النسخة 1 (طالب واحد).
