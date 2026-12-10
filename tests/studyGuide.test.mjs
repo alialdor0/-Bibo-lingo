@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getBooks } from '../data/books/index.js';
-import { answerText, guideBlocks, guideHtml, guideQuestions } from '../utils/studyGuide.js';
+import { answerText, bookGuideHtml, coverBlocks, guideBlocks, guideHtml, guidePages, guideQuestions } from '../utils/studyGuide.js';
 
 const mth = () => getBooks('m2').find((b) => b.id === 'mth');
 
@@ -42,4 +42,34 @@ test('جواب كل نوع سؤال', () => {
   assert.equal(answerText({ type: 'assemble', answer: '13', answerText: '13' }), '13');
   assert.equal(answerText({ type: 'order', items: ['أ', 'ب'] }), '1) أ ← 2) ب');
   assert.equal(answerText({ type: 'match', pairs: [['س', 'ص']] }), 'س = ص');
+});
+
+test('الملزمة ورقة مراجعة مركّزة وليست نسخة من الملخص: خلاصة ذهبية بلا أهداف ولا «كيف أتذكر»', () => {
+  const b = mth(); const ch = b.chapters.find((c) => c.id === 'c2-4');
+  const heads = guideBlocks(ch, b.questions).filter((x) => x[0] === 'h').map((x) => x[1]);
+  assert.ok(heads.includes('الخلاصة الذهبية') && heads.includes('أمثلة محلولة') && heads.includes('خطوات الحل') && heads.includes('أخطاء شائعة'));
+  ['أهداف الدرس', 'كيف أتذكر؟', 'نصيحة للامتحان', 'القاعدة الأساسية'].forEach((h) => assert.ok(!heads.includes(h), h));
+  assert.ok(heads.indexOf('الخلاصة الذهبية') < heads.indexOf('أمثلة محلولة') && heads.indexOf('أمثلة محلولة') < heads.indexOf('أهم أسئلة الدرس مع أجوبتها'));
+});
+
+test('ملزمة الكتاب: غلاف وفهرس بكل الدروس وصفحاتها ثم 38 درساً بالترتيب', () => {
+  const b = mth();
+  const cover = coverBlocks({ book: b, gradeName: 'الثاني المتوسط', chapters: b.chapters });
+  assert.deepEqual(cover[0], ['h', 'ملزمة الرياضيات']);
+  assert.ok(cover.some((x) => x[1] === 'الصف: الثاني المتوسط'));
+  assert.ok(cover.some((x) => x[1] === 'الفصل الدراسي: الأول والثاني'));
+  const items = cover.filter((x) => x[0] === 'l').map((x) => x[1]);
+  assert.equal(items.length, 38);
+  assert.ok(items.every((t) => /\(ص \d+–\d+\)$/.test(t)), 'كل بند في الفهرس يحمل مدى الصفحات');
+  const pages = guidePages(b.chapters, b.questions, { book: b, gradeName: 'الثاني المتوسط', chapters: b.chapters });
+  assert.equal(pages.length, 39); assert.equal(pages[0].label, 'الفهرس'); assert.equal(pages[1].label, b.chapters[0].title); assert.equal(pages[38].label, b.chapters[37].title);
+  const html = bookGuideHtml({ book: b, gradeName: 'الثاني المتوسط', chapters: b.chapters, scopeLabel: 'الكتاب كاملاً', date: '1/1/2027' });
+  assert.ok(html.startsWith('<!doctype html>') && html.includes('ملزمة الكتاب كاملاً') && html.includes('فهرس الدروس'));
+});
+
+test('ملزمة فصل دراسي واحد تضم دروسه فقط', () => {
+  const b = mth(); const s2 = b.chapters.filter((c) => c.semester === 2);
+  const cover = coverBlocks({ book: b, gradeName: 'ب', chapters: s2 });
+  assert.equal(cover.filter((x) => x[0] === 'l').length, s2.length);
+  assert.ok(cover.some((x) => x[1] === 'الفصل الدراسي: الثاني'));
 });
