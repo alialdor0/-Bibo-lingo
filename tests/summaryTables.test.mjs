@@ -30,18 +30,36 @@ test('جداول الملخص: عناوين وصفوف بعدد خلايا وا�
   assert.ok(n >= 25, `tables=${n}`);
 });
 
-test('كتاب الرياضيات للثاني المتوسط: معرّف قديم محفوظ وبنية كاملة', () => {
+test('كتاب الرياضيات للثاني المتوسط: معرّف قديم محفوظ وبنية الدروس (درس = باب)', () => {
   const b = getBooks('m2').find((x) => x.id === 'mth');
   assert.ok(b);
-  assert.equal(b.subject, 'الرياضيات'); assert.equal(b.chapters.length, 7);
+  assert.equal(b.subject, 'الرياضيات'); assert.equal(b.chapters.length, 38);
   assert.equal(new Set(b.questions.map((q) => q.id)).size, b.questions.length);        // لا معرّفات مكررة
   assert.ok(b.questions.every((q) => /^mth-u\d+-\d+$/.test(q.id)), 'نمط المعرّفات');
+  assert.ok(b.questions.length >= 600);
+  let prevEnd = 0;
   b.chapters.forEach((ch) => {
+    assert.ok(/^c\d-\d$/.test(ch.id), ch.id);
     assert.ok(ch.summary && ch.summary.intro && ch.summary.sections.length, ch.id);
-    assert.ok(ch.lesson && ch.lesson.topics.length >= 5, `${ch.id}: دروس`);
-    ch.lesson.topics.forEach((t) => { assert.ok(t.title && t.learn && t.idea && Array.isArray(t.steps) && t.steps.length, `${ch.id}/${t.n}`); });
+    assert.ok(ch.summary.sections.some((x) => /مثال:/.test(x.body)), `${ch.id}: جملة «مثال:» في الملخص`);
+    assert.ok(ch.lesson && ch.lesson.topics.length === 1, `${ch.id}: درس واحد`);
+    ch.lesson.topics.forEach((t) => { assert.ok(t.title && t.learn && t.idea && Array.isArray(t.steps) && t.steps.length, ch.id); });
     const [lo, hi] = ch.pages;
-    assert.ok(b.questions.filter((q) => q.pageRef >= lo && q.pageRef <= hi).length >= 50, `${ch.id}: أسئلة الباب`);
+    assert.ok(hi - lo + 1 <= 5, `${ch.id}: الدرس لا يتجاوز 5 صفحات`);
+    assert.ok(lo > prevEnd, `${ch.id}: نطاقات الصفحات لا تتداخل`); prevEnd = hi;
+    const qs = b.questions.filter((q) => q.pageRef >= lo && q.pageRef <= hi);
+    assert.ok(qs.length >= 10 && qs.length <= 22, `${ch.id}: عدد أسئلة الدرس ${qs.length}`);
+    assert.ok(qs.some((q) => ['fill', 'assemble'].includes(q.type)) && qs.some((q) => q.type === 'self'), `${ch.id}: إكمال وكتابي`);
+    assert.ok(qs.filter((q) => ['order', 'match'].includes(q.type)).length >= 2, `${ch.id}: ترتيب/وصل`);
+    const g = qs.filter((q) => q.inGuide).length; assert.ok(g >= 3 && g <= 5, `${ch.id}: أسئلة الملزمة ${g}`);
   });
-  assert.ok(b.questions.length >= 450);
+  b.questions.forEach((q) => { assert.ok(q.task, `${q.id}: المطلوب`); assert.ok(/📖 مكان الإجابة في الكتاب: صفحة \d+\./.test(q.why), `${q.id}: why`); assert.ok(/🔎 كيف وصلنا/.test(q.why), `${q.id}: كيف وصلنا`); });
+});
+
+test('رياضيات الثاني المتوسط: معرّفات الأسئلة القديمة ثابتة (سجل الطلاب)', () => {
+  const b = getBooks('m2').find((x) => x.id === 'mth');
+  const byId = Object.fromEntries(b.questions.map((q) => [q.id, q]));
+  assert.equal(byId['mth-u1-1'].text, 'ناتج: 1/2 + 1/3 - 1/6 = ؟');
+  assert.equal(byId['mth-u7-1'].pageRef, 148);
+  assert.equal(b.questions.filter((q) => q.id.startsWith('mth-u1-')).length, 62 + 22);
 });
