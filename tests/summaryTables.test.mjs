@@ -53,7 +53,8 @@ test('كتاب الرياضيات للثاني المتوسط: معرّف قدي
     assert.ok(qs.filter((q) => ['order', 'match'].includes(q.type)).length >= 2, `${ch.id}: ترتيب/وصل`);
     const g = qs.filter((q) => q.inGuide).length; assert.ok(g >= 3 && g <= 5, `${ch.id}: أسئلة الملزمة ${g}`);
   });
-  b.questions.forEach((q) => { assert.ok(q.task, `${q.id}: المطلوب`); assert.ok(/📖 مكان الإجابة في الكتاب: صفحة \d+\./.test(q.why), `${q.id}: why`); assert.ok(/🔎 كيف وصلنا/.test(q.why), `${q.id}: كيف وصلنا`); });
+  const GENERIC = /^اقرأ السؤال جيداً|^اقرأ العبارة ثم|^انتبه لخطأ|^اكتب إجابتك|^اكتب الحل/;
+  b.questions.forEach((q) => { assert.ok(q.task && !GENERIC.test(q.task), `${q.id}: المطلوب خاص بالسؤال`); assert.ok(/📖 مكان الإجابة في الكتاب: صفحة \d+\./.test(q.why), `${q.id}: why`); assert.ok(/🔎 كيف وصلنا/.test(q.why), `${q.id}: كيف وصلنا`); });
 });
 
 test('رياضيات الثاني المتوسط: معرّفات الأسئلة القديمة ثابتة (سجل الطلاب)', () => {
