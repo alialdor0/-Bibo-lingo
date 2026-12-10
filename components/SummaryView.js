@@ -18,6 +18,7 @@ import { FormulasCard, TablesCards } from './SummaryTables';
 import { allQuestions } from '../utils/build';
 import { pickPretest } from '../utils/lessons';
 import { gradeQuestion, isAnswered, correctText } from '../utils/exam';
+import { guideHtml } from '../utils/studyGuide';
 
 export default function SummaryView({ bookId, chapterId, onBack, onStart, backLabel = 'رجوع', startInLesson = false }) {
   const { theme, gradeId, progress, patchGrade, logActivity, updateProgress, recordEvents } = useApp();
@@ -37,6 +38,9 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
   });
   // سؤالان تمهيديان قبل الدرس (لا درجة لهما)
   const [pre] = useState(() => pickPretest(allQuestions(gradeId).filter((h) => h.book.id === bookId && h.ch && h.ch.id === chapterId).map((h) => h.q)));
+  // أسئلة ملزمة الدرس (الموسومة inGuide) وحالة إنشاء الملف
+  const [guideQs] = useState(() => allQuestions(gradeId).filter((h) => h.book.id === bookId && h.ch && h.ch.id === chapterId && h.q.inGuide).map((h) => h.q));
+  const [guideBusy, setGuideBusy] = useState(false);
   const [cAns, setCAns] = useState(undefined);
   const [cRes, setCRes] = useState(null);
   const [cur, setCur] = useState(-1); // الجملة المقروءة الآن
@@ -60,6 +64,17 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
 
   if (!hit) return <ScrollView contentContainerStyle={{ padding: 20 }}><Card><Txt>تعذر العثور على هذا الباب.</Txt></Card><Btn title={backLabel} kind="outline" onPress={onBack} /></ScrollView>;
   const { book, ch } = hit; const s = ch.summary; const exam = chapterExam(gradeId, book, ch);
+  // ملزمة الدرس: ملخصه وأهم أسئلته بأجوبتها في ملف PDF للمراجعة والطباعة.
+  const shareGuide = async () => {
+    setGuideBusy(true);
+    try {
+      const Print = require('expo-print'); const Sharing = require('expo-sharing'); const d = new Date();
+      const html = guideHtml({ title: `${book.title} • ملزمة الدرس`, chapters: [ch], questions: book.questions, date: `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}` });
+      const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
+      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: ch.title });
+      else Alert.alert('تعذرت المشاركة', 'المشاركة غير متاحة على هذا الجهاز.');
+    } catch (e) { Alert.alert('تعذر إنشاء الملزمة', 'حاول مرة أخرى.'); } finally { setGuideBusy(false); }
+  };
   if (lessonOn && ch.lesson) {
     return <LessonSteps lesson={ch.lesson} chapterTitle={ch.title} lessonKey={key} preQuestions={pre} onBack={() => setLessonOn(false)} onStartExam={() => { setLessonOn(false); onStart(exam); }}
       onComplete={() => patchGrade(gradeId, (g) => ({ lessonsDone: { ...(g.lessonsDone || {}), [key]: new Date().toISOString() } }))} />;
@@ -148,6 +163,7 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
           <Btn title={savedLearn ? '✓ محفوظة في مفكرتي' : 'احفظ في مفكرتي'} disabled={!learn.trim() || savedLearn} onPress={saveLearn} />
         </Card>
       ) : null}
+      {guideQs.length ? <Btn title={guideBusy ? 'جارٍ إنشاء الملزمة…' : 'ملزمة الدرس (PDF)'} kind="outline" disabled={guideBusy} onPress={shareGuide} /> : null}
       {ch.lesson ? <Btn title="تعلّم الباب خطوة بخطوة ثم تمرّن" onPress={() => setLessonOn(true)} /> : null}
       {exam.questions.length ? <Btn title={`اختبر نفسك (الصفحات ${ch.pages[0]} إلى ${ch.pages[1]})`} kind="outline" onPress={() => onStart(exam)} /> : null}
       <Btn title={backLabel} kind="outline" onPress={onBack} />
