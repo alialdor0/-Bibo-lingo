@@ -14,12 +14,14 @@ import { Back, Bar, Btn, Card, Chip, Empty, Field, Row, Txt } from '../component
 import { styleOf } from '../data/subjectStyle';
 import { buildHighlightExam, highlightIndex } from '../utils/highlightExam';
 import { pdfWithData } from '../utils/highlightExamUI';
+import { bookGuideHtml } from '../utils/studyGuide';
 
 // target: { kind: 'summary', bookId, chapterId } أو { kind: 'reader', bookId, page } يفتحها الرئيسية من «متابعة» أو من روابط الدروس.
 export default function Library({ onStart, target, onTargetDone }) {
   const { theme, gradeId, progress, updateProgress } = useApp();
   const books = getBooks(gradeId);
   const cstat = contentStatusOf(gradeId);
+  const [guideBusy, setGuideBusy] = useState(false); // إنشاء ملزمة PDF
   const [filter, setFilter] = useState('all'); // all | reading | done | fav
   const [query, setQuery] = useState('');
   const [bookId, setBookId] = useState(null);
@@ -140,6 +142,18 @@ export default function Library({ onStart, target, onTargetDone }) {
     const chs = book.chapters.filter((c) => c.semester === sem);
     const semEx = semesterExam(gradeId, book, sem);
     const doneN = book.chapters.filter((c) => cp[chapterKey(book.id, c.id)] && cp[chapterKey(book.id, c.id)].done).length;
+    // ملزمة الكتاب أو الفصل الدراسي: غلاف وفهرس ثم الدروس بخلاصتها وأمثلتها وأسئلتها المحلولة (PDF).
+    const guideCount = book.questions.filter((q) => q.inGuide).length;
+    const shareBookGuide = async (list, scopeLabel) => {
+      setGuideBusy(true);
+      try {
+        const Print = require('expo-print'); const Sharing = require('expo-sharing'); const d = new Date(); const g = findGrade(gradeId);
+        const html = bookGuideHtml({ book, gradeName: g ? g.grade.name : '', chapters: list, scopeLabel, date: `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}` });
+        const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
+        if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: `${book.title} • ملزمة ${scopeLabel}` });
+        else Alert.alert('تعذرت المشاركة', 'المشاركة غير متاحة على هذا الجهاز.');
+      } catch (e) { Alert.alert('تعذر إنشاء الملزمة', 'حاول مرة أخرى.'); } finally { setGuideBusy(false); }
+    };
     return (
       <ScrollView contentContainerStyle={{ padding: 20 }}>
         <Back onPress={() => setBookId(null)} label="رجوع إلى الملخصات" />
@@ -158,6 +172,8 @@ export default function Library({ onStart, target, onTargetDone }) {
             </Pressable>
           );
         })}
+        {guideCount ? <Btn title={guideBusy ? 'جارٍ إنشاء الملزمة…' : `ملزمة ${sem === 1 ? 'الفصل الأول' : 'الفصل الثاني'} (PDF)`} kind="outline" disabled={guideBusy || !chs.length} onPress={() => shareBookGuide(chs, sem === 1 ? 'الفصل الأول' : 'الفصل الثاني')} /> : null}
+        {guideCount ? <Btn title={guideBusy ? 'جارٍ إنشاء الملزمة…' : 'ملزمة الكتاب كاملاً (PDF)'} kind="outline" disabled={guideBusy} onPress={() => shareBookGuide(book.chapters, 'الكتاب كاملاً')} /> : null}
         {semEx.questions.length ? <Btn title={`اختبار ${sem === 1 ? 'الفصل الأول' : 'الفصل الثاني'} الشامل`} onPress={() => onStart(semEx)} /> : null}
         <Btn title="رجوع" kind="outline" onPress={() => setBookId(null)} />
       </ScrollView>
