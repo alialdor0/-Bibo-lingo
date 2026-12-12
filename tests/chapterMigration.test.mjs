@@ -57,3 +57,13 @@ test('روابط الملاحظات و«آخر ما فتحته» تتجه إلى
   assert.equal(out.recent[1].key, 's:phy:c1');
   assert.equal(migrateGrade('m2', out), out);
 });
+
+test('أسئلة الباب المعاد كتابته: يُحذف سجلها القديم ويبقى ما عداها', () => {
+  const gp = { errors: { 'mth-u1-5': { w: 2 }, 'mth-u2-5': { w: 1 }, 'mth-c1-1-p01': { w: 1 }, 'mth-month-01-a-q01': { w: 1 } }, seen: { 'mth-u1-9': 1, 'mth-u3-3': 1, 'phy-u1-2': 1 } };
+  const out = migrateGrade('m2', gp);
+  assert.ok(!('mth-u1-5' in out.errors) && 'mth-u2-5' in out.errors && 'mth-c1-1-p01' in out.errors && 'mth-month-01-a-q01' in out.errors);
+  assert.ok(!('mth-u1-9' in out.seen) && 'mth-u3-3' in out.seen && 'phy-u1-2' in out.seen);
+  assert.equal(migrateGrade('m2', out), out, 'التكرار لا يغيّر شيئاً');
+  const clean = { errors: { 'mth-u2-5': { w: 1 } } };
+  assert.equal(migrateGrade('m2', clean), clean);
+});
