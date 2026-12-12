@@ -7,7 +7,7 @@ import { correctText, gradeQuestion, isAnswered } from '../utils/exam';
 import Question from './Questions';
 import { Btn, Card, Txt } from './UI';
 
-const Tag = ({ reviewed }) => <Txt size={12} color={reviewed ? '#1F5C4A' : '#5B6B63'}>{reviewed ? '✓ شرح مراجع' : 'مستخرج آلياً من ملخص الباب'}</Txt>;
+const Tag = ({ reviewed, draft }) => <Txt size={12} color={reviewed ? '#1F5C4A' : '#5B6B63'}>{reviewed ? '✓ شرح مراجع' : draft ? 'مكتوب يدوياً مع السؤال، قيد مراجعة المعلم' : 'مستخرج آلياً من ملخص الباب'}</Txt>;
 
 export default function MicroLesson({ q, answer, onOpenChapter }) {
   const { theme, gradeId, logActivity, recordEvents } = useApp();
@@ -23,9 +23,9 @@ export default function MicroLesson({ q, answer, onOpenChapter }) {
     <Card style={{ marginTop: 8, borderColor: theme.accent, borderWidth: 2 }}>
       <Txt weight="800" size={18} accessibilityRole="header">درس مصغر</Txt>
       {empty ? <Txt color={theme.sub}>لا يوجد شرح إضافي لهذا السؤال بعد. راجع ملخص الباب.</Txt> : null}
-      {L.simple ? <View style={{ marginTop: 6 }}><Txt weight="700">1) الفكرة بإيجاز{L.simple.title ? `: ${L.simple.title}` : ''}</Txt><Txt>{L.simple.text}</Txt><Tag reviewed={L.simple.reviewed} /></View> : null}
+      {L.simple ? <View style={{ marginTop: 6 }}><Txt weight="700">1) الفكرة بإيجاز{L.simple.title ? `: ${L.simple.title}` : ''}</Txt><Txt>{L.simple.text}</Txt><Tag reviewed={L.simple.reviewed} draft={L.simple.draft} /></View> : null}
       {L.example ? <View style={{ marginTop: 8 }}><Txt weight="700">2) مثال</Txt><Txt>{L.example.text}</Txt><Tag reviewed={L.example.reviewed} /></View> : null}
-      {L.commonMistake ? <View style={{ marginTop: 8 }}><Txt weight="700" color={theme.danger}>3) الخطأ الشائع</Txt><Txt>{L.commonMistake.text}</Txt><Tag reviewed={L.commonMistake.reviewed} /></View> : null}
+      {L.commonMistake ? <View style={{ marginTop: 8 }}><Txt weight="700" color={theme.danger}>3) الخطأ الشائع</Txt><Txt>{L.commonMistake.text}</Txt><Tag reviewed={L.commonMistake.reviewed} draft={L.commonMistake.draft} /></View> : null}
       {L.checkQuestion ? (
         <View style={{ marginTop: 8 }}>
           <Txt weight="700">4) اختبر فهمك بسؤال قصير</Txt>

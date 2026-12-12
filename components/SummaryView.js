@@ -64,6 +64,16 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
 
   if (!hit) return <ScrollView contentContainerStyle={{ padding: 20 }}><Card><Txt>تعذر العثور على هذا الباب.</Txt></Card><Btn title={backLabel} kind="outline" onPress={onBack} /></ScrollView>;
   const { book, ch } = hit; const s = ch.summary; const exam = chapterExam(gradeId, book, ch);
+  // روابط الدرس (اختيارية): المتطلبات السابقة، والدروس التالية، والأدوات المساعدة، وزمن الجلسة وشرط الإتقان.
+  const titleOf = (id) => { const c = book.chapters.find((x) => x.id === id); return c ? c.title.replace(/^الفصل \d+ – /, '') : id; };
+  const toolTitle = (id) => { const t = (book.toolsCatalog || []).find((x) => x.id === id); return t ? t.title : id; };
+  const links = [
+    (ch.prerequisites || []).length ? { label: 'قبل أن تبدأ', text: ch.prerequisites.map(titleOf).join('، ') } : null,
+    (ch.nextLessons || []).length ? { label: 'بعد هذا الدرس', text: ch.nextLessons.map(titleOf).join('، ') } : null,
+    (ch.tools || []).length ? { label: 'أدوات مساعدة', text: ch.tools.map(toolTitle).join('، ') } : null,
+    ch.session ? { label: 'مدة الجلسة', text: `نحو ${ch.session.estimatedMinutes} دقيقة و${ch.session.recommendedQuestions} أسئلة، مع استراحة بعد ${ch.session.breakAfter} أسئلة` } : null,
+    ch.mastery ? { label: 'شرط الإتقان', text: `${ch.mastery.targetPercent}% صحيحاً في ${ch.mastery.minAttempts} محاولات على الأقل` } : null,
+  ].filter(Boolean);
   // ملزمة الدرس: ملخصه وأهم أسئلته بأجوبتها في ملف PDF للمراجعة والطباعة.
   const shareGuide = async () => {
     setGuideBusy(true);
@@ -121,6 +131,12 @@ export default function SummaryView({ bookId, chapterId, onBack, onStart, backLa
       <Txt size={24} weight="800" accessibilityRole="header">{ch.title}</Txt>
       <Txt color={theme.sub} style={{ marginBottom: 12 }}>{`${book.title}، الصفحات ${ch.pages[0]} إلى ${ch.pages[1]}`}</Txt>
       <ListenBar queue={queue} resetKey={key} onCurrent={onCurrent} />
+      {links.length ? (
+        <Card>
+          <Txt weight="800" color={theme.primary} accessibilityRole="header">روابط الدرس</Txt>
+          {links.map((x) => <Txt key={x.label} style={{ marginTop: 4 }}><Txt weight="700">{`${x.label}: `}</Txt>{x.text}</Txt>)}
+        </Card>
+      ) : null}
       <View onLayout={lay('intro')}><Card><ReadText parts={blocks[0].parts} activeIndex={act('intro')} /></Card></View>
       {s.sections.map((x, k) => (
         <View key={x.h} onLayout={lay(`sec${k}`)}>

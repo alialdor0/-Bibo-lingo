@@ -375,6 +375,10 @@ export default function Question({ q, answer, onChange, eliminated, defer, revea
   const Body = BODY[q.type];
   const [speaking, setSpeaking] = useState(false);
   const canSpeak = ttsAvailable();
+  // تلميحات السؤال المكتوبة يدوياً (q.hints): تظهر واحداً بعد آخر قبل الإجابة، ولا تظهر في الاختبار الموقّت ولا في السؤال الكتابي (له تلميحات بيبو).
+  const [hn, setHn] = useState(0);
+  useEffect(() => { setHn(0); }, [q.id]);
+  const hints = Array.isArray(q.hints) && q.type !== 'self' && !defer && !revealed ? q.hints : [];
   useEffect(() => () => stopSpeaking(), [q.id]);
   const toggleSpeak = () => {
     if (speaking) { stopSpeaking(); setSpeaking(false); return; }
@@ -395,6 +399,12 @@ export default function Question({ q, answer, onChange, eliminated, defer, revea
       ) : <Txt size={20} weight="700" style={{ marginBottom: 16 }}>{qTitle(q)}</Txt>}
       {canSpeak ? <Txt size={12} color={theme.sub} style={{ marginBottom: 12 }}>🔊 اضغط على السؤال لسماعه</Txt> : null}
       <Body q={q} answer={answer} onChange={onChange} eliminated={eliminated} defer={defer} revealed={revealed} />
+      {hints.length ? (
+        <View style={{ marginTop: 8 }}>
+          {hints.slice(0, hn).map((h, i) => <Txt key={i} color={theme.primary} accessibilityLiveRegion="polite" style={{ marginBottom: 4 }}>{`💡 تلميح ${i + 1}: ${h}`}</Txt>)}
+          {hn < hints.length ? <Btn title={`💡 تلميح (${hn + 1} من ${hints.length})`} kind="outline" onPress={() => setHn(hn + 1)} /> : null}
+        </View>
+      ) : null}
     </View>
   );
 }
