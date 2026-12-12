@@ -28,7 +28,11 @@ export const lessonTargetFor = (gradeId, exam, gp) => countBy(gradeId, (exam && 
 // بعد نتيجة ضعيفة: الباب الذي أخطأ فيه الطالب أكثر، ولو كان تعلّمه من قبل (فالإعادة مفيدة عند الضعف).
 export const lessonForWeakness = (gradeId, details) => countBy(gradeId, (details || []).filter((d) => d.fraction < 1).map((d) => d.q), false, null);
 
-// جمل القراءة الصوتية لشاشة الدرس الحالية. phase: intro | steps | guided. ti: رقم الدرس (-1 ترحيب، وbasic عدد الدروس = النهاية).
+// الأمثلة المحلولة وخاتمة الدرس (تطبيق حياتي وتقويم ختامي) حقول اختيارية: الدروس القديمة بلا هذه الحقول تعمل كما كانت.
+export const workedOf = (t) => (t && Array.isArray(t.workedExamples) ? t.workedExamples : []);
+export const hasWrap = (t) => !!(t && (t.realWorld || t.exitTicket));
+
+// جمل القراءة الصوتية لشاشة الدرس الحالية. phase: intro | steps | worked | guided | wrap. ti: رقم الدرس (-1 ترحيب، وعدد الدروس = النهاية).
 export function lessonSpeech({ lesson, chapterTitle, ti, phase, si }) {
   const topics = lesson.topics || [];
   let parts = [];
@@ -36,22 +40,42 @@ export function lessonSpeech({ lesson, chapterTitle, ti, phase, si }) {
   else if (ti >= topics.length) parts = ['أحسنت! أنهيت كل الدروس.', 'الآن حان وقت الأسئلة، وسأبقى بجانبك.'];
   else {
     const t = topics[ti];
-    if (phase === 'intro') parts = [t.title, t.bibo && t.bibo.say, 'ماذا سنتعلم؟', t.learn, 'الفكرة', t.idea, (t.examples || []).length ? 'أمثلة' : '', ...(t.examples || []), t.tip ? `نصيحة: ${t.tip}` : ''];
-    else if (phase === 'steps') { const st = (t.steps || [])[si] || {}; parts = [`الخطوة ${si + 1} من ${(t.steps || []).length}`, st.title, st.body, st.eg ? `مثال: ${st.eg}` : '']; }
-    else { const steps = (t.guided && t.guided.steps) || []; parts = [(t.bibo && t.bibo.tryIt) || 'الآن دورك', t.guided && t.guided.text, `الخطوة ${si + 1} من ${steps.length}`, (steps[si] || {}).ask]; }
+    if (phase === 'intro') {
+      const i = t.intro;
+      parts = [t.title, t.bibo && t.bibo.say,
+        ...(i ? ['ماذا سنتعلم؟', i.relation, i.willLearn, i.example ? `مثال: ${i.example}` : ''] : ['ماذا سنتعلم؟', t.learn]),
+        ...((t.objectives || []).length ? ['أهداف الدرس', ...t.objectives] : []),
+        ...((t.warmUp || []).length ? ['تسخين قبل البدء', ...t.warmUp.map((w) => w.text)] : []),
+        'الفكرة', t.idea,
+        ...(!workedOf(t).length && (t.examples || []).length ? ['أمثلة', ...t.examples] : []),
+        t.tip ? `نصيحة: ${t.tip}` : ''];
+    } else if (phase === 'steps') {
+      const st = (t.steps || [])[si] || {};
+      parts = [`الخطوة ${si + 1} من ${(t.steps || []).length}`, st.title, st.body, st.eg ? `مثال: ${st.eg}` : '', st.mistake ? `خطأ شائع: ${st.mistake}` : '', st.check ? `فحص سريع: ${st.check.ask}` : ''];
+    } else if (phase === 'worked') {
+      const w = workedOf(t)[si] || {};
+      parts = [`مثال محلول ${si + 1} من ${workedOf(t).length}`, w.title, w.problem, w.given ? `المعطيات: ${w.given}` : '', w.required ? `المطلوب: ${w.required}` : '',
+        ...(w.steps || []).flatMap((x, k) => [`الخطوة ${k + 1}: ${x.do}`, x.why ? `لماذا؟ ${x.why}` : '']), w.answer ? `الجواب: ${w.answer}` : '', w.check ? `التحقق: ${w.check}` : ''];
+    } else if (phase === 'wrap') {
+      parts = ['خاتمة الدرس', t.realWorld ? `تطبيق من الحياة: ${t.realWorld.question}` : '', t.exitTicket ? `سؤال ختامي: ${t.exitTicket.text}` : ''];
+    } else { const steps = (t.guided && t.guided.steps) || []; parts = [(t.bibo && t.bibo.tryIt) || 'الآن دورك', t.guided && t.guided.text, `الخطوة ${si + 1} من ${steps.length}`, (steps[si] || {}).ask]; }
   }
   return parts.filter(Boolean).flatMap((x) => splitSentences(x));
 }
 
 // أين نعود عند الضغط على «رجوع» داخل الدرس: مستوى واحد للخلف. null = الخروج إلى الملخص.
+// ترتيب المراحل: intro ← steps ← worked ← guided ← wrap.
 export function lessonBack({ ti, phase, si, topics }) {
   const n = topics.length;
   if (ti === -1) return null;
   if (ti >= n) return { ti: n - 1, phase: 'intro', si: 0 };
-  const t = topics[ti];
-  if (phase === 'guided') {
-    if (si > 0) return { ti, phase: 'guided', si: si - 1 };
-    return (t.steps || []).length ? { ti, phase: 'steps', si: t.steps.length - 1 } : { ti, phase: 'intro', si: 0 };
+  const t = topics[ti]; const nSteps = (t.steps || []).length; const nW = workedOf(t).length;
+  const beforeGuided = () => (nW ? { ti, phase: 'worked', si: nW - 1 } : nSteps ? { ti, phase: 'steps', si: nSteps - 1 } : { ti, phase: 'intro', si: 0 });
+  if (phase === 'wrap') return t.guided && (t.guided.steps || []).length ? { ti, phase: 'guided', si: t.guided.steps.length - 1 } : beforeGuided();
+  if (phase === 'guided') return si > 0 ? { ti, phase: 'guided', si: si - 1 } : beforeGuided();
+  if (phase === 'worked') {
+    if (si > 0) return { ti, phase: 'worked', si: si - 1 };
+    return nSteps ? { ti, phase: 'steps', si: nSteps - 1 } : { ti, phase: 'intro', si: 0 };
   }
   if (phase === 'steps') return si > 0 ? { ti, phase: 'steps', si: si - 1 } : { ti, phase: 'intro', si: 0 };
   return ti > 0 ? { ti: ti - 1, phase: 'intro', si: 0 } : { ti: -1, phase: 'intro', si: 0 };
@@ -60,23 +84,30 @@ export function lessonBack({ ti, phase, si, topics }) {
 // حجم الدرس: عدد الدروس والخطوات وتقدير الوقت (نحو 50 ثانية لكل شاشة)، لتظهر للطالب قبل أن يبدأ.
 export function lessonStats(lesson) {
   const topics = (lesson && lesson.topics) || [];
-  let steps = 0; let guided = 0;
-  topics.forEach((t) => { steps += (t.steps || []).length; guided += t.guided && Array.isArray(t.guided.steps) ? t.guided.steps.length : 0; });
-  const screens = topics.length + steps + guided;
-  return { topics: topics.length, steps, guided, screens, minutes: Math.max(1, Math.round(screens * 0.8)) };
+  let steps = 0; let guided = 0; let worked = 0; let wrap = 0;
+  topics.forEach((t) => { steps += (t.steps || []).length; guided += t.guided && Array.isArray(t.guided.steps) ? t.guided.steps.length : 0; worked += workedOf(t).length; wrap += hasWrap(t) ? 1 : 0; });
+  const screens = topics.length + steps + worked + guided + wrap;
+  // الحقلان worked وwrap يظهران فقط للدروس التي فيها أمثلة محلولة أو خاتمة، فتبقى نتيجة الدروس القديمة كما كانت.
+  const out = { topics: topics.length, steps, guided, screens, minutes: Math.max(1, Math.round(screens * 0.8)) };
+  if (worked) out.worked = worked;
+  if (wrap) out.wrap = wrap;
+  return out;
 }
 
-// نسبة التقدم في الباب (0 إلى 100) من موضع الطالب: ti = الدرس (-1 للترحيب)، phase = intro|steps|guided، si = الخطوة.
+// نسبة التقدم في الباب (0 إلى 100) من موضع الطالب: ti = الدرس (-1 للترحيب)، phase = intro|steps|worked|guided|wrap، si = الخطوة.
 export function lessonProgress({ ti, phase, si, topics }) {
   const list = topics || [];
-  const size = (t) => 1 + (t.steps || []).length + (t.guided && Array.isArray(t.guided.steps) ? t.guided.steps.length : 0);
+  const gN = (t) => (t.guided && Array.isArray(t.guided.steps) ? t.guided.steps.length : 0);
+  const size = (t) => 1 + (t.steps || []).length + workedOf(t).length + gN(t) + (hasWrap(t) ? 1 : 0);
   const total = list.reduce((n, t) => n + size(t), 0);
   if (!total || ti < 0) return 0;
   if (ti >= list.length) return 100;
   let done = list.slice(0, ti).reduce((n, t) => n + size(t), 0);
-  const t = list[ti];
+  const t = list[ti]; const ns = (t.steps || []).length; const nw = workedOf(t).length;
   if (phase === 'steps') done += 1 + si;
-  else if (phase === 'guided') done += 1 + (t.steps || []).length + si;
+  else if (phase === 'worked') done += 1 + ns + si;
+  else if (phase === 'guided') done += 1 + ns + nw + si;
+  else if (phase === 'wrap') done += 1 + ns + nw + gN(t);
   return Math.min(100, Math.round((done / total) * 100));
 }
 

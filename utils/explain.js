@@ -45,6 +45,14 @@ export function relatedIdea(gradeId, q) {
   return bs >= 2 ? best : null;
 }
 
+// الإجابة الخاطئة الشائعة التي اختارها الطالب (من q.misconceptions المكتوبة يدوياً)، أو null.
+const sig = (v) => String(v == null ? '' : v).replace(/\s+/g, '').toLowerCase();
+export function matchMisconception(q, answer) {
+  if (!q || !Array.isArray(q.misconceptions) || !q.misconceptions.length || !isAnswered(answer)) return null;
+  const chosen = sig(answerText(q, answer));
+  return q.misconceptions.find((m) => sig(m.answer) === chosen) || null;
+}
+
 // يرجع { right, wrong, idea, chapter } للسؤال.
 export function explain(gradeId, q, answer) {
   const hit = lookupQ(gradeId, q.id);
@@ -59,10 +67,17 @@ export function explain(gradeId, q, answer) {
     const f = isAnswered(answer) ? gradeQuestion(q, answer) : 0;
     out.fraction = f;
     if (!isAnswered(answer)) out.wrong = 'لم تجب عن هذا السؤال.';
-    else if (f >= 1) out.ok = 'إجابتك صحيحة. أحسنت.';
+    else if (f >= 1) out.ok = (q.feedback && q.feedback.correct) || 'إجابتك صحيحة. أحسنت.';
     else if (f > 0) out.wrong = 'إجابتك صحيحة جزئياً. راجع الإجابة الصحيحة أعلاه وأكمل ما نقص.';
     else if (['mcq', 'def', 'fill', 'tf', 'order', 'match', 'assemble'].includes(q.type)) out.wrong = `إجابتك: ${answerText(q, answer)}. قارنها بالإجابة الصحيحة أعلاه.`;
     else out.wrong = 'إجابتك لم تطابق الصواب. قارنها بالإجابة الصحيحة أعلاه.';
+    // ردود مكتوبة يدوياً للسؤال: الإجابة الخاطئة الشائعة التي اختارها الطالب ثم رد الخطأ العام.
+    if (f < 1 && isAnswered(answer)) {
+      const mis = matchMisconception(q, answer);
+      if (mis) out.misconception = mis;
+      const extra = [mis ? `⚠️ ${mis.label}. ${mis.feedback}` : '', q.feedback && q.feedback.incorrect ? q.feedback.incorrect : ''].filter(Boolean);
+      if (extra.length) out.wrong = [...extra, out.wrong].filter(Boolean).join('\n');
+    }
   }
   return out;
 }
@@ -89,10 +104,16 @@ function findExample(gradeId, q) {
 export function explainLayers(gradeId, q, answer) {
   const base = explain(gradeId, q, answer);
   const cat = EXPLANATIONS[q.id] && EXPLANATIONS[q.id].reviewed ? EXPLANATIONS[q.id] : null;
-  const simple = cat && cat.simple ? { text: cat.simple, reviewed: true } : base.idea ? { title: base.idea.title, text: base.idea.text, reviewed: false } : null;
+  // الأولوية: الكتالوج المراجع، ثم النص المكتوب يدوياً مع السؤال (draft: لم يراجعه معلم بعد)، ثم المستخرج آلياً من الملخص.
+  const simple = cat && cat.simple ? { text: cat.simple, reviewed: true }
+    : q.ruleReminder ? { title: 'القاعدة', text: q.ruleReminder, reviewed: false, draft: true }
+      : base.idea ? { title: base.idea.title, text: base.idea.text, reviewed: false } : null;
   const example = cat && cat.example ? { text: cat.example, reviewed: true } : findExample(gradeId, q);
+  const mis = answer !== undefined ? matchMisconception(q, answer) : null;
   const mistake = cat && cat.commonMistake ? { text: cat.commonMistake, reviewed: true }
-    : (answer !== undefined && isAnswered(answer) && base.fraction < 1 && base.wrong ? { text: base.wrong, reviewed: false } : null);
+    : mis ? { text: `${mis.label}. ${mis.feedback}`, reviewed: false, draft: true }
+      : q.solution && q.solution.commonMistake ? { text: q.solution.commonMistake, reviewed: false, draft: true }
+        : (answer !== undefined && isAnswered(answer) && base.fraction < 1 && base.wrong ? { text: base.wrong, reviewed: false } : null);
   let check = null;
   try {
     const ids = similarIds(gradeId, [q.id], 6);

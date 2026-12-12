@@ -18,6 +18,10 @@ export function qIndex(gradeId) {
       const ch = book.chapters.find((c) => q.pageRef >= c.pages[0] && q.pageRef <= c.pages[1]);
       if (q.id) byId[q.id] = { q, book, ch, subject };
     });
+    // أسئلة الامتحانات الشهرية تُفهرس بمعرّفاتها (لمركز الأخطاء) دون أن تدخل في أسئلة الأبواب.
+    (book.monthlyExams || []).forEach((m) => m.forms.forEach((f) => f.questions.forEach((q) => {
+      if (q.id) byId[q.id] = { q, book, ch: book.chapters.find((c) => c.id === q.topicId), subject, exam: m.id };
+    })));
   });
   cache[gradeId] = { byId, chapters, subjects };
   return cache[gradeId];

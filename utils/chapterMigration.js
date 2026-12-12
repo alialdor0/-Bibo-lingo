@@ -2,7 +2,7 @@
 // القاعدة عامة: كل باب معرّفه c<رقم>-<رقم> يُعدّ ابناً للباب c<رقم> إن لم يبقَ في الكتاب باب بهذا المعرّف القديم.
 // الترحيل «إضافي» لا يحذف شيئاً: يملأ مفاتيح الدروس الجديدة الفارغة فقط، فيمكن تكراره بأمان.
 import { getBooks } from '../data/books';
-import { chapterKey } from './qindex';
+import { chapterKey, qIndex } from './qindex';
 import { baseExamId } from './examPolicy';
 
 const PARENT = /^(.+?)-\d+$/;
@@ -27,12 +27,24 @@ const fill = (obj, news, value, base) => {
   return changed ? out : base;
 };
 
+// أسئلة حُذفت من بنك كتاب (مثل إعادة كتابة فصل كاملاً): يُحذف سجلها القديم من الأخطاء ومن «ما رأيته»، فلا يشير إلى سؤال غير موجود.
+// القاعدة آمنة: لا يُحذف إلا معرّف على نمط <كتاب>-u<فصل>-<رقم> لكتاب موجود حالياً ولم يعد فيه هذا السؤال.
+const LEGACY_ID = /^([a-z0-9]+)-u\d+-\d+(?:-\d+)?$/;
+function pruneDead(store, byId, bookIds) {
+  if (!store || typeof store !== 'object' || Array.isArray(store)) return store;
+  const dead = Object.keys(store).filter((id) => { const m = LEGACY_ID.exec(id); return m && bookIds.has(m[1]) && !byId[id] && !byId[id.replace(/-\d+$/, '')]; });
+  if (!dead.length) return store;
+  const out = { ...store }; dead.forEach((id) => { delete out[id]; }); return out;
+}
+
 // يرجع تقدم الصف نفسه إن لم يتغير شيء، وإلا نسخة جديدة.
 export function migrateGrade(gradeId, gp) {
   if (!gp) return gp;
   const map = legacyChapterMap(gradeId); const olds = Object.keys(map);
-  if (!olds.length) return gp;
   let next = gp; const patch = {};
+  const idx = qIndex(gradeId).byId; const bookIds = new Set(getBooks(gradeId).map((b) => b.id));
+  ['errors', 'seen'].forEach((f) => { const p = pruneDead(gp[f], idx, bookIds); if (p !== gp[f]) patch[f] = p; });
+  if (!olds.length) return Object.keys(patch).length ? { ...gp, ...patch } : gp;
   const results = Array.isArray(gp.results) ? gp.results : [];
   olds.forEach((old) => {
     const news = map[old];
