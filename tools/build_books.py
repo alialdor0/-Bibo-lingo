@@ -6,7 +6,7 @@
 import argparse, glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from collections import Counter
-from PIL import Image
+from PIL import Image, ImageOps
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--books', default='books'); ap.add_argument('--out', default='data/pdfbooks')
@@ -14,8 +14,12 @@ ap.add_argument('--width', type=int, default=720); ap.add_argument('--quality', 
 ap.add_argument('--cols', type=int, default=2); ap.add_argument('--rows', type=int, default=3)
 a = ap.parse_args()
 OCR_LANG = os.environ.get('OCR_LANG', 'ara+eng')
-# إعدادات صارمة تعامل الصفحة كتلة متماسكة وتقلل تداخل اللغتين والأخطاء الإملائية (من نسخة التعرف الضوئي الكاملة). قابلة للتغيير من البيئة.
-OCR_CONFIG = os.environ.get('OCR_CONFIG', '--oem 1 --psm 6 -c preserve_interword_spaces=1 -c textord_heavy_nr=1')
+# شغّل OCR لكل الصفحات عند الحاجة، وليس فقط الصفحات التي لا تحتوي نصاً مضمّناً.
+OCR_ALL = os.environ.get('OCR_ALL', '').lower() in ('1', 'true', 'yes')
+# إعداد مخصص قديم يبقى مدعوماً، لكن الوضع الافتراضي أصبح متعدد المحاولات لأن psm=6
+# يفسد الكتب ذات العمودين والعناوين والجداول.
+OCR_CONFIG = os.environ.get('OCR_CONFIG', '')
+OCR_PSMS = [int(x) for x in os.environ.get('OCR_PSMS', '3,6,11').split(',') if x.strip().isdigit()]
 GRADES_ONLY = [g.strip() for g in os.environ.get('BOOK_GRADES', '').split(',') if g.strip()]      # فارغ = كل الصفوف
 TEXT_ONLY = [g.strip() for g in os.environ.get('TEXT_ONLY_GRADES', '').split(',') if g.strip()]  # صفوف بلا صور صفحات
 VERSION = 8  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
@@ -87,8 +91,42 @@ def extract_text(pdf, n):
         except Exception: blocks = {}
     return text, blocks, headings, bad
 
+def _ocr_clean(t):
+    t = re.sub(r'[|~`^_]+', '', t or '')
+    t = re.sub(r'[ \t]+', ' ', unicodedata.normalize('NFKC', t))
+    t = re.sub(r'[\u064B-\u065F\u0670\u0640\u200e\u200f\u202a-\u202e\u2066-\u2069]', '', t)
+    return '\n'.join(ln.strip() for ln in t.split('\n') if ln.strip())
+
+def _ocr_score(t):
+    """درجة تقريبية: نفضّل العربية السليمة ونقلل الرموز والكلمات ذات الحرف الواحد."""
+    if not t or len(t) < 10: return -1000
+    words = re.findall(r'[\u0621-\u064A]{1,}', t)
+    ar = len(re.findall(r'[\u0621-\u064A]', t))
+    bad = len(re.findall(r'[�|~`^_]', t))
+    singles = sum(len(w) == 1 for w in words)
+    lines = [x for x in t.splitlines() if x.strip()]
+    return ar * 1.0 + min(len(words), 250) * 0.35 - bad * 8 - singles * 0.7 + min(len(lines), 80) * 0.08
+
+def _ocr_page(png, pytesseract):
+    """ينفذ عدة أوضاع Tesseract ويعيد النص الأفضل بدلاً من افتراض تخطيط واحد."""
+    im = Image.open(png).convert('L')
+    # تحسين خفيف لا يمحو النقاط العربية: تباين تلقائي وتكبير، مع إبقاء الأصل كمحاولة.
+    variants = [im]
+    enhanced = ImageOps.autocontrast(im, cutoff=1)
+    variants.append(enhanced.resize((enhanced.width * 3 // 2, enhanced.height * 3 // 2), Image.Resampling.LANCZOS))
+    best = ''
+    for vi, image in enumerate(variants):
+        for psm in OCR_PSMS:
+            cfg = OCR_CONFIG or f'--oem 1 --psm {psm} -c preserve_interword_spaces=1 -c textord_heavy_nr=1'
+            try:
+                out = _ocr_clean(pytesseract.image_to_string(image, lang=OCR_LANG, config=cfg, timeout=120))
+            except Exception:
+                continue
+            if _ocr_score(out) > _ocr_score(best): best = out
+    return best
+
 def ocr_missing(pdf, text, ink, bad=()):
-    """الصفحات التي فيها صورة بلا نص (مثل الصفحات الممسوحة) أو نصها مقطّع الحروف تُقرأ بالتعرف الضوئي إن توفر tesseract. يرجع أرقامها."""
+    """يقرأ الصفحات الممسوحة أو التالفة، ويمكنه إعادة قراءة كل الصفحات عبر OCR_ALL=1."""
     pages = []
     try:
         import pytesseract
@@ -96,22 +134,22 @@ def ocr_missing(pdf, text, ink, bad=()):
     except Exception: return pages
     ar = lambda s: len(re.findall(r'[\u0621-\u064A]', s))
     for i in range(1, len(ink) + 1):
-        if i not in bad and (len(text.get(str(i), '').strip()) >= 40 or ink[i - 1] < 0.02): continue
+        if not OCR_ALL and i not in bad and (len(text.get(str(i), '').strip()) >= 40 or ink[i - 1] < 0.02): continue
         tmp = tempfile.mkdtemp()
         try:
-            # الصفحة التالفة الترميز نقرؤها بدقة أعلى، فالتشكيل والنقاط الصغيرة تحتاجها
-            subprocess.run(['pdftoppm', '-f', str(i), '-l', str(i), '-r', '300' if i in bad else '200', '-gray', '-png', pdf, os.path.join(tmp, 'o')], check=True)
+            # 300dpi للكتب العربية؛ رفع الدقة مهم للنقاط والهمزات.
+            subprocess.run(['pdftoppm', '-f', str(i), '-l', str(i), '-r', '300' if (i in bad or OCR_ALL) else '220', '-gray', '-png', pdf, os.path.join(tmp, 'o')], check=True)
             png = glob.glob(os.path.join(tmp, 'o-*.png'))[0]
-            t = pytesseract.image_to_string(Image.open(png), lang=OCR_LANG, config=OCR_CONFIG, timeout=90)
-            t = re.sub(r'[|~`^_]+', '', t)            # رموز عشوائية يضيفها التعرف الضوئي
-            t = re.sub(r'[ \t]+', ' ', t)
-            t = unicodedata.normalize('NFKC', t)
-            t = re.sub(r'[\u064B-\u065F\u0670\u0640\u200e\u200f\u202a-\u202e\u2066-\u2069]', '', t)
-            t = '\n'.join(ln.strip() for ln in t.split('\n') if ln.strip())
+            t = _ocr_page(png, pytesseract)
             # لا نستبدل نصاً بآخر أسوأ منه: نقارن الجودة قبل القبول
             orig = text.get(str(i), '')
             # صفحة نصها تالف: لا نقبل نتيجة تعرف ضوئي إلا إن بقي فيها معظم حروفها العربية وكانت أنظف (وإلا فهي أسوأ)
-            if len(t) >= 20 and (i not in bad or (ar(t) >= 0.5 * ar(orig) and text_quality(t)[0] < text_quality(orig)[0])): text[str(i)] = t; pages.append(i)
+            # في OCR_ALL لا نستبدل نص PDF إلا إذا كانت نتيجة OCR مساوية أو أفضل؛
+            # هذا يمنع إفساد صفحات PDF السليمة بسبب التعرف على صورة منخفضة الجودة.
+            accept = len(t) >= 20 and (i not in bad or (ar(t) >= 0.5 * ar(orig) and text_quality(t)[0] < text_quality(orig)[0]))
+            if OCR_ALL and orig.strip(): accept = accept and _ocr_score(t) >= _ocr_score(orig) * 0.92
+            if accept:
+                text[str(i)] = t; pages.append(i)
         except Exception as e:
             print('تعذر التعرف الضوئي للصفحة', i, e, file=sys.stderr)
         finally:
