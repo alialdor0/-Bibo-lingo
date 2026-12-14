@@ -25,7 +25,7 @@ AI_MODEL = os.environ.get('AI_CORRECTION_MODEL', '')
 AI_CHUNK_CHARS = int(os.environ.get('AI_CHUNK_CHARS', '2800'))
 GRADES_ONLY = [g.strip() for g in os.environ.get('BOOK_GRADES', '').split(',') if g.strip()]      # فارغ = كل الصفوف
 TEXT_ONLY = [g.strip() for g in os.environ.get('TEXT_ONLY_GRADES', '').split(',') if g.strip()]  # صفوف بلا صور صفحات
-VERSION = 10  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
+VERSION = 11  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
 
 def sha1(path):
     h = hashlib.sha1()
@@ -276,12 +276,14 @@ def convert(pdf, out, meta_base, side, text_only=False):
     meta = dict(meta_base, count=n, offset=int(side.get('offset', 0)), size=[W, H], sheet={'cols': a.cols, 'rows': a.rows},
                 sample=False, textOnly=bool(text_only), toc=(side.get('toc') or auto_toc(headings)), ocr=ocr_pages, damaged=damaged)
     json.dump(meta, open(os.path.join(out, 'book.json'), 'w', encoding='utf-8'), ensure_ascii=False)
-    json.dump({'text': text, 'blocks': blocks}, open(os.path.join(out, 'data.yml'), 'w', encoding='utf-8'), ensure_ascii=False)
+    # الملف JSON فعلياً، لذلك يجب أن تكون لاحقته .json حتى يتعرف عليه
+    # TypeScript وMetro داخل React Native. كانت .yml تسبب TS2307 عند البناء.
+    json.dump({'text': text, 'blocks': blocks}, open(os.path.join(out, 'data.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     imgs = ', '.join(f"require('./s{s + 1}.jpg')" for s in range(sheets))
     open(os.path.join(out, 'index.js'), 'w', encoding='utf-8').write(
-        "// مُولَّد تلقائياً. لا تعدّله يدوياً.\nimport meta from './book.json';\n\nexport default { ...meta, images: [" + imgs + "], data: require('./data.yml') };\n")
+        "// مُولَّد تلقائياً. لا تعدّله يدوياً.\nimport meta from './book.json';\n\nexport default { ...meta, images: [" + imgs + "], data: require('./data.json') };\n")
     # فحص أساسي قبل اعتماد الكتاب.
-    if n < 1 or not os.path.isfile(os.path.join(out, 'book.json')) or not os.path.isfile(os.path.join(out, 'data.yml')):
+    if n < 1 or not os.path.isfile(os.path.join(out, 'book.json')) or not os.path.isfile(os.path.join(out, 'data.json')):
         raise RuntimeError('لم يتم إنشاء مخرجات كاملة للكتاب')
     shutil.rmtree(final_out, ignore_errors=True)
     os.replace(out, final_out)
