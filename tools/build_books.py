@@ -107,16 +107,20 @@ def _ocr_score(t):
     lines = [x for x in t.splitlines() if x.strip()]
     return ar * 1.0 + min(len(words), 250) * 0.35 - bad * 8 - singles * 0.7 + min(len(lines), 80) * 0.08
 
-def _ocr_page(png, pytesseract):
+def _ocr_page(png, pytesseract, thorough=False):
     """ينفذ عدة أوضاع Tesseract ويعيد النص الأفضل بدلاً من افتراض تخطيط واحد."""
     im = Image.open(png).convert('L')
     # تحسين خفيف لا يمحو النقاط العربية: تباين تلقائي وتكبير، مع إبقاء الأصل كمحاولة.
+    # القراءة السريعة تكفي للصفحات التي فشل فيها الاستخراج فقط. أما الصفحة
+    # التالفة فعلياً فتأخذ المحاولات الكاملة، حتى لا يتحول الكتاب إلى ساعات.
     variants = [im]
-    enhanced = ImageOps.autocontrast(im, cutoff=1)
-    variants.append(enhanced.resize((enhanced.width * 3 // 2, enhanced.height * 3 // 2), Image.Resampling.LANCZOS))
+    if thorough:
+        enhanced = ImageOps.autocontrast(im, cutoff=1)
+        variants.append(enhanced.resize((enhanced.width * 3 // 2, enhanced.height * 3 // 2), Image.Resampling.LANCZOS))
     best = ''
     for vi, image in enumerate(variants):
-        for psm in OCR_PSMS:
+        psms = OCR_PSMS if thorough else [OCR_PSMS[0] if OCR_PSMS else 3]
+        for psm in psms:
             cfg = OCR_CONFIG or f'--oem 1 --psm {psm} -c preserve_interword_spaces=1 -c textord_heavy_nr=1'
             try:
                 out = _ocr_clean(pytesseract.image_to_string(image, lang=OCR_LANG, config=cfg, timeout=120))
@@ -130,19 +134,26 @@ def ocr_missing(pdf, text, ink, bad=()):
     pages = []
     try:
         import pytesseract
-        from arabic_text import text_quality
+        from arabic_text import text_quality, is_garbled
     except Exception: return pages
     ar = lambda s: len(re.findall(r'[\u0621-\u064A]', s))
     for i in range(1, len(ink) + 1):
-        if not OCR_ALL and i not in bad and (len(text.get(str(i), '').strip()) >= 40 or ink[i - 1] < 0.02): continue
+        orig = text.get(str(i), '')
+        # OCR_ALL لا يعني إعادة قراءة كل صفحة سليمة؛ يعني فحص كل الصفحات
+        # واختيار الصفحات الضعيفة فقط. هذا يمنع تشغيل 6 محاولات على كتاب كامل.
+        if i not in bad and len(orig.strip()) >= 40 and not is_garbled(orig): continue
+        if not OCR_ALL and i not in bad and (len(orig.strip()) >= 40 or ink[i - 1] < 0.02): continue
         tmp = tempfile.mkdtemp()
         try:
             # 300dpi للكتب العربية؛ رفع الدقة مهم للنقاط والهمزات.
             subprocess.run(['pdftoppm', '-f', str(i), '-l', str(i), '-r', '300' if (i in bad or OCR_ALL) else '220', '-gray', '-png', pdf, os.path.join(tmp, 'o')], check=True)
             png = glob.glob(os.path.join(tmp, 'o-*.png'))[0]
-            t = _ocr_page(png, pytesseract)
+            # محاولة واحدة سريعة أولاً. لا نستخدم المحاولات الست إلا إذا
+            # كانت النتيجة قصيرة أو ضعيفة، وهو ما يسرّع الكتب الممسوحة كثيراً.
+            t = _ocr_page(png, pytesseract, thorough=(i in bad))
+            if i not in bad and (_ocr_score(t) < 35 or len(re.findall(r'[\u0621-\u064A]', t)) < 20):
+                t = _ocr_page(png, pytesseract, thorough=True)
             # لا نستبدل نصاً بآخر أسوأ منه: نقارن الجودة قبل القبول
-            orig = text.get(str(i), '')
             # صفحة نصها تالف: لا نقبل نتيجة تعرف ضوئي إلا إن بقي فيها معظم حروفها العربية وكانت أنظف (وإلا فهي أسوأ)
             # في OCR_ALL لا نستبدل نص PDF إلا إذا كانت نتيجة OCR مساوية أو أفضل؛
             # هذا يمنع إفساد صفحات PDF السليمة بسبب التعرف على صورة منخفضة الجودة.
@@ -182,7 +193,9 @@ def convert(pdf, out, meta_base, side, text_only=False):
         sheet.save(os.path.join(out, f's{s + 1}.jpg'), 'JPEG', quality=a.quality, optimize=True)
     ink = []
     for f in files:
-        g = Image.open(f).convert('L').resize((72, 100)); px = list(g.getdata())
+        g = Image.open(f).convert('L').resize((72, 100))
+        # متوافق مع Pillow القديم والجديد من دون تحذير getdata المهجور.
+        px = list(g.get_flattened_data()) if hasattr(g, 'get_flattened_data') else list(g.getdata())
         ink.append(sum(1 for v in px if v < 200) / len(px))
     shutil.rmtree(tmp, ignore_errors=True)
     text, blocks, headings, bad = extract_text(pdf, n)
