@@ -20,9 +20,12 @@ OCR_ALL = os.environ.get('OCR_ALL', '').lower() in ('1', 'true', 'yes')
 # يفسد الكتب ذات العمودين والعناوين والجداول.
 OCR_CONFIG = os.environ.get('OCR_CONFIG', '')
 OCR_PSMS = [int(x) for x in os.environ.get('OCR_PSMS', '3,6,11').split(',') if x.strip().isdigit()]
+AI_CORRECT = os.environ.get('AI_CORRECT', '').lower() in ('1', 'true', 'yes')
+AI_MODEL = os.environ.get('AI_CORRECTION_MODEL', '')
+AI_CHUNK_CHARS = int(os.environ.get('AI_CHUNK_CHARS', '2800'))
 GRADES_ONLY = [g.strip() for g in os.environ.get('BOOK_GRADES', '').split(',') if g.strip()]      # فارغ = كل الصفوف
 TEXT_ONLY = [g.strip() for g in os.environ.get('TEXT_ONLY_GRADES', '').split(',') if g.strip()]  # صفوف بلا صور صفحات
-VERSION = 9  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
+VERSION = 10  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
 
 def sha1(path):
     h = hashlib.sha1()
@@ -106,6 +109,58 @@ def _ocr_score(t):
     singles = sum(len(w) == 1 for w in words)
     lines = [x for x in t.splitlines() if x.strip()]
     return ar * 1.0 + min(len(words), 250) * 0.35 - bad * 8 - singles * 0.7 + min(len(lines), 80) * 0.08
+
+def _same_digits(a, b):
+    digits = lambda s: sorted(re.findall(r'[0-9\u0660-\u0669]+', s or ''))
+    return digits(a) == digits(b)
+
+def _ai_correct_text(text):
+    """تصحيح محافظ للنص العربي؛ يعيد النص الأصلي عند أي فشل أو تغيير خطير."""
+    if not AI_CORRECT or not text.strip(): return text
+    if not AI_MODEL:
+        raise RuntimeError('AI_CORRECT=1 لكن AI_CORRECTION_MODEL غير مضبوط')
+    try:
+        from openai import OpenAI
+    except Exception as e:
+        raise RuntimeError('ثبّت حزمة openai لتفعيل التصحيح الإملائي') from e
+    client = OpenAI()
+    lines = text.splitlines()
+    chunks, current, size = [], [], 0
+    for line in lines:
+        if current and size + len(line) + 1 > AI_CHUNK_CHARS:
+            chunks.append(current); current = []; size = 0
+        current.append(line); size += len(line) + 1
+    if current: chunks.append(current)
+    corrected = []
+    system = ('أنت مدقق إملائي عربي محافظ. صحح أخطاء OCR الإملائية والمسافات فقط. '
+              'لا تعِد الصياغة، ولا تحذف أو تضف معنى، ولا تغيّر الأرقام أو الرموز أو أسماء الأعلام '
+              'أو المصطلحات العلمية أو الآيات. أعد JSON فقط بالشكل {"text":"..."}. '
+              'حافظ على عدد الأسطر وترتيبها، ولا تضف شرحاً.')
+    for chunk in chunks:
+        original = '\n'.join(chunk)
+        try:
+            r = client.chat.completions.create(
+                model=AI_MODEL,
+                messages=[{'role': 'system', 'content': system}, {'role': 'user', 'content': original}],
+                temperature=0,
+                max_completion_tokens=max(512, min(4096, len(original) * 2)),
+                response_format={'type': 'json_object'},
+            )
+            raw = (r.choices[0].message.content or '').strip()
+            obj = json.loads(raw)
+            out = obj.get('text', '') if isinstance(obj, dict) else ''
+            # بوابة جودة: نفس عدد الأسطر والأرقام، ونص قريب من الأصل.
+            if not isinstance(out, str) or len(out) < max(10, int(len(original) * 0.60)):
+                raise ValueError('نتيجة التصحيح قصيرة جداً')
+            if len(out.splitlines()) != len(chunk) or not _same_digits(original, out):
+                raise ValueError('التصحيح غيّر الأسطر أو الأرقام')
+            if len(re.findall(r'[\u0621-\u064A]', out)) < int(0.75 * len(re.findall(r'[\u0621-\u064A]', original))):
+                raise ValueError('التصحيح حذف حروفاً عربية كثيرة')
+            corrected.extend(out.splitlines())
+        except Exception as e:
+            print(f'تحذير: تعذر تصحيح جزء بالذكاء الاصطناعي، أُبقي النص الأصلي: {e}', file=sys.stderr)
+            corrected.extend(chunk)
+    return '\n'.join(corrected)
 
 def _ocr_page(png, pytesseract, thorough=False):
     """ينفذ عدة أوضاع Tesseract ويعيد النص الأفضل بدلاً من افتراض تخطيط واحد."""
@@ -204,7 +259,10 @@ def convert(pdf, out, meta_base, side, text_only=False):
     damaged = []
     try:
         from arabic_text import text_to_blocks, strip_damage, DAMAGE
-        for pg in ocr_pages: blocks[str(pg)] = text_to_blocks(text[str(pg)])
+        for pg in ocr_pages:
+            if AI_CORRECT:
+                text[str(pg)] = _ai_correct_text(text[str(pg)])
+            blocks[str(pg)] = text_to_blocks(text[str(pg)])
         # ما لم يُقرأ بالتعرف الضوئي: نسجّل الصفحات التالفة ثم ننظف نصها (حذف الرموز التالفة وإصلاح ازدواج الهمزة)
         for k in list(text):
             if int(k) in ocr_pages: continue
@@ -249,7 +307,7 @@ for d in glob.glob(os.path.join(a.out, '*', 'book.json')):
 
 failed = 0
 for bid, (pdf, grade, title, side) in wanted.items():
-    out = os.path.join(a.out, bid); stamp = f"{VERSION}:{'T' if grade in TEXT_ONLY else 'I'}:{a.width}:{a.quality}:{a.cols}x{a.rows}:{sha1(pdf)}:{json.dumps(side, sort_keys=True, ensure_ascii=False)}"
+    out = os.path.join(a.out, bid); stamp = f"{VERSION}:ai={int(AI_CORRECT)}:{AI_MODEL}:{'T' if grade in TEXT_ONLY else 'I'}:{a.width}:{a.quality}:{a.cols}x{a.rows}:{sha1(pdf)}:{json.dumps(side, sort_keys=True, ensure_ascii=False)}"
     sf = os.path.join(out, '.stamp')
     if os.path.exists(sf) and open(sf, encoding='utf-8').read() == stamp and os.path.exists(os.path.join(out, 'book.json')):
         print('بلا تغيير:', bid, title); continue
