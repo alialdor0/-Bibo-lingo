@@ -22,7 +22,7 @@ OCR_CONFIG = os.environ.get('OCR_CONFIG', '')
 OCR_PSMS = [int(x) for x in os.environ.get('OCR_PSMS', '3,6,11').split(',') if x.strip().isdigit()]
 GRADES_ONLY = [g.strip() for g in os.environ.get('BOOK_GRADES', '').split(',') if g.strip()]      # فارغ = كل الصفوف
 TEXT_ONLY = [g.strip() for g in os.environ.get('TEXT_ONLY_GRADES', '').split(',') if g.strip()]  # صفوف بلا صور صفحات
-VERSION = 8  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
+VERSION = 9  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
 
 def sha1(path):
     h = hashlib.sha1()
@@ -157,8 +157,12 @@ def ocr_missing(pdf, text, ink, bad=()):
     return pages
 
 def convert(pdf, out, meta_base, side, text_only=False):
+    # نبني في مجلد مؤقت ثم نستبدل الناتج القديم دفعة واحدة؛ إذا فشل PDF فلن
+    # يبقى في التطبيق كتاب ناقص أو صور بلا نص.
+    final_out = out
+    out = out + '.building'
+    shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out, exist_ok=True)
-    for f in glob.glob(os.path.join(out, 's*.jpg')): os.remove(f)
     tmp = tempfile.mkdtemp()
     # في وضع النص فقط نرسم الصفحات بدقة صغيرة لقياس الحبر والمقاس فقط، ولا نحفظ صوراً
     subprocess.run(['pdftoppm', '-png', '-scale-to-x', '144' if text_only else str(a.width), '-scale-to-y', '-1', pdf, os.path.join(tmp, 'pg')], check=True)
@@ -180,7 +184,7 @@ def convert(pdf, out, meta_base, side, text_only=False):
     for f in files:
         g = Image.open(f).convert('L').resize((72, 100)); px = list(g.getdata())
         ink.append(sum(1 for v in px if v < 200) / len(px))
-    shutil.rmtree(tmp)
+    shutil.rmtree(tmp, ignore_errors=True)
     text, blocks, headings, bad = extract_text(pdf, n)
     ocr_pages = ocr_missing(pdf, text, ink, bad)
     if bad: print(f'  صفحات نصها مقطّع: {len(bad)}، أُعيدت بالتعرف الضوئي: {len([p for p in ocr_pages if p in bad])}')
@@ -205,6 +209,11 @@ def convert(pdf, out, meta_base, side, text_only=False):
     imgs = ', '.join(f"require('./s{s + 1}.jpg')" for s in range(sheets))
     open(os.path.join(out, 'index.js'), 'w', encoding='utf-8').write(
         "// مُولَّد تلقائياً. لا تعدّله يدوياً.\nimport meta from './book.json';\n\nexport default { ...meta, images: [" + imgs + "], data: require('./data.yml') };\n")
+    # فحص أساسي قبل اعتماد الكتاب.
+    if n < 1 or not os.path.isfile(os.path.join(out, 'book.json')) or not os.path.isfile(os.path.join(out, 'data.yml')):
+        raise RuntimeError('لم يتم إنشاء مخرجات كاملة للكتاب')
+    shutil.rmtree(final_out, ignore_errors=True)
+    os.replace(out, final_out)
     return n, sheets
 
 os.makedirs(a.out, exist_ok=True)
@@ -239,7 +248,9 @@ for bid, (pdf, grade, title, side) in wanted.items():
         open(sf, 'w', encoding='utf-8').write(stamp)
         print(f'تم: {bid} {title} -> {n} صفحة، {sheets} ورقة')
     except Exception as e:
-        failed += 1; shutil.rmtree(out, ignore_errors=True); print('فشل تحويل', pdf, e, file=sys.stderr)
+        failed += 1
+        shutil.rmtree(out + '.building', ignore_errors=True)
+        print(f'::error file={pdf}::فشل تحويل الكتاب {title}: {e}', file=sys.stderr)
 
 # السجل: مرتب بالصف ثم بالعنوان
 items = []
