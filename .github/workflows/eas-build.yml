@@ -53,14 +53,16 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: data/pdfbooks
-          key: books-v9-${{ hashFiles('books/**', 'tools/**', '.github/workflows/eas-update.yml') }}
+          key: books-v10-${{ hashFiles('books/**', 'tools/**', '.github/workflows/eas-update.yml') }}
           restore-keys: |
-            books-v9-
+            books-v10-
 
       - name: Convert books from PDF
         if: steps.books-cache.outputs.cache-hit != 'true'
         env:
           PYTHONUTF8: "1"
+          OCR_ALL: "1"
+          OCR_PSMS: "3,6,11"
         run: |
           echo "== ملفات PDF في books:"
           find books -name '*.pdf' | head -80
@@ -77,7 +79,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: data/pdfbooks
-          key: books-v9-${{ hashFiles('books/**', 'tools/**', '.github/workflows/eas-update.yml') }}
+          key: books-v10-${{ hashFiles('books/**', 'tools/**', '.github/workflows/eas-update.yml') }}
 
       - name: Ensure book registry is valid and not empty
         run: |
@@ -101,6 +103,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Static check (undefined names)
+        run: npx --yes -p typescript@5.6.3 -c "node tools/check-names.mjs"
       - name: Unit tests and content validation
         run: |
           npm test
