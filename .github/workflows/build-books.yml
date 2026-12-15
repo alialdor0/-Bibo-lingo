@@ -1,0 +1,75 @@
+name: Build PDF Books
+
+on:
+  push:
+    paths:
+      - 'books/**'
+      - 'tools/**'
+  workflow_dispatch:
+    inputs:
+      include_images:
+        description: 'ارفع صور صفحات الكتب (s1.jpg وما بعدها) أيضاً؟ الحجم أكبر بكثير'
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Tesseract OCR (Arabic + English) & Poppler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng poppler-utils
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r tools/requirements.txt
+
+      - name: Run unit tests
+        run: |
+          python3 -m unittest discover -s tools -p "test_*.py" -v
+
+      - name: Build books
+        env:
+          OCR_LANG: ara+eng
+          OCR_ALL: "1"
+          OCR_PSMS: "3"
+          OCR_FAST_PSMS: "3"
+        run: |
+          python3 tools/build_books.py --books books --out data/pdfbooks
+
+      - name: Summary of generated books
+        run: |
+          echo "المجلدات المحوّلة:"
+          ls data/pdfbooks
+          echo "الحجم الكلي:"
+          du -sh data/pdfbooks
+
+      # المجلد data/pdfbooks يُولَّد داخل GitHub Actions ولا يُحفظ في المستودع. هذه الخطوات تتيح تنزيله:
+      # ادخل Actions ← آخر تشغيل لهذا الـ Workflow ← قسم Artifacts في آخر الصفحة ← نزّل pdfbooks-data.
+      - name: Upload book data (text and registry, without page images)
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdfbooks-data
+          path: |
+            data/pdfbooks/**
+            !data/pdfbooks/**/*.jpg
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload page images too (only when requested)
+        if: ${{ github.event.inputs.include_images == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdfbooks-with-images
+          path: data/pdfbooks
+          retention-days: 3
+          if-no-files-found: error
