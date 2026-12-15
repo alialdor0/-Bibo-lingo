@@ -19,15 +19,15 @@ OCR_ALL = os.environ.get('OCR_ALL', '').lower() in ('1', 'true', 'yes')
 # إعداد مخصص قديم يبقى مدعوماً، لكن الوضع الافتراضي أصبح متعدد المحاولات لأن psm=6
 # يفسد الكتب ذات العمودين والعناوين والجداول.
 OCR_CONFIG = os.environ.get('OCR_CONFIG', '')
-OCR_PSMS = [int(x) for x in os.environ.get('OCR_PSMS', '3,6,11').split(',') if x.strip().isdigit()]
-OCR_FAST_PSMS = [int(x) for x in os.environ.get('OCR_FAST_PSMS', '3,6').split(',') if x.strip().isdigit()]
+OCR_PSMS = [int(x) for x in os.environ.get('OCR_PSMS', '3').split(',') if x.strip().isdigit()]
+OCR_FAST_PSMS = [int(x) for x in os.environ.get('OCR_FAST_PSMS', '3').split(',') if x.strip().isdigit()]
 AI_CORRECT = os.environ.get('AI_CORRECT', '').lower() in ('1', 'true', 'yes')
 AI_MODEL = os.environ.get('AI_CORRECTION_MODEL', '')
 AI_CHUNK_CHARS = int(os.environ.get('AI_CHUNK_CHARS', '2800'))
 AI_WARNED = False
 GRADES_ONLY = [g.strip() for g in os.environ.get('BOOK_GRADES', '').split(',') if g.strip()]      # فارغ = كل الصفوف
 TEXT_ONLY = [g.strip() for g in os.environ.get('TEXT_ONLY_GRADES', '').split(',') if g.strip()]  # صفوف بلا صور صفحات
-VERSION = 13  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
+VERSION = 14  # يتغير عند تغيير طريقة التحويل ليُعاد تحويل الكتب
 
 def sha1(path):
     h = hashlib.sha1()
