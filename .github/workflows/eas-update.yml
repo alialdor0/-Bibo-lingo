@@ -40,7 +40,8 @@ jobs:
         env:
           PYTHONUTF8: "1"
           OCR_ALL: "1"
-          OCR_PSMS: "3,6,11"
+          OCR_PSMS: "3"
+          OCR_FAST_PSMS: "3"
         run: |
           echo "== الصفوف المنشورة: $BOOK_GRADES | نص فقط: $TEXT_ONLY_GRADES"
           echo "== الملفات الموجودة في books:"
